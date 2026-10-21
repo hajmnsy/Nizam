@@ -1365,17 +1365,6 @@ ${invoiceUrl}
                         </div>
                     )}
 
-                    {viewMode === 'DELIVERY' && (
-                        <div className="relative z-10 mb-4 bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 print:mb-1.5 print:p-1.5 print:text-[9.5px] print:rounded-lg">
-                            <span className="font-bold text-slate-700">حالة السداد المخزني: <strong className={sale.status === 'PAID' ? 'text-emerald-700 font-black' : 'text-amber-700 font-black'}>{sale.status === 'PAID' ? 'خالص السداد (معتمد للصرف والتسليم)' : 'آجل / غير خالص'}</strong></span>
-                            {bankTransfersList.length > 0 && (
-                                <span className="text-[11px] font-mono font-bold text-slate-600">
-                                    إشعارات البنك: {bankTransfersList.map(t => `${t.bank} (${t.ref || '-'})${t.recipient ? ` [لحساب: ${t.recipient}]` : ''}`).join(' | ')}
-                                </span>
-                            )}
-                        </div>
-                    )}
-
                     {/* 5. Financial Totals & Tafqeet Section (Shown for INVOICE & QUOTATION) */}
                     {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
                         <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 print:gap-2 print:mb-1.5">
@@ -1672,45 +1661,6 @@ ${invoiceUrl}
 
                                 <div className="border-2 border-dashed border-slate-400 rounded-xl p-2.5 flex flex-col items-center justify-center h-24 bg-slate-50/30 print:h-11 print:p-1 print:rounded-md">
                                     <span className="text-[10px] font-bold text-slate-400 print:text-[8px]">مكان الختم الرسمي</span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Variant B: For Warehouse Delivery Note */}
-                    {viewMode === 'DELIVERY' && (
-                        <div className="relative z-10 pt-4 border-t-2 border-slate-800 space-y-4 print:pt-1 print:space-y-1.5 print:border-t">
-                            <div className="bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs print:p-1.5 print:text-[9.5px] print:rounded-md">
-                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-200">
-                                    <p className="font-bold text-slate-800 mb-0">
-                                        إقرار استلام: أقر أنا الموقع أدناه باستلام كامل الأصناف والكميات المذكورة بعاليه من مستودعات المصنع بحالة جيدة وسليمة ومطابقة للمواصفات المطلوبة.
-                                    </p>
-                                    {totalWeightKg > 0 && (
-                                        <div className="bg-slate-900 text-white px-2.5 py-1 rounded-lg text-xs font-mono font-black shrink-0 whitespace-nowrap shadow-sm print:bg-slate-900 print:text-white">
-                                            حمولة الشاحنة: {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}({totalWeightKg.toLocaleString()} كجم)
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="grid grid-cols-3 gap-3 text-slate-700 pt-1 print:pt-0.5 print:gap-1.5 print:text-[9px]">
-                                    <div>اسم المستلم / السائق: .......................................</div>
-                                    <div>رقم الهاتف / الإثبات: .......................................</div>
-                                    <div>رقم مركبة الشحن (العربة): .......................................</div>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 gap-4 text-center text-xs print:gap-1.5 print:text-[9px]">
-                                <div className="border border-slate-300 rounded-xl p-3 bg-slate-50/50 flex flex-col justify-between h-24 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="font-bold text-slate-700 print:text-[9px]">توقيع المستلم / السائق</span>
-                                    <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto mb-1 print:mb-0"></div>
-                                </div>
-
-                                <div className="border border-slate-300 rounded-xl p-3 bg-slate-50/50 flex flex-col justify-between h-24 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="font-bold text-slate-700 print:text-[9px]">أمين المستودع ومسؤول الصرف</span>
-                                    <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto mb-1 print:mb-0"></div>
-                                </div>
-
-                                <div className="border-2 border-dashed border-slate-400 rounded-xl p-3 flex flex-col items-center justify-center h-24 bg-slate-50/30 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="text-[10px] font-bold text-slate-400 print:text-[8px]">ختم أمن البوابة وتصريح الخروج</span>
                                 </div>
                             </div>
                         </div>
