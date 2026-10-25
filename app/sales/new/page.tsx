@@ -146,10 +146,22 @@ export default function NewSale() {
                 if (cached.customers.length > 0) setRegisteredCustomers(cached.customers)
             }
 
-            if (userData && userData.branchId) {
-                setActiveBranchId(userData.branchId)
-                setDispatchBranchId(userData.branchId.toString())
+            const getCookie = (name: string) => {
+                if (typeof document === 'undefined') return null;
+                const value = `; ${document.cookie}`;
+                const parts = value.split(`; ${name}=`);
+                if (parts.length === 2) return parts.pop()?.split(';').shift();
+                return null;
             }
+            const activeBranchCookie = getCookie('active_branch_id')
+            let currentBranchId = 1
+            if (activeBranchCookie && !isNaN(parseInt(activeBranchCookie))) {
+                currentBranchId = parseInt(activeBranchCookie)
+            } else if (userData && userData.branchId) {
+                currentBranchId = userData.branchId
+            }
+            setActiveBranchId(currentBranchId)
+            setDispatchBranchId(currentBranchId.toString())
 
             if (exchangeRateData && exchangeRateData.rate > 0) {
                 setExchangeRate(exchangeRateData.rate)

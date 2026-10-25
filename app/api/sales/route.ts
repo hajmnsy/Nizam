@@ -40,7 +40,7 @@ export async function POST(request: Request) {
         const remainingAmount = Math.round(Math.max(0, total - paidAmount));
 
         const branchId = getActiveBranchId()
-        const dispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : null
+        const dispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
 
         // Use the exact custom prices from the client, but rounded!
         const initialDeliveryStatus = json.deliveryStatus || 'PENDING';
