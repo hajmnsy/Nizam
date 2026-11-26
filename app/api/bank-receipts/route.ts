@@ -1,0 +1,103 @@
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
+import { normalizeBankRef } from '@/lib/bankReceipt'
+
+export async function GET(request: Request) {
+    try {
+        const auth = await getAuthContext()
+        if (!auth) {
+            return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        }
+
+        const { searchParams } = new URL(request.url)
+        const q = (searchParams.get('q') || '').trim()
+        const bankFilter = searchParams.get('bank') || 'ALL'
+        const scope = searchParams.get('scope') || 'BRANCH' // ADMIN can pass ALL
+
+        const branchWhere =
+            auth.role === 'ADMIN' && scope === 'ALL'
+                ? {}
+                : { branchId: auth.activeBranchId }
+
+        const normalizedSearch = q ? normalizeBankRef(q) : ''
+
+        const whereClause: any = {
+            ...branchWhere,
+            ...(bankFilter !== 'ALL' ? { bankKey: bankFilter } : {})
+        }
+
+        if (q) {
+            whereClause.OR = [
+                ...(normalizedSearch ? [{ normalizedRef: { contains: normalizedSearch } }] : []),
+                { rawRef: { contains: q, mode: 'insensitive' } },
+                { customerName: { contains: q, mode: 'insensitive' } },
+                { senderName: { contains: q, mode: 'insensitive' } },
+                { bankName: { contains: q, mode: 'insensitive' } }
+            ]
+        }
+
+        const [receipts, attempts, allReceiptsForSummary] = await Promise.all([
+            prisma.bankReceiptRegistry.findMany({
+                where: whereClause,
+                include: {
+                    branch: { select: { id: true, name: true, code: true } },
+                    createdBy: { select: { id: true, username: true } }
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 150
+            }),
+            prisma.duplicateReceiptAttempt.findMany({
+                where: branchWhere,
+                include: {
+                    branch: { select: { id: true, name: true, code: true } }
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 50
+            }),
+            prisma.bankReceiptRegistry.findMany({
+                where: branchWhere,
+                select: {
+                    bankKey: true,
+                    bankName: true,
+                    amount: true
+                }
+            })
+        ])
+
+        const byBankMap = new Map<string, { bankKey: string; bankName: string; totalAmount: number; count: number }>()
+        let totalAmountSDG = 0
+
+        for (const r of allReceiptsForSummary) {
+            totalAmountSDG += r.amount || 0
+            const existing = byBankMap.get(r.bankKey)
+            if (existing) {
+                existing.totalAmount += r.amount || 0
+                existing.count += 1
+            } else {
+                byBankMap.set(r.bankKey, {
+                    bankKey: r.bankKey,
+                    bankName: r.bankName,
+                    totalAmount: r.amount || 0,
+                    count: 1
+                })
+            }
+        }
+
+        return NextResponse.json({
+            summary: {
+                totalReceiptsCount: allReceiptsForSummary.length,
+                totalAmountSDG,
+                blockedDuplicatesCount: attempts.length,
+                banksBreakdown: Array.from(byBankMap.values()).sort((a, b) => b.totalAmount - a.totalAmount)
+            },
+            receipts,
+            attempts
+        })
+    } catch (error) {
+        console.error('Error fetching bank receipts registry:', error)
+        return NextResponse.json({ error: 'فشل جلب سجل الإشعارات البنكية' }, { status: 500 })
+    }
+}

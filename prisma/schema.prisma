@@ -1,0 +1,504 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Category {
+  id                    Int       @id @default(autoincrement())
+  name                  String
+  sellingPricePerTonUSD Float     @default(0)
+  products              Product[]
+  branchId              Int       @default(1)
+  branch                Branch    @relation(fields: [branchId], references: [id])
+
+  @@index([branchId])
+}
+
+model Product {
+  id               Int              @id @default(autoincrement())
+  sku              String?
+  name             String
+  type             String?
+  thickness        Float?
+  width            Float?
+  length           Float?
+  weightPerUnit    Float?
+  quantity         Int              @default(0)
+  price            Float
+  purchasePriceUSD Float            @default(0)
+  transportCostUSD Float            @default(15)
+  categoryId       Int
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  category         Category         @relation(fields: [categoryId], references: [id])
+  saleItems        SaleItem[]
+  purchaseItems    PurchaseItem[]
+  returnItems      SaleReturnItem[]
+  branchId         Int              @default(1)
+  branch           Branch           @relation(fields: [branchId], references: [id])
+
+  @@index([branchId])
+  @@index([sku])
+}
+
+model Sale {
+  id               Int                   @id @default(autoincrement())
+  clientLocalId    String?               @unique
+  invoiceNumber    Int?
+  customer         String?
+  customerId       Int?
+  customerRel      Customer?             @relation(fields: [customerId], references: [id])
+  total            Float
+  paidAmount       Float                 @default(0)
+  remainingAmount  Float                 @default(0)
+  surplusAmount    Float                 @default(0)
+  discount         Float                 @default(0)
+  status           String                @default("PAID")
+  paymentMethod    String                @default("CASH")
+  currency         String                @default("SDG")
+  currencyRate     Float                 @default(1)
+  cashAmount       Float                 @default(0)
+  bankAmount       Float                 @default(0)
+  chequeAmount     Float                 @default(0)
+  bankName         String?
+  bankRef          String?
+  bankTransfers    String?               @db.Text
+  bankSender       String?
+  bankRecipient    String?
+  chequeNumber     String?
+  chequeBank       String?
+  chequeSender     String?
+  chequeRecipient  String?
+  deliveryStatus   String                @default("PENDING")
+  deliveredAt      DateTime?
+  deliveredBy      String?
+  deliveryNotes    String?               @db.Text
+  vehicleNumber    String?
+  driverName       String?
+  createdById      Int?
+  createdBy        User?                 @relation("CreatedSales", fields: [createdById], references: [id])
+  createdAt        DateTime              @default(now())
+  items            SaleItem[]
+  payments         Payment[]
+  returns          SaleReturn[]
+  bankReceipts     BankReceiptRegistry[]
+  branchId         Int                   @default(1)
+  branch           Branch                @relation("InvoiceBranch", fields: [branchId], references: [id])
+  dispatchBranchId Int?
+  dispatchBranch   Branch?               @relation("DispatchBranch", fields: [dispatchBranchId], references: [id])
+
+  @@unique([branchId, invoiceNumber])
+  @@index([branchId, createdAt(sort: Desc)])
+  @@index([customerId])
+  @@index([status])
+}
+
+model SaleItem {
+  id                 Int     @id @default(autoincrement())
+  saleId             Int
+  productId          Int
+  quantity           Int
+  deliveredQuantity  Int     @default(0)
+  price              Float
+  unitCostUSD        Float   @default(0)
+  transportCostUSD   Float   @default(0)
+  exchangeRateAtSale Float   @default(0)
+  dispatchBranchId   Int?
+  dispatchBranch     Branch? @relation("SaleItemDispatchBranch", fields: [dispatchBranchId], references: [id])
+  product            Product @relation(fields: [productId], references: [id])
+  sale               Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id            Int      @id @default(autoincrement())
+  saleId        Int
+  amount        Float
+  paymentMethod String   @default("CASH")
+  bankName      String?
+  bankRef       String?
+  notes         String?
+  createdById   Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  sale          Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+model BankReceiptRegistry {
+  id                Int              @id @default(autoincrement())
+  normalizedRef     String
+  rawRef            String
+  bankName          String
+  bankKey           String
+  amount            Float
+  currency          String           @default("SDG")
+  exchangeRate      Float            @default(1)
+  senderName        String?
+  recipientName     String?
+  sourceType        String           @default("SALE")
+  saleId            Int?
+  sale              Sale?            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paymentId         Int?
+  customerDepositId Int?
+  customerDeposit   CustomerDeposit? @relation(fields: [customerDepositId], references: [id], onDelete: Cascade)
+  invoiceNumber     Int?
+  customerName      String?
+  branchId          Int              @default(1)
+  branch            Branch           @relation(fields: [branchId], references: [id])
+  createdById       Int?
+  createdBy         User?            @relation("RegisteredReceipts", fields: [createdById], references: [id])
+  createdAt         DateTime         @default(now())
+
+  @@unique([normalizedRef, bankKey])
+  @@index([normalizedRef])
+  @@index([branchId, createdAt(sort: Desc)])
+}
+
+model DuplicateReceiptAttempt {
+  id                 Int       @id @default(autoincrement())
+  attemptedRef       String
+  normalizedRef      String
+  attemptedBank      String
+  attemptedAmount    Float     @default(0)
+  attemptedCustomer  String?
+  originalReceiptId  Int?
+  originalInvoiceNo  Int?
+  originalBranchName String?
+  originalCustomer   String?
+  originalAmount     Float?
+  originalDate       DateTime?
+  sourceContext      String    @default("SUBMIT_BLOCKED")
+  branchId           Int       @default(1)
+  branch             Branch    @relation(fields: [branchId], references: [id])
+  userId             Int?
+  username           String?
+  createdAt          DateTime  @default(now())
+
+  @@index([branchId, createdAt(sort: Desc)])
+  @@index([normalizedRef])
+}
+
+model ExchangeRateHistory {
+  id          Int      @id @default(autoincrement())
+  currency    String   @default("USD")
+  rate        Float
+  branchId    Int      @default(1)
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  updatedById Int?
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+
+  @@index([branchId, currency, createdAt(sort: Desc)])
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  action     String
+  severity   String   @default("INFO")
+  entityType String
+  entityId   String?
+  summary    String
+  details    String?  @db.Text
+  userId     Int?
+  username   String?
+  userRole   String?
+  branchId   Int?
+  branch     Branch?  @relation(fields: [branchId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@index([branchId, createdAt(sort: Desc)])
+  @@index([action])
+}
+
+model ShiftClose {
+  id            Int      @id @default(autoincrement())
+  branchId      Int
+  branch        Branch   @relation(fields: [branchId], references: [id])
+  closedById    Int?
+  closedByName  String?
+  shiftDate     DateTime @default(now())
+  expectedCash  Float    @default(0)
+  actualCash    Float    @default(0)
+  varianceCash  Float    @default(0)
+  totalBank     Float    @default(0)
+  totalCheque   Float    @default(0)
+  totalExpenses Float    @default(0)
+  salesCount    Int      @default(0)
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  @@index([branchId, createdAt(sort: Desc)])
+}
+
+model Expense {
+  id          Int       @id @default(autoincrement())
+  description String
+  amount      Float
+  category    String    @default("تشغيلية")
+  date        DateTime  @default(now())
+  employeeId  Int?
+  employee    Employee? @relation(fields: [employeeId], references: [id])
+  supplierId  Int?
+  supplier    Supplier? @relation(fields: [supplierId], references: [id])
+  createdById Int?
+  branchId    Int       @default(1)
+  branch      Branch    @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, date(sort: Desc)])
+}
+
+model Employee {
+  id            Int       @id @default(autoincrement())
+  name          String
+  monthlySalary Float     @default(0)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  expenses      Expense[]
+  branchId      Int       @default(1)
+  branch        Branch    @relation(fields: [branchId], references: [id])
+
+  @@index([branchId])
+}
+
+model User {
+  id                 Int                   @id @default(autoincrement())
+  username           String                @unique
+  password           String
+  role               String                @default("CASHIER")
+  createdAt          DateTime              @default(now())
+  sessions           Session[]
+  createdSales       Sale[]                @relation("CreatedSales")
+  registeredReceipts BankReceiptRegistry[] @relation("RegisteredReceipts")
+  branchId           Int?
+  branch             Branch?               @relation(fields: [branchId], references: [id])
+}
+
+model Setting {
+  id                        String    @id @default("default")
+  companyName               String    @default("مصنع ومستودعات الجودة للمنتجات الحديدية")
+  phone                     String?
+  vatRate                   Float     @default(0)
+  exchangeRate              Float     @default(0)
+  aedExchangeRate           Float     @default(0)
+  address                   String?
+  logoUrl                   String?   @db.Text
+  initialBalance            Float     @default(0)
+  initialBalanceDate        DateTime?
+  initialBalanceRate        Float     @default(0)
+  fixedMonthlyExpenses      Float     @default(0)
+  expectedMonthlySupplyTons Float     @default(0)
+  targetNetProfitMargin     Float     @default(0)
+  updatedAt                 DateTime  @updatedAt
+  branchId                  Int       @unique @default(1)
+  branch                    Branch    @relation(fields: [branchId], references: [id])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  type      String   @default("INFO")
+  createdAt DateTime @default(now())
+  branchId  Int      @default(1)
+  branch    Branch   @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, isRead])
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Customer {
+  id          Int               @id @default(autoincrement())
+  name        String
+  phone       String?
+  address     String?
+  company     String?
+  notes       String?
+  creditLimit Float             @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  branchId    Int               @default(1)
+  branch      Branch            @relation(fields: [branchId], references: [id])
+  sales       Sale[]
+  deposits    CustomerDeposit[]
+
+  @@index([branchId])
+}
+
+model CustomerDeposit {
+  id            Int                   @id @default(autoincrement())
+  customerId    Int
+  customer      Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount        Float
+  currency      String                @default("SDG")
+  currencyRate  Float                 @default(1)
+  paymentMethod String                @default("CASH")
+  bankName      String?
+  bankRef       String?
+  chequeNumber  String?
+  chequeBank    String?
+  description   String?
+  date          DateTime              @default(now())
+  createdAt     DateTime              @default(now())
+  branchId      Int                   @default(1)
+  branch        Branch                @relation(fields: [branchId], references: [id])
+  bankReceipts  BankReceiptRegistry[]
+
+  @@index([customerId])
+  @@index([branchId])
+}
+
+model Supplier {
+  id        Int               @id @default(autoincrement())
+  name      String
+  phone     String?
+  address   String?
+  company   String?
+  notes     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  branchId  Int               @default(1)
+  branch    Branch            @relation(fields: [branchId], references: [id])
+  purchases Purchase[]
+  expenses  Expense[]
+  deposits  SupplierDeposit[]
+
+  @@index([branchId])
+}
+
+model SupplierDeposit {
+  id            Int      @id @default(autoincrement())
+  supplierId    Int
+  supplier      Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  amount        Float
+  currency      String   @default("USD")
+  currencyRate  Float    @default(1)
+  paymentMethod String   @default("BANK")
+  bankName      String?
+  bankRef       String?
+  chequeNumber  String?
+  chequeBank    String?
+  description   String?
+  date          DateTime @default(now())
+  createdAt     DateTime @default(now())
+  branchId      Int      @default(1)
+  branch        Branch   @relation(fields: [branchId], references: [id])
+
+  @@index([supplierId])
+}
+
+model Purchase {
+  id              Int            @id @default(autoincrement())
+  invoiceNumber   String?
+  supplier        String?
+  supplierId      Int?
+  supplierRel     Supplier?      @relation(fields: [supplierId], references: [id])
+  total           Float
+  currency        String         @default("SDG")
+  currencyRate    Float          @default(1)
+  paymentMethod   String         @default("CASH")
+  bankName        String?
+  bankRef         String?
+  chequeNumber    String?
+  chequeBank      String?
+  depositDeducted Float          @default(0)
+  status          String         @default("COMPLETED")
+  createdAt       DateTime       @default(now())
+  items           PurchaseItem[]
+  branchId        Int            @default(1)
+  branch          Branch         @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, createdAt(sort: Desc)])
+}
+
+model PurchaseItem {
+  id                    Int      @id @default(autoincrement())
+  purchaseId            Int
+  productId             Int
+  quantity              Int
+  price                 Float
+  purchasePriceCurrency Float?
+  sellingPrice          Float?
+  product               Product  @relation(fields: [productId], references: [id])
+  purchase              Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+model Branch {
+  id                       Int                       @id @default(autoincrement())
+  name                     String                    @unique
+  code                     String                    @unique
+  address                  String?
+  phone                    String?
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  products                 Product[]
+  sales                    Sale[]                    @relation("InvoiceBranch")
+  dispatchedSales          Sale[]                    @relation("DispatchBranch")
+  dispatchedSaleItems      SaleItem[]                @relation("SaleItemDispatchBranch")
+  expenses                 Expense[]
+  purchases                Purchase[]
+  users                    User[]
+  categories               Category[]
+  settings                 Setting[]
+  notifications            Notification[]
+  employees                Employee[]
+  returns                  SaleReturn[]
+  suppliers                Supplier[]
+  customers                Customer[]
+  customerDeposits         CustomerDeposit[]
+  supplierDeposits         SupplierDeposit[]
+  bankReceipts             BankReceiptRegistry[]
+  duplicateReceiptAttempts DuplicateReceiptAttempt[]
+  exchangeRateHistory      ExchangeRateHistory[]
+  auditLogs                AuditLog[]
+  shiftCloses              ShiftClose[]
+}
+
+model SaleReturn {
+  id           Int              @id @default(autoincrement())
+  returnNumber Int?
+  saleId       Int
+  sale         Sale             @relation(fields: [saleId], references: [id])
+  branchId     Int              @default(1)
+  branch       Branch           @relation(fields: [branchId], references: [id])
+  totalRefund  Float
+  reason       String?
+  createdById  Int?
+  createdAt    DateTime         @default(now())
+  items        SaleReturnItem[]
+  expenseId    Int?
+
+  @@index([saleId])
+  @@index([branchId])
+}
+
+model SaleReturnItem {
+  id         Int        @id @default(autoincrement())
+  returnId   Int
+  productId  Int
+  quantity   Int
+  unitPrice  Float
+  totalPrice Float
+  return     SaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+}
