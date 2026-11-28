@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
-import { normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
+import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(
@@ -21,6 +21,7 @@ export async function POST(
         const bankName = json.bankName?.trim() || null
         const rawRef = json.bankRef?.trim() || ''
         const normalizedRef = rawRef ? normalizeBankRef(rawRef) : ''
+        const receiptDate = getSudanDateStr(json.date)
 
         if (isNaN(amount) || amount <= 0) {
             return NextResponse.json({ error: 'يرجى إدخال مبلغ سداد صحيح أكبر من صفر' }, { status: 400 })
@@ -35,14 +36,14 @@ export async function POST(
 
         if (paymentMethod === 'BANK' && normalizedRef.length >= 3) {
             const existing = await prisma.bankReceiptRegistry.findFirst({
-                where: { normalizedRef },
+                where: { receiptDate, normalizedRef },
                 include: { branch: { select: { name: true } } }
             })
             if (existing) {
                 return NextResponse.json(
                     {
                         code: 'DUPLICATE_BANK_RECEIPT',
-                        error: `إشعار دفع بنكي مكرر! رقم الإشعار (${rawRef}) مستخدم مسبقاً في فاتورة #${existing.invoiceNumber || existing.saleId || '-'} باسم (${existing.customerName}).`,
+                        error: `إشعار دفع بنكي مكرر اليوم (${receiptDate})! آخر 5 أرقام (${normalizedRef}) مستخدمة اليوم في فاتورة #${existing.invoiceNumber || existing.saleId || '-'} باسم (${existing.customerName}).`,
                         duplicateDetails: existing
                     },
                     { status: 409 }
@@ -72,6 +73,7 @@ export async function POST(
                 const bName = bankName || 'تحويل بنكي'
                 await tx.bankReceiptRegistry.create({
                     data: {
+                        receiptDate,
                         normalizedRef,
                         rawRef,
                         bankName: bName,
@@ -108,6 +110,8 @@ export async function POST(
                     remainingAmount: newRemainingAmount,
                     surplusAmount: (sale.surplusAmount || 0) + surplusAdded,
                     status: newStatus,
+                    updatedById: auth?.userId ?? null,
+                    updatedByName: auth?.displayName ?? null,
                     ...(paymentMethod === 'CASH' && { cashAmount: (sale.cashAmount || 0) + amount }),
                     ...(paymentMethod === 'BANK' && { bankAmount: (sale.bankAmount || 0) + amount })
                 }
@@ -119,7 +123,7 @@ export async function POST(
             severity: 'INFO',
             entityType: 'SALE',
             entityId: sale.id,
-            summary: `تحصيل دفعة مديونية لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amount.toLocaleString()} ج.س`,
+            summary: `تحصيل دفعة مديونية لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amount.toLocaleString()} ج.س بواسطة (${auth?.displayName || 'الكاشير'})`,
             auth,
             branchId: sale.branchId
         })

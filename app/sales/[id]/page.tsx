@@ -100,7 +100,16 @@ interface SaleItem {
     id: number
     quantity: number
     deliveredQuantity?: number | null
+    deliveredByUserName?: string | null
     price: number
+    dispatchBranchId?: number | null
+    dispatchBranch?: {
+        id: number
+        name: string
+        code: string
+        phone?: string | null
+        address?: string | null
+    } | null
     product: {
         name: string
         type?: string
@@ -164,6 +173,21 @@ interface Sale {
         phone?: string | null
         address?: string | null
     } | null
+    createdBy?: {
+        id: number
+        username: string
+        fullName?: string | null
+        role?: string
+    } | null
+    updatedByName?: string | null
+    editHistory?: Array<{
+        id: number
+        action: string
+        summary: string
+        username?: string | null
+        userRole?: string | null
+        createdAt: string
+    }>
     items: SaleItem[]
 }
 
@@ -228,6 +252,7 @@ export default function InvoiceDetails() {
     const [branchOverride, setBranchOverride] = useState<'AUTO' | 'MAIN' | 'JAWDA'>('AUTO')
     const [deleting, setDeleting] = useState(false)
     const [showDeliveryModal, setShowDeliveryModal] = useState(false)
+    const [deliveryBranchFilter, setDeliveryBranchFilter] = useState<string>('ALL')
     const componentRef = useRef<HTMLDivElement>(null)
 
     const handlePrint = () => {
@@ -513,14 +538,53 @@ export default function InvoiceDetails() {
     const totalWeightKg = (sale?.items || []).reduce((sum, item) => sum + ((item.product?.weightPerUnit || 0) * item.quantity), 0);
     const totalWeightTons = totalWeightKg > 0 ? (totalWeightKg / 1000) : 0;
 
-    const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-ruddy.vercel.app/sales/${sale.id}`;
+    // Resolve per-item pickup branch clearly for receipt, delivery note, and WhatsApp
+    const getItemPickupBranchName = (item: SaleItem) => {
+        return item.dispatchBranch?.name || sale.dispatchBranch?.name || sale.branch?.name || 'الفرع الحالي'
+    }
+    const getItemPickupBranchId = (item: SaleItem) => {
+        return item.dispatchBranchId || sale.dispatchBranchId || sale.branchId || 1
+    }
+    const pickupGroups = (() => {
+        const map = new Map<number, { branchId: number; branchName: string; isExternal: boolean; items: SaleItem[] }>()
+        for (const it of sale.items || []) {
+            const bId = getItemPickupBranchId(it)
+            const bName = getItemPickupBranchName(it)
+            const existing = map.get(bId)
+            if (existing) {
+                existing.items.push(it)
+            } else {
+                map.set(bId, {
+                    branchId: bId,
+                    branchName: bName,
+                    isExternal: bId !== sale.branchId,
+                    items: [it]
+                })
+            }
+        }
+        return Array.from(map.values())
+    })()
+    const hasAnyExternalOrMultiBranchPickup = pickupGroups.length > 1 || pickupGroups.some(g => g.isExternal)
+    const displayedItems =
+        viewMode === 'DELIVERY' && deliveryBranchFilter !== 'ALL'
+            ? sale.items.filter(it => String(getItemPickupBranchId(it)) === deliveryBranchFilter)
+            : sale.items
+
+    const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-v2.vercel.app/sales/${sale.id}`;
     const customerPhone = sale.customerRel?.phone ? sale.customerRel.phone.replace(/[^0-9]/g, '') : '';
     const whatsappPhone = customerPhone ? (customerPhone.startsWith('0') ? `249${customerPhone.substring(1)}` : customerPhone) : '';
 
+    const itemsPickupSummaryLines = (sale.items || [])
+        .map(it => `• ${it.product?.name} (${it.quantity}) ⬅️ الاستلام: *${getItemPickupBranchName(it)}*`)
+        .join('\n')
+
     const whatsappMessage = `*مصنع الجودة للمنتجات الحديدية*
 📄 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
+🏢 فرع السداد: ${sale.branch?.name || 'الفرع'}
 👤 العميل: ${sale.customer || 'عميل نقدي'}
 📅 التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
+📦 *الأصناف ومواقع الاستلام:*
+${itemsPickupSummaryLines}
 ${totalWeightKg > 0 ? `⚖️ وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}💰 الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}
 ${paidSDG > 0 ? `✅ المدفوع: ${paidSDG.toLocaleString()} ${currencySymbol}\n` : ''}${remainingSDG > 0 ? `⏳ المتبقي: ${remainingSDG.toLocaleString()} ${currencySymbol}\n` : ''}🔗 رابط الفاتورة:
 ${invoiceUrl}
@@ -1078,19 +1142,19 @@ ${invoiceUrl}
                             </span>
                         </div>
 
-                        {/* Box 2: Dispatch Location */}
+                        {/* Box 2: Payment Branch vs Pickup Branches */}
                         <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md">
-                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">موقع الاستلام والصرف:</span>
-                            <span className={`font-black block truncate print:text-xs ${
-                                (sale.dispatchBranchId && sale.dispatchBranchId !== sale.branchId)
-                                    ? 'text-amber-800'
-                                    : 'text-slate-800'
-                            }`}>
-                                {sale.dispatchBranch?.name ? sale.dispatchBranch.name : 'مخازن الفرع الرئيسي'}
+                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">
+                                فرع إصدار وسداد الفاتورة: <strong className="text-slate-900">{sale.branch?.name || 'الفرع'}</strong>
                             </span>
-                            {(sale.dispatchBranchId && sale.dispatchBranchId !== sale.branchId) && (
+                            <span className={`font-black block truncate print:text-xs ${
+                                hasAnyExternalOrMultiBranchPickup ? 'text-amber-800' : 'text-slate-800'
+                            }`}>
+                                الاستلام: {pickupGroups.map(g => g.branchName).join(' + ')}
+                            </span>
+                            {hasAnyExternalOrMultiBranchPickup && (
                                 <span className="text-[9px] font-black text-amber-700 block print:text-[8px]">
-                                    ⚠️ توجيه استلام من فرع آخر
+                                    📍 مبيّن أمام كل صنف بالجدول أدناه فرع استلامه بدقة
                                 </span>
                             )}
                         </div>
@@ -1109,37 +1173,65 @@ ${invoiceUrl}
                         )}
                     </div>
 
-                    {/* Cross-Branch Alert Banner (If Dispatched from another branch) */}
-                    {sale.dispatchBranch && sale.dispatchBranchId && sale.dispatchBranchId !== sale.branchId && (
-                        <div className="relative z-10 mb-3 p-2.5 bg-amber-50 border-2 border-amber-300 rounded-xl text-amber-950 font-bold text-xs flex items-center gap-2 print:mb-1 print:p-1.5 print:text-[9px] print:rounded-lg">
-                            <span className="text-xl">📍</span>
-                            <div>
-                                <span className="font-black text-amber-900 block text-xs">
-                                    ملاحظة صرف مخزني: موقع تسليم البضاعة هو فرع ({sale.dispatchBranch.name})
-                                </span>
-                                <span className="text-[10px] text-amber-800 block font-medium">
-                                    تم سداد القيمة في مكاتب ({sale.branch?.name || 'الفرع الصادر'})، وتسلَم البضاعة وتخصم من مخزون فرع ({sale.dispatchBranch.name}).
-                                </span>
+                    {/* Multi-Branch / Cross-Branch Pickup Breakdown Banner (Printed & Screen) */}
+                    {hasAnyExternalOrMultiBranchPickup && (
+                        <div className="relative z-10 mb-3 p-2.5 bg-amber-50 border-2 border-amber-400 rounded-xl text-amber-950 text-xs space-y-1.5 print:mb-1.5 print:p-1.5 print:text-[9px] print:rounded-lg">
+                            <div className="flex flex-wrap items-center justify-between gap-2 font-black text-amber-900">
+                                <span>📍 توجيه استلام مخزني (تم السداد في {sale.branch?.name || 'الفرع'}):</span>
+                                {viewMode === 'DELIVERY' && pickupGroups.length > 1 && (
+                                    <div className="flex items-center gap-1 print:hidden">
+                                        <span className="text-[10px] font-bold">تخصيص طباعة الإذن لـ:</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDeliveryBranchFilter('ALL')}
+                                            className={`px-2 py-0.5 rounded text-[10px] font-black ${deliveryBranchFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white border border-amber-300'}`}
+                                        >
+                                            كل الفروع
+                                        </button>
+                                        {pickupGroups.map(g => (
+                                            <button
+                                                key={g.branchId}
+                                                type="button"
+                                                onClick={() => setDeliveryBranchFilter(String(g.branchId))}
+                                                className={`px-2 py-0.5 rounded text-[10px] font-black ${deliveryBranchFilter === String(g.branchId) ? 'bg-amber-700 text-white' : 'bg-white border border-amber-300'}`}
+                                            >
+                                                {g.branchName} فقط
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {pickupGroups.map(g => (
+                                    <div key={g.branchId} className="bg-white/90 border border-amber-300 rounded-lg px-2.5 py-1 print:px-1.5 print:py-0.5">
+                                        <span className="font-black text-slate-900">• الاستلام من ({g.branchName}): </span>
+                                        <span className="font-bold text-slate-700">
+                                            {g.items.map(i => `${i.product.name} (${i.quantity})`).join(' ، ')}
+                                        </span>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     )}
 
                     {/* 4. Products Table */}
                     <div className="relative z-10 mb-4 print:mb-1.5">
-                        {/* Mode A: FINANCIAL INVOICE & QUOTATION (No Quantity in Words column) */}
+                        {/* Mode A: FINANCIAL INVOICE & QUOTATION (Includes Explicit Pickup Branch per Item!) */}
                         {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
                             <table className="w-full text-right border-collapse border border-slate-800">
                                 <thead>
                                     <tr className="bg-slate-900 text-white text-xs print:text-[10px] print:bg-slate-900">
-                                        <th className="py-2 px-1.5 w-[4%] text-center font-black border border-slate-700 print:py-1 print:px-0.5">#</th>
-                                        <th className="py-2 px-2.5 w-[38%] text-right font-black border border-slate-700 print:py-1 print:px-1.5">بيان الصنف والمنتج</th>
-                                        <th className="py-2 px-1.5 w-[10%] text-center font-black border border-slate-700 print:py-1 print:px-1">السماكة</th>
-                                        <th className="py-2 px-1.5 w-[10%] text-center font-black border border-slate-700 print:py-1 print:px-1">النوع</th>
-                                        <th className="py-2 px-1.5 w-[10%] text-center font-black border border-slate-700 print:py-1 print:px-1">الكمية</th>
-                                        <th className="py-2 px-1.5 w-[14%] text-center font-black border border-slate-700 print:py-1 print:px-1">
+                                        <th className="py-2 px-1 w-[4%] text-center font-black border border-slate-700 print:py-1 print:px-0.5">#</th>
+                                        <th className="py-2 px-2 w-[31%] text-right font-black border border-slate-700 print:py-1 print:px-1.5">بيان الصنف والمنتج</th>
+                                        <th className="py-2 px-1 w-[9%] text-center font-black border border-slate-700 print:py-1 print:px-1">السماكة</th>
+                                        <th className="py-2 px-1 w-[8%] text-center font-black border border-slate-700 print:py-1 print:px-1">الكمية</th>
+                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1 bg-slate-800">
+                                            فرع الاستلام
+                                        </th>
+                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1">
                                             السعر الإفرادي (ج.س)
                                         </th>
-                                        <th className="py-2 px-1.5 w-[14%] text-center font-black border border-slate-700 print:py-1 print:px-1">
+                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1">
                                             سعر الكمية (ج.س)
                                         </th>
                                     </tr>
@@ -1148,23 +1240,34 @@ ${invoiceUrl}
                                     {sale.items.map((item, index) => {
                                         const itemUnitPriceCurrency = isForeignCurrency ? item.price / currencyRate : item.price
                                         const itemTotalPriceCurrency = isForeignCurrency ? (item.price * item.quantity) / currencyRate : item.price * item.quantity
+                                        const itemPickupName = getItemPickupBranchName(item)
+                                        const isItemExt = getItemPickupBranchId(item) !== sale.branchId
 
                                         return (
                                             <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                                                <td className="py-1.5 px-2 text-center font-bold text-slate-600 border border-slate-300 print:py-0.5 print:px-1">
+                                                <td className="py-1.5 px-1.5 text-center font-bold text-slate-600 border border-slate-300 print:py-0.5 print:px-1">
                                                     {index + 1}
                                                 </td>
-                                                <td className="py-1.5 px-3 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
-                                                    {item.product.name}
+                                                <td className="py-1.5 px-2.5 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
+                                                    <span>{item.product.name}</span>
+                                                    {item.product.type && (
+                                                        <span className="text-[10px] text-slate-500 font-bold mr-1 print:text-[8.5px]">({item.product.type})</span>
+                                                    )}
                                                 </td>
-                                                <td className="py-1.5 px-2 text-center font-bold font-mono text-slate-800 border border-slate-300 print:py-0.5 print:px-1">
+                                                <td className="py-1.5 px-1.5 text-center font-bold font-mono text-slate-800 border border-slate-300 print:py-0.5 print:px-1">
                                                     {item.product.thickness ? `${item.product.thickness} مم` : '-'}
                                                 </td>
-                                                <td className="py-1.5 px-2 text-center font-bold text-slate-700 border border-slate-300 print:py-0.5 print:px-1">
-                                                    {item.product.type || '-'}
-                                                </td>
-                                                <td className="py-1.5 px-2 text-center font-black font-mono text-slate-950 text-sm border border-slate-300 print:py-0.5 print:px-1 print:text-xs">
+                                                <td className="py-1.5 px-1.5 text-center font-black font-mono text-slate-950 text-sm border border-slate-300 print:py-0.5 print:px-1 print:text-xs">
                                                     {item.quantity}
+                                                </td>
+                                                <td className="py-1.5 px-1.5 text-center border border-slate-300 print:py-0.5 print:px-1">
+                                                    <span className={`inline-block px-2 py-0.5 rounded font-black text-[11px] print:text-[9px] print:px-1 print:py-0 ${
+                                                        isItemExt
+                                                            ? 'bg-amber-100 text-amber-950 border border-amber-400 print:bg-amber-100'
+                                                            : 'bg-slate-100 text-slate-800 border border-slate-300'
+                                                    }`}>
+                                                        {isItemExt ? `📍 ${itemPickupName}` : itemPickupName}
+                                                    </span>
                                                 </td>
                                                 <td className="py-1.5 px-2 text-center border border-slate-300 print:py-0.5 print:px-1">
                                                     <span className="font-mono font-bold text-slate-900 text-xs print:text-[10px]">
@@ -1193,51 +1296,61 @@ ${invoiceUrl}
                             </table>
                         )}
 
-                        {/* Mode B: WAREHOUSE DELIVERY NOTE (5 Columns: العدد بالأرقام، العدد بالحروف، الصنف، السماكة، النوع) */}
+                        {/* Mode B: WAREHOUSE DELIVERY NOTE (Includes Explicit Pickup Branch per Item!) */}
                         {viewMode === 'DELIVERY' && (
                             <table className="w-full text-right border-collapse border-2 border-slate-900">
                                 <thead>
                                     <tr className="bg-white text-slate-950 border-b-2 border-slate-900 text-sm font-black print:bg-white print:text-black print:text-xs">
-                                        <th className="py-2.5 px-2 w-[12%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالأرقام</th>
-                                        <th className="py-2.5 px-2 w-[22%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالحروف</th>
-                                        <th className="py-2.5 px-3 w-[36%] text-right font-black border border-slate-800 print:py-1.5 print:px-1.5">الصنف</th>
-                                        <th className="py-2.5 px-2 w-[15%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">السماكة</th>
-                                        <th className="py-2.5 px-2 w-[15%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">النوع</th>
+                                        <th className="py-2.5 px-2 w-[11%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالأرقام</th>
+                                        <th className="py-2.5 px-2 w-[19%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالحروف</th>
+                                        <th className="py-2.5 px-3 w-[32%] text-right font-black border border-slate-800 print:py-1.5 print:px-1.5">الصنف</th>
+                                        <th className="py-2.5 px-2 w-[12%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">السماكة</th>
+                                        <th className="py-2.5 px-2 w-[10%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">النوع</th>
+                                        <th className="py-2.5 px-2 w-[16%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">فرع الاستلام</th>
                                     </tr>
                                 </thead>
                                 <tbody className="text-xs divide-y divide-slate-300 print:text-[10px]">
-                                    {sale.items.map((item, index) => (
-                                        <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70 print:bg-white'}>
-                                            <td className="py-2 px-2 text-center font-black font-mono text-slate-950 text-base border border-slate-300 print:py-0.5 print:px-1 print:text-sm">
-                                                <div>{item.quantity}</div>
-                                                {Boolean(item.deliveredQuantity && item.deliveredQuantity > 0 && item.deliveredQuantity < item.quantity) && (
-                                                    <div className="text-[10px] text-blue-700 font-sans font-bold print:text-[8px] leading-tight mt-0.5">
-                                                        (مستلم {item.deliveredQuantity} / باقي {item.quantity - (item.deliveredQuantity || 0)})
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="py-2 px-2 text-center font-black text-slate-900 border border-slate-300 text-xs leading-snug print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                {numberToArabicWords(item.quantity)}
-                                            </td>
-                                            <td className="py-2 px-3 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
-                                                {item.product.name}
-                                            </td>
-                                            <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                {item.product.thickness ? (
-                                                    <span className="font-mono font-bold">{item.product.thickness} مم</span>
-                                                ) : (
-                                                    <span className="text-slate-400">-</span>
-                                                )}
-                                            </td>
-                                            <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                {item.product.type ? (
-                                                    <span>{item.product.type}</span>
-                                                ) : (
-                                                    <span className="text-slate-400">-</span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {displayedItems.map((item, index) => {
+                                        const itemPickupName = getItemPickupBranchName(item)
+                                        const isItemExt = getItemPickupBranchId(item) !== sale.branchId
+                                        return (
+                                            <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70 print:bg-white'}>
+                                                <td className="py-2 px-2 text-center font-black font-mono text-slate-950 text-base border border-slate-300 print:py-0.5 print:px-1 print:text-sm">
+                                                    <div>{item.quantity}</div>
+                                                    {Boolean(item.deliveredQuantity && item.deliveredQuantity > 0 && item.deliveredQuantity < item.quantity) && (
+                                                        <div className="text-[10px] text-blue-700 font-sans font-bold print:text-[8px] leading-tight mt-0.5">
+                                                            (مستلم {item.deliveredQuantity} / باقي {item.quantity - (item.deliveredQuantity || 0)})
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="py-2 px-2 text-center font-black text-slate-900 border border-slate-300 text-xs leading-snug print:py-0.5 print:px-1 print:text-[9.5px]">
+                                                    {numberToArabicWords(item.quantity)}
+                                                </td>
+                                                <td className="py-2 px-3 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
+                                                    {item.product.name}
+                                                </td>
+                                                <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
+                                                    {item.product.thickness ? (
+                                                        <span className="font-mono font-bold">{item.product.thickness} مم</span>
+                                                    ) : (
+                                                        <span className="text-slate-400">-</span>
+                                                    )}
+                                                </td>
+                                                <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
+                                                    {item.product.type ? (
+                                                        <span>{item.product.type}</span>
+                                                    ) : (
+                                                        <span className="text-slate-400">-</span>
+                                                    )}
+                                                </td>
+                                                <td className="py-2 px-2 text-center font-black border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
+                                                    <span className={isItemExt ? 'bg-amber-100 text-amber-950 px-1.5 py-0.5 rounded border border-amber-400' : 'text-slate-900'}>
+                                                        {itemPickupName}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
                                 </tbody>
                             </table>
                         )}
@@ -1685,6 +1798,43 @@ ${invoiceUrl}
                                 : 'مصنع الجودة للمنتجات الحديدية | الموقع: سوق عطبرة - السينما الوطنية | صالح عوض صالح: 0120021085'}
                         </p>
                     </div>
+                </div>
+
+                {/* Staff Attribution & Modification Trail (Screen Only) */}
+                <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-4 shadow-xs print:hidden space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs">
+                        <div className="flex items-center gap-2 font-black text-slate-800">
+                            <ShieldCheck size={16} className="text-indigo-600" />
+                            <span>سجل الموظفين والتعديلات على هذه الفاتورة</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-600">
+                            {sale.createdBy && (
+                                <span>
+                                    أصدرها: <strong className="text-slate-900">{sale.createdBy.fullName || sale.createdBy.username}</strong>
+                                </span>
+                            )}
+                            {sale.updatedByName && (
+                                <span>
+                                    آخر تعديل/صرف بواسطة: <strong className="text-indigo-700">{sale.updatedByName}</strong>
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    {(sale.editHistory || []).length === 0 ? (
+                        <p className="text-xs text-slate-400 font-bold">لا توجد تعديلات إضافية مسجلة على هذه الفاتورة.</p>
+                    ) : (
+                        <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                            {(sale.editHistory || []).map(h => (
+                                <div key={h.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2">
+                                    <div className="font-bold text-slate-800">{h.summary}</div>
+                                    <div className="text-[11px] text-slate-500 font-mono shrink-0">
+                                        {h.username || 'النظام'} • {new Date(h.createdAt).toLocaleString('ar-SD')}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
 

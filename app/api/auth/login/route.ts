@@ -40,7 +40,6 @@ export async function POST(request: Request) {
             )
         }
 
-        // Seamless upgrade from SHA-256 to bcrypt on first login
         if (needsRehash) {
             const upgradedHash = await hashPasswordSecure(password)
             await prisma.user.update({
@@ -71,10 +70,12 @@ export async function POST(request: Request) {
             severity: 'INFO',
             entityType: 'USER',
             entityId: user.id,
-            summary: `تسجيل دخول المستخدم (${user.username}) بصلاحية (${user.role})`,
+            summary: `تسجيل دخول (${user.fullName || user.username}) بصلاحية (${user.role === 'WAREHOUSE' ? 'موظف مخزن' : user.role === 'ADMIN' ? 'مدير عام' : 'موظف كاشير'})`,
             auth: {
                 userId: user.id,
                 username: user.username,
+                fullName: user.fullName ?? null,
+                displayName: user.fullName || user.username,
                 role: user.role,
                 assignedBranchId: user.branchId,
                 activeBranchId: branchIdToSet
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
             user: {
                 id: user.id,
                 username: user.username,
+                fullName: user.fullName,
                 role: user.role,
                 branchId: user.branchId
             }
@@ -101,7 +103,7 @@ export async function POST(request: Request) {
         })
 
         response.cookies.set('active_branch_id', branchIdToSet.toString(), {
-            httpOnly: false, // Read by UI display only; server strictly enforces DB user.branchId via getAuthContext()
+            httpOnly: false,
             path: '/',
             expires: expiresAt,
             sameSite: 'lax'

@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
-import { normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
+import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
@@ -38,16 +38,18 @@ export async function POST(request: Request, { params }: { params: { id: string 
 
         const rawRef = bankRef?.trim() || ''
         const normalizedRef = rawRef ? normalizeBankRef(rawRef) : ''
+        const receiptDate = getSudanDateStr(date)
 
         if (paymentMethod === 'BANK' && normalizedRef.length >= 3) {
             const existing = await prisma.bankReceiptRegistry.findFirst({
-                where: { normalizedRef },
+                where: { receiptDate, normalizedRef },
                 include: { branch: { select: { name: true } } }
             })
 
             if (existing) {
                 await prisma.duplicateReceiptAttempt.create({
                     data: {
+                        receiptDate,
                         attemptedRef: rawRef,
                         normalizedRef,
                         attemptedBank: bankName?.trim() || 'تحويل بنكي',
@@ -55,21 +57,21 @@ export async function POST(request: Request, { params }: { params: { id: string 
                         attemptedCustomer: customer.name,
                         originalReceiptId: existing.id,
                         originalInvoiceNo: existing.invoiceNumber,
-                        originalBranchName: existing.branch?.name || 'الرئيسي',
+                        originalBranchName: existing.branch?.name || 'الفرع',
                         originalCustomer: existing.customerName,
                         originalAmount: existing.amount,
                         originalDate: existing.createdAt,
                         sourceContext: 'CUSTOMER_DEPOSIT_BLOCKED',
                         branchId,
                         userId: auth?.userId ?? null,
-                        username: auth?.username ?? 'غير معروف'
+                        username: auth?.displayName ?? 'غير معروف'
                     }
                 }).catch(console.error)
 
                 return NextResponse.json(
                     {
                         code: 'DUPLICATE_BANK_RECEIPT',
-                        error: `إشعار بنكي مكرر! رقم الإشعار (${rawRef}) مستخدم سابقاً باسم (${existing.customerName || 'عميل'}) بمبلغ ${existing.amount.toLocaleString()} ج.س.`,
+                        error: `إشعار بنكي مكرر بنفس اليوم (${receiptDate})! آخر 5 أرقام (${normalizedRef}) مسجلة اليوم باسم (${existing.customerName || 'عميل'}) بمبلغ ${existing.amount.toLocaleString()} ج.س.`,
                         duplicateDetails: existing
                     },
                     { status: 409 }
@@ -99,6 +101,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
                 const bName = bankName?.trim() || 'تحويل بنكي'
                 await tx.bankReceiptRegistry.create({
                     data: {
+                        receiptDate,
                         normalizedRef,
                         rawRef,
                         bankName: bName,

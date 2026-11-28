@@ -10,10 +10,17 @@ export async function GET(request: Request) {
     try {
         const { searchParams } = new URL(request.url)
         const auth = await getAuthContext()
+        // Allow CASHIER, WAREHOUSE, and ADMIN to inspect stock across all branches so cashiers can sell items available in other branches!
         const allBranches =
-            auth?.role === 'ADMIN' &&
+            Boolean(auth) &&
             (searchParams.get('allBranches') === 'true' || searchParams.get('crossBranch') === 'true')
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const targetBranchParam = searchParams.get('branchId')
+        const branchId =
+            targetBranchParam && !isNaN(parseInt(targetBranchParam))
+                ? parseInt(targetBranchParam)
+                : auth
+                ? auth.activeBranchId
+                : await resolveBranchId()
 
         const whereCondition = allBranches ? {} : { branchId }
 
@@ -83,7 +90,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        const branchId = auth.activeBranchId
         const json = await request.json()
         const product = await prisma.product.create({
             data: {
@@ -108,7 +116,7 @@ export async function POST(request: Request) {
             severity: 'INFO',
             entityType: 'PRODUCT',
             entityId: product.id,
-            summary: `إضافة صنف جديد للمخزن (${product.name}) بكمية ${product.quantity}`,
+            summary: `إضافة صنف للمخزن (${product.name}) بكمية ${product.quantity} بواسطة (${auth.displayName})`,
             auth,
             branchId
         })

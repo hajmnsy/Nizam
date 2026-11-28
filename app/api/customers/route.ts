@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
-import { normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
+import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET() {
@@ -102,10 +102,11 @@ export async function POST(request: Request) {
         const depositVal = parseFloat(initialDeposit || '0')
         const rawRef = depositBankRef?.trim() || ''
         const normalizedRef = rawRef ? normalizeBankRef(rawRef) : ''
+        const receiptDate = getSudanDateStr()
 
         if (depositVal > 0 && depositPaymentMethod === 'BANK' && normalizedRef.length >= 3) {
             const existingReceipt = await prisma.bankReceiptRegistry.findFirst({
-                where: { normalizedRef },
+                where: { receiptDate, normalizedRef },
                 include: { branch: { select: { name: true } } }
             })
 
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
                 return NextResponse.json(
                     {
                         code: 'DUPLICATE_BANK_RECEIPT',
-                        error: `رقم الإشعار البنكي (${rawRef}) مستخدم مسبقاً باسم (${existingReceipt.customerName || 'عميل'}) بمبلغ ${existingReceipt.amount.toLocaleString()} ج.س!`,
+                        error: `آخر 5 أرقام (${normalizedRef}) مسجلة مسبقاً اليوم (${receiptDate}) باسم (${existingReceipt.customerName || 'عميل'}) بمبلغ ${existingReceipt.amount.toLocaleString()} ج.س!`,
                         duplicateDetails: existingReceipt
                     },
                     { status: 409 }
@@ -155,6 +156,7 @@ export async function POST(request: Request) {
                     const bName = depositBankName?.trim() || 'تحويل بنكي'
                     await tx.bankReceiptRegistry.create({
                         data: {
+                            receiptDate,
                             normalizedRef,
                             rawRef,
                             bankName: bName,

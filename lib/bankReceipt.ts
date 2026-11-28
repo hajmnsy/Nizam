@@ -1,6 +1,10 @@
 /**
- * Smart Bank Receipt Normalization & Duplicate Detection Utilities (Nizam v2)
- * Handles Arabic/Persian digits, whitespace, separators, leading zeros, and bank family aliases.
+ * Smart Bank Receipt Normalization & Same-Day Last-5-Digits Duplicate Detection (Nizam v2)
+ *
+ * Business Rule:
+ * - Cashiers rely on the LAST 5 DIGITS of the bank transfer notification for speed.
+ * - A receipt number is ONLY considered a duplicate if those 5 digits were already used on the SAME DAY (receiptDate).
+ * - If the same 5 digits appear on a DIFFERENT day, it is NOT a duplicate.
  */
 
 const ARABIC_INDIC_DIGITS = '٠١٢٣٤٥٦٧٨٩'
@@ -16,33 +20,55 @@ export function toAsciiDigits(input: string): string {
 }
 
 /**
- * Produces a canonical receipt reference key so that formatting variations
- * like "00849-201", "٨٤٩ ٢٠١", "#849201", or "bnk-0849201" cannot bypass duplicate detection.
+ * Returns YYYY-MM-DD in Sudan local time (UTC+2) for consistent same-day receipt scoping.
+ */
+export function getSudanDateStr(dateInput?: string | Date | null): string {
+    if (typeof dateInput === 'string') {
+        const trimmed = dateInput.trim()
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+            return trimmed
+        }
+        const parsed = new Date(trimmed)
+        if (!isNaN(parsed.getTime())) {
+            return new Date(parsed.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+        }
+    } else if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
+        return new Date(dateInput.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+    }
+
+    const now = new Date()
+    return new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+}
+
+/**
+ * Extracts the canonical LAST 5 DIGITS of any bank receipt reference.
+ * Examples:
+ * - "2026112804821" -> "04821"
+ * - "٠٤٨٢١" -> "04821"
+ * - "99-88721" -> "88721"
+ * - "88721" -> "88721"
  */
 export function normalizeBankRef(raw: string | null | undefined): string {
     if (!raw) return ''
     const ascii = toAsciiDigits(String(raw)).trim().toUpperCase()
 
-    // Strip common prefixes people sometimes type like "REF", "TRX", "NO", "إشعار", "رقم"
-    const withoutLabels = ascii
-        .replace(/^(REF|TRX|TRN|NO|NUM|اشعار|إشعار|رقم|عملية|العملية)[\s:#\-_]*/gi, '')
-        .replace(/[^A-Z0-9\u0621-\u064A]/g, '')
-
-    if (!withoutLabels) return ''
-
-    // If purely numeric, strip leading zeros (keep "0" if all zeros)
-    if (/^\d+$/.test(withoutLabels)) {
-        return withoutLabels.replace(/^0+/, '') || '0'
+    // Extract digits first (standard for Bankak / Fawry / OCash last-5-digit workflow)
+    const digitsOnly = ascii.replace(/\D/g, '')
+    if (digitsOnly.length >= 5) {
+        return digitsOnly.slice(-5)
+    }
+    if (digitsOnly.length >= 3) {
+        return digitsOnly
     }
 
-    // If alphanumeric (e.g., FT2633000123), normalize leading zeros in trailing numeric segments only if prefix is bank code
-    return withoutLabels
+    // Fallback for purely alphanumeric codes with <3 digits
+    const alnum = ascii
+        .replace(/^(REF|TRX|TRN|NO|NUM|اشعار|إشعار|رقم|عملية|العملية)[\s:#\-_]*/gi, '')
+        .replace(/[^A-Z0-9]/g, '')
+
+    return alnum.length >= 5 ? alnum.slice(-5) : alnum
 }
 
-/**
- * Maps bank display names & aliases to a canonical bank family code so
- * "بنك الخرطوم (بنكك)" and "بنكك" map to the same bank key ("BOK").
- */
 export function normalizeBankKey(bankName: string | null | undefined): string {
     if (!bankName) return 'GENERAL'
     const s = toAsciiDigits(bankName).trim().toLowerCase()
@@ -87,6 +113,7 @@ export function normalizeBankKey(bankName: string | null | undefined): string {
 export interface ExtractedTransfer {
     rawRef: string
     normalizedRef: string
+    receiptDate: string
     bankName: string
     bankKey: string
     amount: number
@@ -96,7 +123,7 @@ export interface ExtractedTransfer {
 
 /**
  * Extracts and validates bank transfer rows from a Sale or Deposit payload,
- * catching intra-payload duplicates (two rows with the same receipt in the same form).
+ * catching intra-payload duplicates (two rows with the same 5-digit receipt on the same day in one form).
  */
 export function extractAndValidateTransfers(params: {
     bankTransfersJson?: string | any[] | null
@@ -105,6 +132,7 @@ export function extractAndValidateTransfers(params: {
     fallbackAmount?: number
     fallbackSender?: string | null
     fallbackRecipient?: string | null
+    defaultReceiptDate?: string | Date | null
 }): {
     transfers: ExtractedTransfer[]
     intraPayloadDuplicate?: string
@@ -115,14 +143,19 @@ export function extractAndValidateTransfers(params: {
         fallbackBankRef,
         fallbackAmount = 0,
         fallbackSender,
-        fallbackRecipient
+        fallbackRecipient,
+        defaultReceiptDate
     } = params
+
+    const baseDateStr = getSudanDateStr(defaultReceiptDate)
 
     const rawList: Array<{
         bank?: string
         bankName?: string
         ref?: string
         bankRef?: string
+        date?: string
+        receiptDate?: string
         amount?: number | string
         sender?: string
         recipient?: string
@@ -143,6 +176,7 @@ export function extractAndValidateTransfers(params: {
         rawList.push({
             bank: fallbackBankName || 'تحويل بنكي',
             ref: fallbackBankRef.trim(),
+            date: baseDateStr,
             amount: fallbackAmount,
             sender: fallbackSender || undefined,
             recipient: fallbackRecipient || undefined
@@ -159,23 +193,24 @@ export function extractAndValidateTransfers(params: {
         const normalizedRef = normalizeBankRef(rawRef)
         if (!normalizedRef || normalizedRef.length < 3) continue
 
+        const rowDate = getSudanDateStr(row.receiptDate || row.date || baseDateStr)
         const bankName = String(row.bank ?? row.bankName ?? fallbackBankName ?? 'تحويل بنكي').trim()
         const bankKey = normalizeBankKey(bankName)
         const amount = Number(row.amount) || fallbackAmount || 0
 
-        const dedupKey = `${bankKey}:${normalizedRef}`
-        if (seenInPayload.has(dedupKey) || seenInPayload.has(`ANY:${normalizedRef}`)) {
+        const dedupKey = `${rowDate}:${normalizedRef}`
+        if (seenInPayload.has(dedupKey)) {
             return {
                 transfers,
-                intraPayloadDuplicate: rawRef
+                intraPayloadDuplicate: `${rawRef} (آخر 5 أرقام: ${normalizedRef})`
             }
         }
         seenInPayload.add(dedupKey)
-        seenInPayload.add(`ANY:${normalizedRef}`)
 
         transfers.push({
             rawRef,
             normalizedRef,
+            receiptDate: rowDate,
             bankName,
             bankKey,
             amount,

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet } from 'lucide-react'
+import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
 
@@ -234,24 +234,37 @@ export default function Navbar() {
         return pathname.startsWith(path)
     }
 
-    const primaryNavLinks = [
-        { name: 'الرئيسية', path: '/' },
-        { name: 'المبيعات', path: '/sales' },
-        { name: 'الإشعارات البنكية', path: '/bank-receipts' },
-        { name: 'الخزنة', path: '/treasury' },
-        { name: 'المخزون', path: '/inventory' },
-        { name: 'العملاء', path: '/customers' },
-        { name: 'المصروفات', path: '/expenses' },
-        { name: 'التقارير', path: '/reports' },
-    ]
+    const isWarehouseRole = currentUser?.role === 'WAREHOUSE'
 
-    const secondaryNavLinks = [
-        { name: 'المشتريات والموردين', path: '/purchases', icon: Wallet, description: 'فواتير التوريد وحسابات المصانع' },
-        { name: 'الموردين', path: '/suppliers', icon: ShieldCheck, description: 'إدارة الموردين والأمانات' },
-        { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
-        { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
-        { name: 'الموظفين', path: '/employees', icon: Users, description: 'إدارة الرواتب وسجلات العمال' },
-    ]
+    const primaryNavLinks = isWarehouseRole
+        ? [
+              { name: 'عمليات المخزن والتسليم', path: '/warehouse' },
+              { name: 'أرصدة المخزون والفروع', path: '/inventory' },
+              { name: 'حركة الأصناف', path: '/reports/items' },
+          ]
+        : [
+              { name: 'الرئيسية', path: '/' },
+              { name: 'المبيعات', path: '/sales' },
+              { name: 'المخزن والتسليم', path: '/warehouse' },
+              { name: 'الإشعارات البنكية', path: '/bank-receipts' },
+              { name: 'الخزنة', path: '/treasury' },
+              { name: 'المخزون', path: '/inventory' },
+              { name: 'العملاء', path: '/customers' },
+              { name: 'التقارير', path: '/reports' },
+          ]
+
+    const secondaryNavLinks = isWarehouseRole
+        ? [
+              { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' },
+          ]
+        : [
+              { name: 'المصروفات', path: '/expenses', icon: DollarSign, description: 'المنصرفات التشغيلية اليومية' },
+              { name: 'المشتريات والموردين', path: '/purchases', icon: Wallet, description: 'فواتير التوريد وحسابات المصانع' },
+              { name: 'الموردين', path: '/suppliers', icon: ShieldCheck, description: 'إدارة الموردين والأمانات' },
+              { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
+              { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
+              { name: 'الموظفين', path: '/employees', icon: Users, description: 'إدارة الرواتب وسجلات العمال' },
+          ]
 
     if (currentUser?.role === 'ADMIN') {
         secondaryNavLinks.push({ name: 'الإعدادات المتقدمة', path: '/settings', icon: Settings, description: 'إعدادات النظام والشركة' })

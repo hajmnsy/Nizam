@@ -6,7 +6,9 @@ import { prisma } from '@/lib/prisma'
 export interface AuthContext {
     userId: number
     username: string
-    role: 'ADMIN' | 'CASHIER' | string
+    fullName: string | null
+    displayName: string
+    role: 'ADMIN' | 'CASHIER' | 'WAREHOUSE' | string
     assignedBranchId: number | null
     activeBranchId: number
 }
@@ -20,7 +22,6 @@ export async function verifyPasswordSecure(password: string, storedHash: string)
         const valid = await bcrypt.compare(password, storedHash)
         return { valid, needsRehash: false }
     }
-    // Legacy SHA-256 compatibility with seamless upgrade flag
     const legacySha = crypto.createHash('sha256').update(password).digest('hex')
     const valid = legacySha === storedHash || password === storedHash
     return { valid, needsRehash: valid }
@@ -29,7 +30,8 @@ export async function verifyPasswordSecure(password: string, storedHash: string)
 /**
  * Resolves the authenticated session from DB and enforces strict server-side branch isolation:
  * - ADMIN users may switch between branches via `active_branch_id` cookie.
- * - Non-ADMIN users (CASHIER, etc.) are strictly locked to their DB `user.branchId`, ignoring any tampered cookie.
+ * - CASHIER and WAREHOUSE users are strictly locked to their DB `user.branchId` for financial/home operations,
+ *   while POS cross-branch stock read & cross-branch item dispatch are explicitly permitted.
  */
 export async function getAuthContext(): Promise<AuthContext | null> {
     try {
@@ -56,13 +58,14 @@ export async function getAuthContext(): Promise<AuthContext | null> {
                 activeBranchId = parsed
             }
         } else if (user.branchId) {
-            // Strictly enforce assigned branch for non-admins!
             activeBranchId = user.branchId
         }
 
         return {
             userId: user.id,
             username: user.username,
+            fullName: user.fullName ?? null,
+            displayName: user.fullName ? `${user.fullName} (${user.username})` : user.username,
             role: user.role,
             assignedBranchId: user.branchId,
             activeBranchId

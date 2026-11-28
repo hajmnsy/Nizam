@@ -1,8 +1,11 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
+import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(
     request: Request,
@@ -10,73 +13,48 @@ export async function GET(
 ) {
     try {
         const id = parseInt(params.id)
-
         if (isNaN(id)) {
             return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
         }
 
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
 
-        // 1. Try finding by invoiceNumber for current active branch first
-        let sale = await prisma.sale.findFirst({
-            where: {
-                branchId,
-                invoiceNumber: id
+        const includeRelations = {
+            branch: { select: { id: true, name: true, code: true, phone: true, address: true } },
+            dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } },
+            createdBy: { select: { id: true, username: true, fullName: true, role: true } },
+            customerRel: {
+                select: {
+                    id: true,
+                    name: true,
+                    phone: true,
+                    sales: {
+                        select: { id: true, total: true, paidAmount: true, remainingAmount: true, status: true }
+                    },
+                    deposits: {
+                        select: { id: true, amount: true, currency: true, currencyRate: true }
+                    }
+                }
             },
-            include: {
-                branch: { select: { id: true, name: true, code: true, phone: true, address: true } },
-                dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } },
-                customerRel: {
-                    select: {
-                        id: true,
-                        name: true,
-                        phone: true,
-                        sales: {
-                            select: { id: true, total: true, paidAmount: true, remainingAmount: true, status: true }
-                        },
-                        deposits: {
-                            select: { id: true, amount: true, currency: true, currencyRate: true }
-                        }
-                    }
-                },
-                items: {
-                    include: {
-                        product: true,
-                        dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } }
-                    }
-                },
-                payments: true
-            }
+            items: {
+                include: {
+                    product: true,
+                    dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } }
+                }
+            },
+            payments: true
+        }
+
+        // Lookup by primary key id first (canonical for /sales/[id]), then fallback to invoiceNumber in current branch
+        let sale = await prisma.sale.findUnique({
+            where: { id },
+            include: includeRelations
         })
 
-        // 2. Fallback to internal DB primary key id
         if (!sale) {
-            sale = await prisma.sale.findUnique({
-                where: { id },
-                include: {
-                    branch: { select: { id: true, name: true, code: true, phone: true, address: true } },
-                    dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } },
-                    customerRel: {
-                        select: {
-                            id: true,
-                            name: true,
-                            phone: true,
-                            sales: {
-                                select: { id: true, total: true, paidAmount: true, remainingAmount: true, status: true }
-                            },
-                            deposits: {
-                                select: { id: true, amount: true, currency: true, currencyRate: true }
-                            }
-                        }
-                    },
-                    items: {
-                        include: {
-                            product: true,
-                            dispatchBranch: { select: { id: true, name: true, code: true } }
-                        }
-                    },
-                    payments: true
-                }
+            sale = await prisma.sale.findFirst({
+                where: { branchId, invoiceNumber: id },
+                include: includeRelations
             })
         }
 
@@ -84,13 +62,20 @@ export async function GET(
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
         }
 
-        return NextResponse.json(sale)
+        // Attach edit history (Cashier & Warehouse edits) from AuditLog
+        const editHistory = await prisma.auditLog.findMany({
+            where: {
+                entityType: 'SALE',
+                entityId: String(sale.id)
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 25
+        })
+
+        return NextResponse.json({ ...sale, editHistory })
     } catch (error) {
         console.error('Error fetching sale:', error)
-        return NextResponse.json(
-            { error: 'Error fetching sale' },
-            { status: 500 }
-        )
+        return NextResponse.json({ error: 'Error fetching sale' }, { status: 500 })
     }
 }
 
@@ -99,41 +84,57 @@ export async function PUT(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
         const json = await request.json()
-        const { status, items, total, discount, customer, createdAt } = json
-        
-        let parsedCreatedAt = undefined;
+        const { status, items, discount, customer, createdAt } = json
+
+        let parsedCreatedAt: Date | undefined = undefined
         if (createdAt) {
-            const todayLocalStr = new Date(new Date().getTime() + (2 * 60 * 60 * 1000)).toISOString().split('T')[0];
+            const todayLocalStr = getSudanDateStr()
             if (createdAt === todayLocalStr) {
-                parsedCreatedAt = new Date(); 
+                parsedCreatedAt = new Date()
             } else {
-                parsedCreatedAt = new Date(`${createdAt}T00:00:00.000+02:00`);
+                parsedCreatedAt = new Date(`${createdAt}T00:00:00.000+02:00`)
             }
         }
 
-
-        // Scenario 0: Delivery status update or correction
+        // Scenario 0: Delivery status update
         if (json.deliveryStatus !== undefined || status === 'DELIVERED') {
             const targetDeliveryStatus = json.deliveryStatus || (status === 'DELIVERED' ? 'DELIVERED' : 'PENDING')
             const updatedSale = await prisma.sale.update({
                 where: { id },
                 data: {
                     deliveryStatus: targetDeliveryStatus,
-                    deliveredAt: targetDeliveryStatus === 'DELIVERED'
-                        ? (json.deliveredAt ? new Date(json.deliveredAt) : new Date())
-                        : null,
+                    deliveredAt:
+                        targetDeliveryStatus === 'DELIVERED'
+                            ? json.deliveredAt
+                                ? new Date(json.deliveredAt)
+                                : new Date()
+                            : null,
+                    updatedById: auth?.userId ?? null,
+                    updatedByName: auth?.displayName ?? null,
                     ...(json.deliveredBy !== undefined && { deliveredBy: json.deliveredBy?.trim() || null }),
                     ...(json.deliveryNotes !== undefined && { deliveryNotes: json.deliveryNotes?.trim() || null })
                 }
             })
+
+            await recordAuditLog({
+                action: 'WAREHOUSE_DELIVERY_EDIT',
+                severity: 'INFO',
+                entityType: 'SALE',
+                entityId: id,
+                summary: `قام (${auth?.displayName || 'موظف المخزن'}) بتعديل حالة تسليم الفاتورة #${updatedSale.invoiceNumber || id} إلى (${targetDeliveryStatus})`,
+                auth,
+                branchId: updatedSale.branchId
+            })
+
             return NextResponse.json(updatedSale)
         }
 
-        // Existing Scenario 1: Just converting QUOTATION to PAID without editing items
+        // Scenario 1: Converting QUOTATION to PAID
         if (status === 'PAID' && !items) {
             const sale = await prisma.sale.findUnique({
                 where: { id },
@@ -143,7 +144,7 @@ export async function PUT(
             if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
             if (sale.status === 'PAID') return NextResponse.json({ error: 'Sale already paid' }, { status: 400 })
 
-            const updatedSale = await prisma.$transaction(async (tx) => {
+            const updatedSale = await prisma.$transaction(async tx => {
                 for (const item of sale.items) {
                     await tx.product.update({
                         where: { id: item.productId },
@@ -151,40 +152,54 @@ export async function PUT(
                     })
                 }
 
-                // Determine new invoice number
-                const branchId = getActiveBranchId()
-                let newInvoiceNumber = sale.invoiceNumber;
+                const branchId = sale.branchId
+                let newInvoiceNumber = sale.invoiceNumber
                 if (!newInvoiceNumber) {
-                    const maxInvoice = await tx.sale.aggregate({ 
+                    const maxInvoice = await tx.sale.aggregate({
                         where: { branchId },
-                        _max: { invoiceNumber: true } 
-                    });
-                    newInvoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1;
+                        _max: { invoiceNumber: true }
+                    })
+                    newInvoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1
                 }
 
-                return await tx.sale.update({
+                return tx.sale.update({
                     where: { id },
                     data: {
                         status: 'PAID',
                         paidAmount: sale.total - sale.discount,
                         remainingAmount: 0,
                         invoiceNumber: newInvoiceNumber,
+                        updatedById: auth?.userId ?? null,
+                        updatedByName: auth?.displayName ?? null,
                         ...(parsedCreatedAt && { createdAt: parsedCreatedAt }),
-                        payments: sale.total - sale.discount > 0 ? {
-                            create: {
-                                amount: sale.total - sale.discount
-                            }
-                        } : undefined
+                        payments:
+                            sale.total - sale.discount > 0
+                                ? {
+                                      create: {
+                                          amount: sale.total - sale.discount,
+                                          createdById: auth?.userId ?? null
+                                      }
+                                  }
+                                : undefined
                     }
                 })
+            })
+
+            await recordAuditLog({
+                action: 'CASHIER_EDIT_SALE',
+                severity: 'INFO',
+                entityType: 'SALE',
+                entityId: id,
+                summary: `قام (${auth?.displayName || 'الكاشير'}) بتحويل عرض السعر إلى فاتورة بيع معتمدة #${updatedSale.invoiceNumber || id}`,
+                auth,
+                branchId: updatedSale.branchId
             })
 
             return NextResponse.json(updatedSale)
         }
 
-        // Scenario 2: Full Invoice Editing
+        // Scenario 2: Full Invoice Editing by Cashier / Admin
         if (items && Array.isArray(items)) {
-            // Get original sale to reconcile stock
             const originalSale = await prisma.sale.findUnique({
                 where: { id },
                 include: { items: true }
@@ -192,38 +207,84 @@ export async function PUT(
 
             if (!originalSale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
 
-            // Enforce Same-Day Editing Rule (Allow editing ONLY on the creation date)
-            const saleDate = new Date(originalSale.createdAt);
-            const today = new Date();
-            const isSameDay = saleDate.getFullYear() === today.getFullYear() &&
-                              saleDate.getMonth() === today.getMonth() &&
-                              saleDate.getDate() === today.getDate();
-
-            if (!isSameDay) {
-                return NextResponse.json({
-                    error: 'عذراً، تم إغلاق يومية هذه الفاتورة المعتمدة في تاريخ سابق ولا يمكن تعديلها بعد انتهاء اليومية. لإرجاع بضاعة هذه الفاتورة يرجى استخدام صفحة "راجع البضاعة".'
-                }, { status: 400 })
+            // Same-Day Editing Rule for non-admins (Admins may edit anytime)
+            if (auth?.role !== 'ADMIN') {
+                const saleDay = getSudanDateStr(originalSale.createdAt)
+                const todayDay = getSudanDateStr()
+                if (saleDay !== todayDay) {
+                    return NextResponse.json(
+                        {
+                            error: 'عذراً، تم إغلاق يومية هذه الفاتورة في تاريخ سابق ولا يمكن تعديلها إلا بصلاحية المدير العام، أو عبر صفحة "راجع البضاعة".'
+                        },
+                        { status: 400 }
+                    )
+                }
             }
 
-            // Calculate new totals
-            const newSubtotal = items.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0)
-            const newTotal = newSubtotal - (discount || 0)
+            const newSubtotal = items.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0)
+            const newTotal = Math.max(0, Math.round(newSubtotal - (discount || 0)))
 
-            // Determine paidAmount and remainingAmount based on the new total and provided paidAmount
             const targetStatus = status || originalSale.status
-            let newPaidAmount = newTotal;
-
+            let newPaidAmount = newTotal
             if (targetStatus === 'CREDIT' && json.paidAmount !== undefined) {
-                newPaidAmount = Math.min(parseFloat(json.paidAmount), newTotal);
+                newPaidAmount = Math.min(parseFloat(json.paidAmount), newTotal)
             } else if (targetStatus === 'QUOTATION') {
-                newPaidAmount = 0;
+                newPaidAmount = 0
+            }
+            const newRemainingAmount = Math.max(0, newTotal - newPaidAmount)
+            const finalStatus = newRemainingAmount === 0 && targetStatus === 'CREDIT' ? 'PAID' : targetStatus
+
+            // Validate bank receipts on edit (excluding current saleId!)
+            const effectivePaymentMethod = json.paymentMethod || originalSale.paymentMethod
+            const effectiveReceiptDate = getSudanDateStr(createdAt || originalSale.createdAt)
+            let validatedEditTransfers: ReturnType<typeof extractAndValidateTransfers>['transfers'] = []
+
+            if (
+                finalStatus !== 'QUOTATION' &&
+                (effectivePaymentMethod === 'BANK' || effectivePaymentMethod === 'MULTIPLE') &&
+                (json.bankTransfers !== undefined || json.bankRef !== undefined)
+            ) {
+                const extraction = extractAndValidateTransfers({
+                    bankTransfersJson: json.bankTransfers,
+                    fallbackBankName: json.bankName ?? originalSale.bankName,
+                    fallbackBankRef: json.bankRef ?? originalSale.bankRef,
+                    fallbackAmount: parseFloat(json.bankAmount ?? String(originalSale.bankAmount || newPaidAmount)),
+                    defaultReceiptDate: effectiveReceiptDate
+                })
+
+                if (extraction.intraPayloadDuplicate) {
+                    return NextResponse.json(
+                        { error: `رقم الإشعار (${extraction.intraPayloadDuplicate}) مكرر داخل نفس الفاتورة!` },
+                        { status: 409 }
+                    )
+                }
+
+                validatedEditTransfers = extraction.transfers
+                if (validatedEditTransfers.length > 0) {
+                    const dupMatch = await prisma.bankReceiptRegistry.findFirst({
+                        where: {
+                            NOT: { saleId: id },
+                            OR: validatedEditTransfers.map(t => ({
+                                receiptDate: t.receiptDate,
+                                normalizedRef: t.normalizedRef
+                            }))
+                        },
+                        include: { branch: { select: { name: true } } }
+                    })
+
+                    if (dupMatch) {
+                        return NextResponse.json(
+                            {
+                                code: 'DUPLICATE_BANK_RECEIPT',
+                                error: `إشعار مكرر بنفس اليوم (${dupMatch.receiptDate})! آخر 5 أرقام (${dupMatch.normalizedRef}) مسجلة في فاتورة #${dupMatch.invoiceNumber || dupMatch.saleId} باسم (${dupMatch.customerName}).`
+                            },
+                            { status: 409 }
+                        )
+                    }
+                }
             }
 
-            const newRemainingAmount = Math.max(0, newTotal - newPaidAmount);
-
-            // Use transaction for safe multi-step update
-            const updatedSale = await prisma.$transaction(async (tx) => {
-                // If the original sale was PAID or CREDIT, restore stock first
+            const updatedSale = await prisma.$transaction(async tx => {
                 if (originalSale.status === 'PAID' || originalSale.status === 'CREDIT') {
                     for (const oldItem of originalSale.items) {
                         await tx.product.update({
@@ -233,57 +294,75 @@ export async function PUT(
                     }
                 }
 
-                // Delete old items
-                await tx.saleItem.deleteMany({
-                    where: { saleId: id }
-                })
+                await tx.saleItem.deleteMany({ where: { saleId: id } })
 
-                // Use exact custom item prices from the client
-                const newItemsData = items.map((item: any) => ({
-                    productId: parseInt(item.productId),
-                    quantity: parseInt(item.quantity),
-                    price: parseFloat(item.price)
-                }));
+                const newItemsData = []
+                for (const item of items) {
+                    const itemDispatchId = item.dispatchBranchId
+                        ? parseInt(item.dispatchBranchId)
+                        : originalSale.dispatchBranchId || originalSale.branchId
+                    let targetProductId = parseInt(item.productId)
+                    const origProd = await tx.product.findUnique({ where: { id: targetProductId } })
 
-                let adjustedPaidAmount = newPaidAmount;
-                let actualRemainingAmount = Math.max(0, newTotal - adjustedPaidAmount);
-                const finalStatus = actualRemainingAmount === 0 && targetStatus === 'CREDIT' ? 'PAID' : targetStatus;
+                    if (origProd && origProd.branchId !== itemDispatchId) {
+                        const targetBranchProd = await tx.product.findFirst({
+                            where: origProd.sku
+                                ? { branchId: itemDispatchId, sku: origProd.sku }
+                                : { branchId: itemDispatchId, name: origProd.name }
+                        })
+                        if (targetBranchProd) targetProductId = targetBranchProd.id
+                    }
 
-                if (finalStatus === 'PAID') adjustedPaidAmount = newTotal;
-                else if (finalStatus === 'CREDIT' && newRemainingAmount === 0) adjustedPaidAmount = newTotal;
+                    newItemsData.push({
+                        productId: targetProductId,
+                        quantity: parseInt(item.quantity),
+                        deliveredQuantity: parseInt(item.deliveredQuantity) || 0,
+                        price: parseFloat(item.price),
+                        unitCostUSD: origProd?.purchasePriceUSD || 0,
+                        transportCostUSD: origProd?.transportCostUSD ?? 15,
+                        dispatchBranchId: itemDispatchId
+                    })
 
-                actualRemainingAmount = Math.max(0, newTotal - adjustedPaidAmount);
-
-                // Invoice Number logic
-                const branchId = getActiveBranchId()
-                let newInvoiceNumber = originalSale.invoiceNumber;
-                if (!newInvoiceNumber && finalStatus !== 'QUOTATION') {
-                    const maxInvoice = await tx.sale.aggregate({ 
-                        where: { branchId },
-                        _max: { invoiceNumber: true } 
-                    });
-                    newInvoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1;
+                    if (finalStatus === 'PAID' || finalStatus === 'CREDIT') {
+                        await tx.product.update({
+                            where: { id: targetProductId },
+                            data: { quantity: { decrement: parseInt(item.quantity) } }
+                        })
+                    }
                 }
 
-                // Calculate any newly added payment amount during this edit
-                const paymentDiff = adjustedPaidAmount - originalSale.paidAmount;
+                let newInvoiceNumber = originalSale.invoiceNumber
+                if (!newInvoiceNumber && finalStatus !== 'QUOTATION') {
+                    const maxInvoice = await tx.sale.aggregate({
+                        where: { branchId: originalSale.branchId },
+                        _max: { invoiceNumber: true }
+                    })
+                    newInvoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1
+                }
 
-                // Create new items and update sale main data
+                const paymentDiff = newPaidAmount - originalSale.paidAmount
+
                 const newSale = await tx.sale.update({
                     where: { id },
                     data: {
-                        customer: customer,
+                        customer,
                         total: newTotal,
                         discount: discount || 0,
-                        paidAmount: adjustedPaidAmount,
-                        remainingAmount: actualRemainingAmount,
+                        paidAmount: newPaidAmount,
+                        remainingAmount: newRemainingAmount,
                         status: finalStatus,
                         invoiceNumber: newInvoiceNumber,
+                        updatedById: auth?.userId ?? null,
+                        updatedByName: auth?.displayName ?? null,
                         ...(parsedCreatedAt && { createdAt: parsedCreatedAt }),
                         ...(json.bankName !== undefined && { bankName: json.bankName?.trim() || null }),
                         ...(json.bankRef !== undefined && { bankRef: json.bankRef?.trim() || null }),
-                        ...(json.bankTransfers !== undefined && { 
-                            bankTransfers: json.bankTransfers ? (typeof json.bankTransfers === 'string' ? json.bankTransfers : JSON.stringify(json.bankTransfers)) : null 
+                        ...(json.bankTransfers !== undefined && {
+                            bankTransfers: json.bankTransfers
+                                ? typeof json.bankTransfers === 'string'
+                                    ? json.bankTransfers
+                                    : JSON.stringify(json.bankTransfers)
+                                : null
                         }),
                         ...(json.paymentMethod && { paymentMethod: json.paymentMethod }),
                         ...(json.cashAmount !== undefined && { cashAmount: parseFloat(json.cashAmount || '0') }),
@@ -293,28 +372,40 @@ export async function PUT(
                         ...(json.bankRecipient !== undefined && { bankRecipient: json.bankRecipient?.trim() || null }),
                         ...(json.chequeNumber !== undefined && { chequeNumber: json.chequeNumber?.trim() || null }),
                         ...(json.chequeBank !== undefined && { chequeBank: json.chequeBank?.trim() || null }),
-                        ...(json.chequeSender !== undefined && { chequeSender: json.chequeSender?.trim() || null }),
-                        ...(json.chequeRecipient !== undefined && { chequeRecipient: json.chequeRecipient?.trim() || null }),
                         ...(json.currency && { currency: json.currency }),
                         ...(json.currencyRate !== undefined && { currencyRate: parseFloat(json.currencyRate) || 1 }),
-                        items: {
-                            create: newItemsData
-                        },
-                        payments: paymentDiff > 0 ? {
-                            create: {
-                                amount: paymentDiff
-                            }
-                        } : undefined
+                        items: { create: newItemsData },
+                        payments:
+                            paymentDiff > 0
+                                ? {
+                                      create: {
+                                          amount: paymentDiff,
+                                          createdById: auth?.userId ?? null
+                                      }
+                                  }
+                                : undefined
                     },
                     include: { items: true, payments: true }
                 })
 
-                // DEDUCT NEW QUANTITIES
-                if (newSale.status === 'PAID' || newSale.status === 'CREDIT') {
-                    for (const newItem of items) {
-                        await tx.product.update({
-                            where: { id: parseInt(newItem.productId) },
-                            data: { quantity: { decrement: parseInt(newItem.quantity) } }
+                if (json.bankTransfers !== undefined || json.bankRef !== undefined) {
+                    await tx.bankReceiptRegistry.deleteMany({ where: { saleId: id, sourceType: 'SALE' } })
+                    for (const tr of validatedEditTransfers) {
+                        await tx.bankReceiptRegistry.create({
+                            data: {
+                                receiptDate: tr.receiptDate,
+                                normalizedRef: tr.normalizedRef,
+                                rawRef: tr.rawRef,
+                                bankName: tr.bankName,
+                                bankKey: tr.bankKey,
+                                amount: tr.amount,
+                                sourceType: 'SALE',
+                                saleId: id,
+                                invoiceNumber: newSale.invoiceNumber,
+                                customerName: newSale.customer,
+                                branchId: originalSale.branchId,
+                                createdById: auth?.userId ?? null
+                            }
                         })
                     }
                 }
@@ -322,11 +413,28 @@ export async function PUT(
                 return newSale
             })
 
+            await recordAuditLog({
+                action: 'CASHIER_EDIT_SALE',
+                severity: 'WARNING',
+                entityType: 'SALE',
+                entityId: id,
+                summary: `تعديل بيانات الفاتورة #${updatedSale.invoiceNumber || id} بواسطة (${auth?.displayName || 'الموظف'}) — الإجمالي من ${originalSale.total.toLocaleString()} إلى ${updatedSale.total.toLocaleString()} ج.س`,
+                details: {
+                    previousTotal: originalSale.total,
+                    newTotal: updatedSale.total,
+                    previousCustomer: originalSale.customer,
+                    newCustomer: updatedSale.customer,
+                    previousItemsCount: originalSale.items.length,
+                    newItemsCount: updatedSale.items.length
+                },
+                auth,
+                branchId: originalSale.branchId
+            })
+
             return NextResponse.json(updatedSale)
         }
 
         return NextResponse.json({ error: 'Invalid update payload' }, { status: 400 })
-
     } catch (error) {
         console.error('Error updating sale:', error)
         return NextResponse.json({ error: 'Update failed' }, { status: 500 })
@@ -338,10 +446,10 @@ export async function DELETE(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
-        // Find the sale first to get its items and status
         const sale = await prisma.sale.findUnique({
             where: { id },
             include: { items: true }
@@ -351,9 +459,7 @@ export async function DELETE(
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
         }
 
-        // Perform deletion and stock restoration in a transaction
-        await prisma.$transaction(async (tx) => {
-            // Restore the stock for each item if the sale had deducted it
+        await prisma.$transaction(async tx => {
             if (sale.status === 'PAID' || sale.status === 'CREDIT') {
                 for (const item of sale.items) {
                     await tx.product.update({
@@ -363,19 +469,21 @@ export async function DELETE(
                 }
             }
 
-            // Delete the SaleItems
-            await tx.saleItem.deleteMany({
-                where: { saleId: id }
-            })
+            await tx.saleItem.deleteMany({ where: { saleId: id } })
+            await tx.sale.delete({ where: { id } })
+        })
 
-            // Delete the Sale
-            await tx.sale.delete({
-                where: { id }
-            })
+        await recordAuditLog({
+            action: 'DELETE_SALE',
+            severity: 'CRITICAL',
+            entityType: 'SALE',
+            entityId: id,
+            summary: `حذف الفاتورة #${sale.invoiceNumber || id} للعميل (${sale.customer}) بمبلغ ${sale.total.toLocaleString()} ج.س بواسطة (${auth?.displayName || 'الموظف'})`,
+            auth,
+            branchId: sale.branchId
         })
 
         return NextResponse.json({ success: true, message: 'Sale deleted successfully' })
-
     } catch (error) {
         console.error('Error deleting sale:', error)
         return NextResponse.json({ error: 'Delete failed' }, { status: 500 })

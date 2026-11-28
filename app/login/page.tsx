@@ -30,7 +30,11 @@ export default function LoginPage() {
                 return
             }
 
-            router.push('/')
+            if (data?.user?.role === 'WAREHOUSE') {
+                router.push('/warehouse')
+            } else {
+                router.push('/')
+            }
             router.refresh()
         } catch {
             setError('خطأ في الاتصال بالخادم')

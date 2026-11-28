@@ -16,27 +16,34 @@ import {
     ExternalLink,
     FileSpreadsheet,
     Clock,
-    User
+    User,
+    Calendar
 } from 'lucide-react'
 
 export default function BankReceiptsCenter() {
+    const getTodaySudan = () => {
+        const now = new Date()
+        return new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+    }
+
     const [loading, setLoading] = useState(true)
     const [data, setData] = useState<any>(null)
     const [activeTab, setActiveTab] = useState<'REGISTRY' | 'BLOCKED'>('REGISTRY')
     const [searchQuery, setSearchQuery] = useState('')
     const [selectedBank, setSelectedBank] = useState('ALL')
-    const [scope, setScope] = useState<'BRANCH' | 'ALL'>('ALL')
+    const [filterDate, setFilterDate] = useState('')
 
-    // Instant live verifier box
+    // Instant live verifier box (Last 5 digits + Date)
     const [verifyInput, setVerifyInput] = useState('')
+    const [verifyDate, setVerifyDate] = useState(getTodaySudan())
     const [verifying, setVerifying] = useState(false)
     const [verifyResult, setVerifyResult] = useState<any | null>(null)
 
-    const loadRegistry = async (q = searchQuery, bank = selectedBank, sc = scope) => {
+    const loadRegistry = async (q = searchQuery, bank = selectedBank, dt = filterDate) => {
         setLoading(true)
         try {
             const res = await fetch(
-                `/api/bank-receipts?q=${encodeURIComponent(q)}&bank=${encodeURIComponent(bank)}&scope=${sc}`,
+                `/api/bank-receipts?q=${encodeURIComponent(q)}&bank=${encodeURIComponent(bank)}&date=${encodeURIComponent(dt)}&scope=ALL`,
                 { cache: 'no-store' }
             )
             const json = await res.json()
@@ -49,7 +56,7 @@ export default function BankReceiptsCenter() {
     }
 
     useEffect(() => {
-        loadRegistry('', 'ALL', 'ALL')
+        loadRegistry('', 'ALL', '')
     }, [])
 
     useEffect(() => {
@@ -60,9 +67,10 @@ export default function BankReceiptsCenter() {
         setVerifying(true)
         const timer = setTimeout(async () => {
             try {
-                const res = await fetch(`/api/bank-receipts/check?ref=${encodeURIComponent(verifyInput)}`, {
-                    cache: 'no-store'
-                })
+                const res = await fetch(
+                    `/api/bank-receipts/check?ref=${encodeURIComponent(verifyInput)}&date=${encodeURIComponent(verifyDate)}`,
+                    { cache: 'no-store' }
+                )
                 const json = await res.json()
                 if (res.ok) setVerifyResult(json)
             } catch (e) {
@@ -70,9 +78,9 @@ export default function BankReceiptsCenter() {
             } finally {
                 setVerifying(false)
             }
-        }, 250)
+        }, 220)
         return () => clearTimeout(timer)
-    }, [verifyInput])
+    }, [verifyInput, verifyDate])
 
     const sourceLabel = (t: string) => {
         if (t === 'SALE') return 'فاتورة مبيعات'
@@ -94,18 +102,18 @@ export default function BankReceiptsCenter() {
                             <div className="space-y-1">
                                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-black">
                                     <ShieldCheck size={14} />
-                                    <span>درع الحماية المالية عبر جميع الفروع</span>
+                                    <span>كشف ذكي بآخر 5 أرقام + تاريخ اليوم عبر الفروع الثلاثة</span>
                                 </div>
                                 <h1 className="text-2xl md:text-3xl font-black tracking-tight">
                                     مركز فحص وسجل الإشعارات البنكية
                                 </h1>
                                 <p className="text-xs md:text-sm text-slate-400 font-medium">
-                                    كشف فوري للإشعارات البنكية المكررة (بنكك، فوري، أوكاش، والتحويلات الخارجية) حتى مع اختلاف صياغة الأرقام أو المسافات
+                                    يعتمد النظام تلقائياً آخر 5 أرقام من الإشعار مقترنة بتاريخ اليوم — تكرار نفس الـ 5 أرقام في يوم مختلف يُسمح به ولا يُعدّ مكرراً
                                 </p>
                             </div>
 
                             <Button
-                                onClick={() => loadRegistry(searchQuery, selectedBank, scope)}
+                                onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)}
                                 variant="glass"
                                 className="text-white border-white/20 hover:bg-white/10 text-xs font-bold px-4 py-2.5 self-start"
                             >
@@ -114,25 +122,36 @@ export default function BankReceiptsCenter() {
                             </Button>
                         </div>
 
-                        {/* Instant Receipt Verifier Input */}
+                        {/* Instant Receipt Verifier Input (Last 5 Digits + Date) */}
                         <div className="bg-slate-800/90 border border-slate-700 rounded-2xl p-4 space-y-3">
                             <label className="text-xs font-black text-slate-300 block">
-                                🔍 الفاحص الفوري لرقم الإشعار (اكتب أو الصق رقم العملية للتحقق قبل اعتمادها):
+                                🔍 الفاحص الفوري (أدخل آخر 5 أرقام من الإشعار وتاريخ العملية):
                             </label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    value={verifyInput}
-                                    onChange={(e) => setVerifyInput(e.target.value)}
-                                    placeholder="مثال: 8492019 أو ٠٠٨٤٩-٢٠١٩..."
-                                    className="w-full bg-slate-950 text-white border-2 border-slate-700 focus:border-blue-500 rounded-xl px-4 py-3 text-base md:text-lg font-mono font-bold outline-none transition-all"
-                                />
-                                {verifying && (
-                                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs text-slate-400 flex items-center gap-1.5">
-                                        <RefreshCw size={14} className="animate-spin" />
-                                        جاري الفحص...
-                                    </span>
-                                )}
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                                <div className="md:col-span-3 relative">
+                                    <input
+                                        type="text"
+                                        value={verifyInput}
+                                        onChange={(e) => setVerifyInput(e.target.value)}
+                                        placeholder="أدخل آخر 5 أرقام (مثال: 48291 أو ٠٤٨٢١ أو الصق رقم العملية كاملاً)..."
+                                        className="w-full bg-slate-950 text-white border-2 border-slate-700 focus:border-blue-500 rounded-xl px-4 py-3 text-base md:text-lg font-mono font-bold outline-none transition-all"
+                                    />
+                                    {verifying && (
+                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs text-slate-400 flex items-center gap-1.5">
+                                            <RefreshCw size={14} className="animate-spin" />
+                                            جاري الفحص...
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-2 bg-slate-950 border-2 border-slate-700 rounded-xl px-3 py-2">
+                                    <Calendar size={16} className="text-sky-400 shrink-0" />
+                                    <input
+                                        type="date"
+                                        value={verifyDate}
+                                        onChange={(e) => setVerifyDate(e.target.value)}
+                                        className="w-full bg-transparent text-white text-sm font-mono font-bold outline-none"
+                                    />
+                                </div>
                             </div>
 
                             {verifyResult && !verifying && verifyResult.validFormat && !verifyResult.isDuplicate && (
@@ -141,11 +160,17 @@ export default function BankReceiptsCenter() {
                                         <CheckCircle2 size={22} className="text-emerald-400 shrink-0" />
                                         <div>
                                             <div className="text-sm font-black text-white">
-                                                ✓ إشعار جديد تماماً — لم يسبق استخدامه في أي فرع أو فاتورة
+                                                ✓ إشعار صالح ومتاح ليوم ({verifyResult.receiptDate}) — آخر 5 أرقام المعتمدة: ({verifyResult.normalizedRef})
                                             </div>
-                                            <div className="text-xs text-emerald-300 font-mono">
-                                                الرقم المعياري بعد التطبيع: {verifyResult.normalizedRef}
-                                            </div>
+                                            {verifyResult.usedOnDifferentDay && verifyResult.previousDayReceipt ? (
+                                                <div className="text-xs text-amber-200 font-bold mt-0.5">
+                                                    ملاحظة: وردت نفس الـ 5 أرقام في تاريخ سابق ({verifyResult.previousDayReceipt.receiptDate} — فاتورة #{verifyResult.previousDayReceipt.invoiceNumber || '-'}) وبما أنه يوم مختلف فالإشعار مسموح وغير مكرر اليوم.
+                                                </div>
+                                            ) : (
+                                                <div className="text-xs text-emerald-300">
+                                                    لم يسبق تسجيل هذه الـ 5 أرقام في أي فرع خلال هذا اليوم.
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -156,7 +181,9 @@ export default function BankReceiptsCenter() {
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 font-black text-base">
                                             <AlertTriangle size={22} className="shrink-0" />
-                                            <span>🚨 تحذير: هذا الإشعار مسجل ومستخدم مسبقاً!</span>
+                                            <span>
+                                                🚨 إشعار مكرر في نفس اليوم ({verifyResult.existingReceipt.receiptDate}) — آخر 5 أرقام ({verifyResult.existingReceipt.normalizedRef})!
+                                            </span>
                                         </div>
                                         {verifyResult.existingReceipt.saleId && (
                                             <Link
@@ -170,7 +197,7 @@ export default function BankReceiptsCenter() {
                                     </div>
                                     <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs bg-rose-950/40 p-3 rounded-lg font-bold">
                                         <div>
-                                            <span className="text-rose-200 block text-[10px]">العميل السابق</span>
+                                            <span className="text-rose-200 block text-[10px]">العميل المسجل له اليوم</span>
                                             <span>{verifyResult.existingReceipt.customerName}</span>
                                         </div>
                                         <div>
@@ -182,11 +209,11 @@ export default function BankReceiptsCenter() {
                                             <span>{verifyResult.existingReceipt.bankName}</span>
                                         </div>
                                         <div>
-                                            <span className="text-rose-200 block text-[10px]">الفرع والكاشير</span>
+                                            <span className="text-rose-200 block text-[10px]">الفرع والموظف</span>
                                             <span>{verifyResult.existingReceipt.branchName} ({verifyResult.existingReceipt.cashierName})</span>
                                         </div>
                                         <div>
-                                            <span className="text-rose-200 block text-[10px]">تاريخ الاستخدام</span>
+                                            <span className="text-rose-200 block text-[10px]">وقت الاعتماد</span>
                                             <span>{new Date(verifyResult.existingReceipt.createdAt).toLocaleString('ar-SD')}</span>
                                         </div>
                                     </div>
@@ -225,7 +252,7 @@ export default function BankReceiptsCenter() {
 
                     <Card className="p-5 bg-white border border-rose-200 rounded-2xl">
                         <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-rose-600">محاولات التكرار المحظورة</span>
+                            <span className="text-xs font-bold text-rose-600">محاولات التكرار بنفس اليوم (المحظورة)</span>
                             <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
                                 <ShieldAlert size={18} />
                             </div>
@@ -265,22 +292,31 @@ export default function BankReceiptsCenter() {
 
                         {activeTab === 'REGISTRY' && (
                             <div className="flex flex-wrap items-center gap-2">
-                                <div className="relative flex-1 min-w-[220px]">
+                                <div className="relative flex-1 min-w-[200px]">
                                     <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                     <input
                                         type="text"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        onKeyDown={(e) => e.key === 'Enter' && loadRegistry(searchQuery, selectedBank, scope)}
-                                        placeholder="ابحث برقم الإشعار أو اسم العميل..."
+                                        onKeyDown={(e) => e.key === 'Enter' && loadRegistry(searchQuery, selectedBank, filterDate)}
+                                        placeholder="ابحث بآخر 5 أرقام أو اسم العميل..."
                                         className="w-full pr-9 pl-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none focus:border-indigo-500"
                                     />
                                 </div>
+                                <input
+                                    type="date"
+                                    value={filterDate}
+                                    onChange={(e) => {
+                                        setFilterDate(e.target.value)
+                                        loadRegistry(searchQuery, selectedBank, e.target.value)
+                                    }}
+                                    className="px-3 py-2 text-xs font-mono font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
+                                />
                                 <select
                                     value={selectedBank}
                                     onChange={(e) => {
                                         setSelectedBank(e.target.value)
-                                        loadRegistry(searchQuery, e.target.value, scope)
+                                        loadRegistry(searchQuery, e.target.value, filterDate)
                                     }}
                                     className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
                                 >
@@ -291,7 +327,7 @@ export default function BankReceiptsCenter() {
                                     <option value="NILE">بنك النيل</option>
                                 </select>
                                 <Button
-                                    onClick={() => loadRegistry(searchQuery, selectedBank, scope)}
+                                    onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)}
                                     className="bg-slate-900 hover:bg-indigo-600 text-white text-xs font-bold px-4 py-2 rounded-xl"
                                 >
                                     بحث
@@ -305,13 +341,13 @@ export default function BankReceiptsCenter() {
                             <table className="w-full text-right text-xs border-collapse">
                                 <thead>
                                     <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 font-black">
-                                        <th className="p-3">رقم الإشعار</th>
+                                        <th className="p-3">تاريخ اليوم</th>
+                                        <th className="p-3">آخر 5 أرقام</th>
                                         <th className="p-3">البنك</th>
                                         <th className="p-3">المبلغ</th>
                                         <th className="p-3">نوع العملية</th>
                                         <th className="p-3">العميل</th>
                                         <th className="p-3">الفرع / الموظف</th>
-                                        <th className="p-3">التاريخ</th>
                                         <th className="p-3">مرجع الفاتورة</th>
                                     </tr>
                                 </thead>
@@ -325,7 +361,13 @@ export default function BankReceiptsCenter() {
                                     ) : (
                                         (data?.receipts || []).map((r: any) => (
                                             <tr key={r.id} className="hover:bg-slate-50/80 transition-colors font-bold">
-                                                <td className="p-3 font-mono text-blue-700 font-black">{r.rawRef}</td>
+                                                <td className="p-3 font-mono text-slate-700">{r.receiptDate}</td>
+                                                <td className="p-3 font-mono text-blue-700 font-black text-sm">
+                                                    {r.normalizedRef}
+                                                    {r.rawRef !== r.normalizedRef && (
+                                                        <span className="block text-[10px] text-slate-400 font-normal">({r.rawRef})</span>
+                                                    )}
+                                                </td>
                                                 <td className="p-3 text-slate-800">{r.bankName}</td>
                                                 <td className="p-3 font-mono text-emerald-700 font-black">
                                                     {Math.round(r.amount).toLocaleString()} ج.س
@@ -337,11 +379,10 @@ export default function BankReceiptsCenter() {
                                                 </td>
                                                 <td className="p-3 text-slate-800">{r.customerName || 'عميل نقدي'}</td>
                                                 <td className="p-3 text-slate-600">
-                                                    {r.branch?.name || 'الرئيسي'}{' '}
-                                                    {r.createdBy?.username ? `(${r.createdBy.username})` : ''}
-                                                </td>
-                                                <td className="p-3 text-slate-500">
-                                                    {new Date(r.createdAt).toLocaleString('ar-SD')}
+                                                    {r.branch?.name || 'الفرع'}{' '}
+                                                    {r.createdBy?.fullName || r.createdBy?.username
+                                                        ? `(${r.createdBy.fullName || r.createdBy.username})`
+                                                        : ''}
                                                 </td>
                                                 <td className="p-3">
                                                     {r.saleId ? (
@@ -367,25 +408,27 @@ export default function BankReceiptsCenter() {
                             <table className="w-full text-right text-xs border-collapse">
                                 <thead>
                                     <tr className="bg-rose-50 text-rose-900 border-b border-rose-200 font-black">
+                                        <th className="p-3">تاريخ العملية</th>
                                         <th className="p-3">الإشعار المحاول إدخاله</th>
                                         <th className="p-3">العميل والمبلغ المحاول</th>
-                                        <th className="p-3">الإشعار الأصلي المسجل</th>
-                                        <th className="p-3">المستخدم والفرع</th>
+                                        <th className="p-3">الإشعار الأصلي المسجل بنفس اليوم</th>
+                                        <th className="p-3">الموظف والفرع</th>
                                         <th className="p-3">وقت المحاولة</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-rose-100">
                                     {(data?.attempts || []).length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="p-8 text-center text-slate-400 font-bold">
-                                                لم يتم رصد أي محاولات لإدخال إشعارات مكررة حتى الآن
+                                            <td colSpan={6} className="p-8 text-center text-slate-400 font-bold">
+                                                لم يتم رصد أي محاولات لإدخال إشعارات مكررة في نفس اليوم حتى الآن
                                             </td>
                                         </tr>
                                     ) : (
                                         (data?.attempts || []).map((a: any) => (
                                             <tr key={a.id} className="bg-rose-50/30 hover:bg-rose-50/70 font-bold">
+                                                <td className="p-3 font-mono text-rose-900">{a.receiptDate || '-'}</td>
                                                 <td className="p-3 font-mono text-rose-700 font-black">
-                                                    {a.attemptedRef} ({a.attemptedBank})
+                                                    {a.normalizedRef} ({a.attemptedBank})
                                                 </td>
                                                 <td className="p-3 text-slate-800">
                                                     {a.attemptedCustomer} — {Math.round(a.attemptedAmount).toLocaleString()} ج.س
@@ -397,7 +440,7 @@ export default function BankReceiptsCenter() {
                                                 <td className="p-3 text-slate-700 flex items-center gap-1">
                                                     <User size={13} className="text-slate-400" />
                                                     <span>
-                                                        {a.username || 'غير معروف'} ({a.branch?.name || 'الرئيسي'})
+                                                        {a.username || 'غير معروف'} ({a.branch?.name || 'الفرع'})
                                                     </span>
                                                 </td>
                                                 <td className="p-3 text-slate-500">

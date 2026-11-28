@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
-import { extractAndValidateTransfers } from '@/lib/bankReceipt'
+import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(request: Request) {
@@ -13,13 +13,13 @@ export async function POST(request: Request) {
         const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const json = await request.json()
 
-        // 1. Offline Sync Idempotency Check: never create duplicate sales on network retry
+        // 1. Offline Sync Idempotency Check
         const clientLocalId = json.clientLocalId ? String(json.clientLocalId).trim() : null
         if (clientLocalId) {
             const existingByLocalId = await prisma.sale.findUnique({
                 where: { clientLocalId },
                 include: {
-                    items: true,
+                    items: { include: { product: true, dispatchBranch: true } },
                     payments: true,
                     branch: true,
                     dispatchBranch: true
@@ -34,8 +34,9 @@ export async function POST(request: Request) {
         const discount = parseFloat(json.discount || '0')
 
         let finalCreatedAt: Date | undefined = undefined
+        const saleReceiptDateStr = getSudanDateStr(json.createdAt)
         if (json.createdAt) {
-            const todayLocalStr = new Date(new Date().getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+            const todayLocalStr = getSudanDateStr()
             if (json.createdAt === todayLocalStr) {
                 finalCreatedAt = new Date()
             } else if (String(json.createdAt).includes('T')) {
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
         )
         const total = Math.max(0, Math.round(subtotal - discount))
 
-        // 2. Payment & Surplus (فائض السداد الدائن) calculation
+        // 2. Payment & Surplus calculation
         let rawPaidAmount = total
         if (status === 'QUOTATION') {
             rawPaidAmount = 0
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
             }
         }
 
-        // 3. Duplicate Bank Payment Receipt Detection (كشف الإشعار البنكي المكرر)
+        // 3. Same-Day Last-5-Digits Duplicate Bank Receipt Detection
         let validatedTransfers: ReturnType<typeof extractAndValidateTransfers>['transfers'] = []
         if (
             finalStatus !== 'QUOTATION' &&
@@ -100,7 +101,8 @@ export async function POST(request: Request) {
                 fallbackBankRef: json.bankRef,
                 fallbackAmount: bankAmount,
                 fallbackSender: json.bankSender,
-                fallbackRecipient: json.bankRecipient
+                fallbackRecipient: json.bankRecipient,
+                defaultReceiptDate: saleReceiptDateStr
             })
 
             if (extraction.intraPayloadDuplicate) {
@@ -108,7 +110,7 @@ export async function POST(request: Request) {
                     {
                         code: 'DUPLICATE_BANK_RECEIPT_INTERNAL',
                         error: `رقم الإشعار البنكي (${extraction.intraPayloadDuplicate}) مكرر مرتين داخل نفس الفاتورة!`,
-                        details: `تم إدخال رقم الإشعار (${extraction.intraPayloadDuplicate}) أكثر من مرة في جدول التحويلات لنفس الفاتورة.`
+                        details: `تم إدخال نفس آخر 5 أرقام (${extraction.intraPayloadDuplicate}) أكثر من مرة في نفس الفاتورة.`
                     },
                     { status: 409 }
                 )
@@ -117,26 +119,31 @@ export async function POST(request: Request) {
             validatedTransfers = extraction.transfers
 
             if (validatedTransfers.length > 0) {
-                const normalizedRefs = validatedTransfers.map(t => t.normalizedRef)
+                // Only block if SAME receiptDate + SAME normalizedRef (last 5 digits)
+                const orConditions = validatedTransfers.map(t => ({
+                    receiptDate: t.receiptDate,
+                    normalizedRef: t.normalizedRef
+                }))
+
                 const existingMatches = await prisma.bankReceiptRegistry.findMany({
-                    where: {
-                        normalizedRef: { in: normalizedRefs }
-                    },
+                    where: { OR: orConditions },
                     include: {
                         branch: { select: { name: true } },
-                        createdBy: { select: { username: true } }
+                        createdBy: { select: { username: true, fullName: true } }
                     }
                 })
 
                 if (existingMatches.length > 0) {
                     const dup = existingMatches[0]
-                    const attempted = validatedTransfers.find(t => t.normalizedRef === dup.normalizedRef) || validatedTransfers[0]
-                    const origDateFormatted = new Date(dup.createdAt).toLocaleDateString('ar-SD')
+                    const attempted =
+                        validatedTransfers.find(
+                            t => t.normalizedRef === dup.normalizedRef && t.receiptDate === dup.receiptDate
+                        ) || validatedTransfers[0]
 
-                    // Forensic record + Admin notification + Audit Log
                     await Promise.all([
                         prisma.duplicateReceiptAttempt.create({
                             data: {
+                                receiptDate: attempted.receiptDate,
                                 attemptedRef: attempted.rawRef,
                                 normalizedRef: attempted.normalizedRef,
                                 attemptedBank: attempted.bankName,
@@ -144,20 +151,20 @@ export async function POST(request: Request) {
                                 attemptedCustomer: json.customer || 'عميل نقدي',
                                 originalReceiptId: dup.id,
                                 originalInvoiceNo: dup.invoiceNumber,
-                                originalBranchName: dup.branch?.name || 'فرع رئيسي',
+                                originalBranchName: dup.branch?.name || 'الفرع',
                                 originalCustomer: dup.customerName,
                                 originalAmount: dup.amount,
                                 originalDate: dup.createdAt,
                                 sourceContext: 'SALE_SUBMIT_BLOCKED',
                                 branchId,
                                 userId: auth?.userId ?? null,
-                                username: auth?.username ?? 'غير معروف'
+                                username: auth?.displayName ?? 'غير معروف'
                             }
                         }),
                         prisma.notification.create({
                             data: {
-                                title: 'تنبيه أمني: محاولة استخدام إشعار بنكي مكرر',
-                                message: `تم إيقاف استخدام رقم الإشعار (${attempted.rawRef}) للعميل (${json.customer || 'نقدي'}) لأنه مسجل مسبقاً في فاتورة #${dup.invoiceNumber || dup.saleId || '-'} بفرع (${dup.branch?.name || 'الرئيسي'}) بمبلغ ${dup.amount.toLocaleString()} ج.س.`,
+                                title: 'تنبيه أمني: محاولة استخدام إشعار بنكي مكرر بنفس اليوم',
+                                message: `تم إيقاف استخدام رقم الإشعار (${attempted.rawRef} / آخر 5 أرقام: ${attempted.normalizedRef}) بتاريخ (${attempted.receiptDate}) لأنه مسجل مسبقاً اليوم في فاتورة #${dup.invoiceNumber || dup.saleId || '-'} بفرع (${dup.branch?.name || 'الشركة'}) بمبلغ ${dup.amount.toLocaleString()} ج.س.`,
                                 type: 'WARNING',
                                 branchId
                             }
@@ -166,19 +173,9 @@ export async function POST(request: Request) {
                             action: 'DUPLICATE_RECEIPT_BLOCKED',
                             severity: 'CRITICAL',
                             entityType: 'BANK_RECEIPT',
-                            entityId: attempted.normalizedRef,
-                            summary: `حظر إشعار بنكي مكرر رقم (${attempted.rawRef}) - مستخدم سابقاً في فاتورة #${dup.invoiceNumber || dup.saleId || '-'}`,
-                            details: {
-                                attempted,
-                                original: {
-                                    invoiceNumber: dup.invoiceNumber,
-                                    customerName: dup.customerName,
-                                    amount: dup.amount,
-                                    bankName: dup.bankName,
-                                    branchName: dup.branch?.name,
-                                    createdAt: dup.createdAt
-                                }
-                            },
+                            entityId: `${attempted.receiptDate}:${attempted.normalizedRef}`,
+                            summary: `حظر إشعار مكرر بنفس اليوم (${attempted.receiptDate}) — آخر 5 أرقام (${attempted.normalizedRef}) مسجلة في فاتورة #${dup.invoiceNumber || dup.saleId || '-'}`,
+                            details: { attempted, original: dup },
                             auth,
                             branchId
                         })
@@ -187,17 +184,19 @@ export async function POST(request: Request) {
                     return NextResponse.json(
                         {
                             code: 'DUPLICATE_BANK_RECEIPT',
-                            error: 'إشعار دفع بنكي مكرر ومستخدم مسبقاً!',
-                            details: `رقم الإشعار (${attempted.rawRef}) مسجل مسبقاً باسم (${dup.customerName || 'عميل نقدي'}) في فاتورة رقم #${dup.invoiceNumber || dup.saleId || '-'} بتاريخ ${origDateFormatted} بمبلغ ${dup.amount.toLocaleString()} ج.س (${dup.branch?.name || 'الفرع الرئيسي'}).`,
+                            error: `إشعار دفع بنكي مكرر في نفس اليوم (${dup.receiptDate})!`,
+                            details: `آخر 5 أرقام (${dup.normalizedRef}) مسجلة مسبقاً اليوم باسم (${dup.customerName || 'عميل نقدي'}) في فاتورة رقم #${dup.invoiceNumber || dup.saleId || '-'} بمبلغ ${dup.amount.toLocaleString()} ج.س (${dup.branch?.name || 'فرع الشركة'}).`,
                             duplicateDetails: {
                                 rawRef: dup.rawRef,
+                                normalizedRef: dup.normalizedRef,
+                                receiptDate: dup.receiptDate,
                                 bankName: dup.bankName,
                                 amount: dup.amount,
                                 invoiceNumber: dup.invoiceNumber,
                                 saleId: dup.saleId,
                                 customerName: dup.customerName,
-                                branchName: dup.branch?.name || 'الفرع الرئيسي',
-                                cashierName: dup.createdBy?.username || 'النظام',
+                                branchName: dup.branch?.name || 'فرع الشركة',
+                                cashierName: dup.createdBy?.fullName || dup.createdBy?.username || 'النظام',
                                 createdAt: dup.createdAt
                             }
                         },
@@ -207,10 +206,9 @@ export async function POST(request: Request) {
             }
         }
 
-        const dispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
+        const defaultDispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
         const customerId = json.customerId ? parseInt(json.customerId) : null
 
-        // Fetch current branch exchange rate & product cost snapshot for accurate historical COGS
         const [setting, productRecords] = await Promise.all([
             prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true } }),
             prisma.product.findMany({
@@ -223,11 +221,18 @@ export async function POST(request: Request) {
         const productMap = new Map(productRecords.map(p => [p.id, p]))
 
         const initialDeliveryStatus = json.deliveryStatus || 'PENDING'
-        const newItemsData = (json.items || []).map((item: any) => {
+
+        // Resolve each item's exact dispatchBranchId (supporting mixed multi-branch items in one invoice!)
+        const resolvedItemPlan = (json.items || []).map((item: any) => {
             const pId = parseInt(item.productId)
             const prod = productMap.get(pId)
+            const itemDispatchBranchId = item.dispatchBranchId
+                ? parseInt(item.dispatchBranchId)
+                : defaultDispatchBranchId
             return {
-                productId: pId,
+                rawItem: item,
+                originalProduct: prod,
+                itemDispatchBranchId,
                 quantity: parseInt(item.quantity),
                 deliveredQuantity:
                     initialDeliveryStatus === 'DELIVERED'
@@ -236,10 +241,18 @@ export async function POST(request: Request) {
                 price: Math.round(parseFloat(item.price)),
                 unitCostUSD: prod?.purchasePriceUSD || 0,
                 transportCostUSD: prod?.transportCostUSD ?? 15,
-                exchangeRateAtSale: activeRate,
-                dispatchBranchId: item.dispatchBranchId ? parseInt(item.dispatchBranchId) : dispatchBranchId
+                exchangeRateAtSale: activeRate
             }
         })
+
+        // Determine header-level dispatchBranchId: if all items share one branch use that, otherwise first external branch or default
+        const distinctDispatchBranches: number[] = Array.from(
+            new Set<number>(resolvedItemPlan.map((x: any) => Number(x.itemDispatchBranchId)))
+        )
+        const headerDispatchBranchId: number =
+            distinctDispatchBranches.length === 1
+                ? distinctDispatchBranches[0]
+                : distinctDispatchBranches.find(b => b !== branchId) || defaultDispatchBranchId
 
         const result = await prisma.$transaction(async tx => {
             let invoiceNumber: number | null = null
@@ -249,6 +262,55 @@ export async function POST(request: Request) {
                     _max: { invoiceNumber: true }
                 })
                 invoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1
+            }
+
+            // Map each item to the actual Product row in its target dispatchBranchId so stock & pending reservations align 100%!
+            const finalItemsCreate = []
+            for (const plan of resolvedItemPlan) {
+                let targetProductId = parseInt(plan.rawItem.productId)
+                const origProd = plan.originalProduct
+
+                if (origProd && origProd.branchId !== plan.itemDispatchBranchId) {
+                    const targetBranchProd = await tx.product.findFirst({
+                        where: origProd.sku
+                            ? { branchId: plan.itemDispatchBranchId, sku: origProd.sku }
+                            : { branchId: plan.itemDispatchBranchId, name: origProd.name }
+                    })
+                    if (targetBranchProd) {
+                        targetProductId = targetBranchProd.id
+                    }
+                }
+
+                finalItemsCreate.push({
+                    productId: targetProductId,
+                    quantity: plan.quantity,
+                    deliveredQuantity: plan.deliveredQuantity,
+                    price: plan.price,
+                    unitCostUSD: plan.unitCostUSD,
+                    transportCostUSD: plan.transportCostUSD,
+                    exchangeRateAtSale: plan.exchangeRateAtSale,
+                    dispatchBranchId: plan.itemDispatchBranchId
+                })
+
+                if (finalStatus !== 'QUOTATION') {
+                    const updatedProduct = await tx.product.update({
+                        where: { id: targetProductId },
+                        data: {
+                            quantity: { decrement: plan.quantity }
+                        }
+                    })
+
+                    if (updatedProduct.quantity <= 5) {
+                        await tx.notification.create({
+                            data: {
+                                title: 'تنبيه مخزون منخفض',
+                                message: `انخفض مخزون ${updatedProduct.name} إلى ${updatedProduct.quantity} قطعة. يرجى المراجعة.`,
+                                type: 'WARNING',
+                                branchId: plan.itemDispatchBranchId
+                            }
+                        })
+                    }
+                }
             }
 
             const sale = await tx.sale.create({
@@ -296,9 +358,9 @@ export async function POST(request: Request) {
                     createdById: auth?.userId ?? null,
                     createdAt: finalCreatedAt,
                     branchId,
-                    dispatchBranchId: dispatchBranchId || branchId,
+                    dispatchBranchId: headerDispatchBranchId || branchId,
                     items: {
-                        create: newItemsData
+                        create: finalItemsCreate
                     },
                     payments:
                         adjustedPaidAmount > 0
@@ -314,18 +376,18 @@ export async function POST(request: Request) {
                             : undefined
                 },
                 include: {
-                    items: true,
+                    items: { include: { product: true, dispatchBranch: true } },
                     payments: true,
                     branch: true,
                     dispatchBranch: true
                 }
             })
 
-            // Register verified bank receipts atomically
             if (validatedTransfers.length > 0 && finalStatus !== 'QUOTATION') {
                 for (const tr of validatedTransfers) {
                     await tx.bankReceiptRegistry.create({
                         data: {
+                            receiptDate: tr.receiptDate,
                             normalizedRef: tr.normalizedRef,
                             rawRef: tr.rawRef,
                             bankName: tr.bankName,
@@ -346,7 +408,21 @@ export async function POST(request: Request) {
                 }
             }
 
-            // Auto-credit customer surplus (فائض سداد دائن) if customer is registered
+            // Notify external warehouse branches immediately when an item is sold for pickup there!
+            const externalBranches = distinctDispatchBranches.filter(bId => bId && bId !== branchId)
+            if (externalBranches.length > 0 && finalStatus !== 'QUOTATION') {
+                for (const extBranchId of externalBranches) {
+                    await tx.notification.create({
+                        data: {
+                            title: `أمر تسليم وارد من (${sale.branch?.name || 'فرع آخر'})`,
+                            message: `فاتورة رقم #${sale.invoiceNumber || sale.id} للعميل (${sale.customer}) تم سدادها في (${sale.branch?.name}) وبانتظار استلام الأصناف المخصصة من مخزنكم.`,
+                            type: 'INFO',
+                            branchId: extBranchId
+                        }
+                    })
+                }
+            }
+
             if (surplusAmount > 0 && customerId && finalStatus !== 'QUOTATION') {
                 await tx.customerDeposit.create({
                     data: {
@@ -361,43 +437,6 @@ export async function POST(request: Request) {
                 })
             }
 
-            // Deduct stock (SKU-first matching for cross-branch dispatch)
-            if (finalStatus !== 'QUOTATION') {
-                for (const item of json.items) {
-                    let targetProductId = parseInt(item.productId)
-                    const originalProduct = productMap.get(targetProductId)
-
-                    if (dispatchBranchId && dispatchBranchId !== branchId && originalProduct) {
-                        const dispatchProduct = await tx.product.findFirst({
-                            where: originalProduct.sku
-                                ? { branchId: dispatchBranchId, sku: originalProduct.sku }
-                                : { branchId: dispatchBranchId, name: originalProduct.name }
-                        })
-                        if (dispatchProduct) {
-                            targetProductId = dispatchProduct.id
-                        }
-                    }
-
-                    const updatedProduct = await tx.product.update({
-                        where: { id: targetProductId },
-                        data: {
-                            quantity: { decrement: parseInt(item.quantity) }
-                        }
-                    })
-
-                    if (updatedProduct.quantity <= 5) {
-                        await tx.notification.create({
-                            data: {
-                                title: 'تنبيه مخزون منخفض',
-                                message: `انخفض مخزون ${updatedProduct.name} إلى ${updatedProduct.quantity} قطعة بقسم ${updatedProduct.type || 'عام'}. يرجى إعادة الطلب.`,
-                                type: 'WARNING',
-                                branchId: dispatchBranchId || branchId
-                            }
-                        })
-                    }
-                }
-            }
-
             return sale
         })
 
@@ -410,10 +449,8 @@ export async function POST(request: Request) {
             details: {
                 invoiceNumber: result.invoiceNumber,
                 total: result.total,
-                paidAmount: result.paidAmount,
-                surplusAmount: result.surplusAmount,
                 paymentMethod: result.paymentMethod,
-                receiptsCount: validatedTransfers.length
+                dispatchBranches: distinctDispatchBranches
             },
             auth,
             branchId
@@ -425,8 +462,8 @@ export async function POST(request: Request) {
             return NextResponse.json(
                 {
                     code: 'DUPLICATE_BANK_RECEIPT',
-                    error: 'إشعار دفع بنكي مكرر ومستخدم مسبقاً!',
-                    details: 'تم رفض الحفظ لأن رقم الإشعار البنكي مسجل مسبقاً في النظام.'
+                    error: 'إشعار دفع بنكي مكرر في نفس اليوم!',
+                    details: 'تم رفض الحفظ لأن آخر 5 أرقام من الإشعار مسجلة مسبقاً في تاريخ اليوم.'
                 },
                 { status: 409 }
             )
@@ -450,19 +487,27 @@ export async function GET(request: Request) {
     const startDateParam = searchParams.get('startDate')
     const endDateParam = searchParams.get('endDate')
     const limitParam = searchParams.get('limit')
+    const forWarehouse = searchParams.get('forWarehouse') === 'true'
 
     try {
         const auth = await getAuthContext()
         const branchParam = searchParams.get('branchId')
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
         const whereClause: any = {}
 
-        if (auth && auth.role !== 'ADMIN') {
-            // Non-admin strictly sees only their assigned branch
-            whereClause.branchId = auth.activeBranchId
+        if (forWarehouse || auth?.role === 'WAREHOUSE') {
+            // Warehouse sees all invoices dispatched from its branch (even when paid at another branch!)
+            whereClause.OR = [
+                { dispatchBranchId: activeBranchId },
+                { items: { some: { dispatchBranchId: activeBranchId } } },
+                { branchId: activeBranchId, dispatchBranchId: null }
+            ]
+        } else if (auth && auth.role !== 'ADMIN') {
+            whereClause.branchId = activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             whereClause.branchId = parseInt(branchParam)
         } else if (!branchParam) {
-            whereClause.branchId = auth ? auth.activeBranchId : await resolveBranchId()
+            whereClause.branchId = activeBranchId
         }
 
         const customer = searchParams.get('customer')
@@ -495,10 +540,15 @@ export async function GET(request: Request) {
         const sales = await prisma.sale.findMany({
             where: whereClause,
             include: {
-                items: { include: { product: true } },
+                items: {
+                    include: {
+                        product: true,
+                        dispatchBranch: { select: { id: true, name: true, code: true } }
+                    }
+                },
                 branch: true,
                 dispatchBranch: true,
-                createdBy: { select: { id: true, username: true } }
+                createdBy: { select: { id: true, username: true, fullName: true, role: true } }
             },
             orderBy: { createdAt: 'desc' },
             take

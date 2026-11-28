@@ -82,7 +82,10 @@ model Sale {
   driverName       String?
   createdById      Int?
   createdBy        User?                 @relation("CreatedSales", fields: [createdById], references: [id])
+  updatedById      Int?
+  updatedByName    String?
   createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @default(now()) @updatedAt
   items            SaleItem[]
   payments         Payment[]
   returns          SaleReturn[]
@@ -99,22 +102,24 @@ model Sale {
 }
 
 model SaleItem {
-  id                 Int     @id @default(autoincrement())
-  saleId             Int
-  productId          Int
-  quantity           Int
-  deliveredQuantity  Int     @default(0)
-  price              Float
-  unitCostUSD        Float   @default(0)
-  transportCostUSD   Float   @default(0)
-  exchangeRateAtSale Float   @default(0)
-  dispatchBranchId   Int?
-  dispatchBranch     Branch? @relation("SaleItemDispatchBranch", fields: [dispatchBranchId], references: [id])
-  product            Product @relation(fields: [productId], references: [id])
-  sale               Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  id                  Int     @id @default(autoincrement())
+  saleId              Int
+  productId           Int
+  quantity            Int
+  deliveredQuantity   Int     @default(0)
+  deliveredByUserName String?
+  price               Float
+  unitCostUSD         Float   @default(0)
+  transportCostUSD    Float   @default(0)
+  exchangeRateAtSale  Float   @default(0)
+  dispatchBranchId    Int?
+  dispatchBranch      Branch? @relation("SaleItemDispatchBranch", fields: [dispatchBranchId], references: [id])
+  product             Product @relation(fields: [productId], references: [id])
+  sale                Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([saleId])
   @@index([productId])
+  @@index([dispatchBranchId])
 }
 
 model Payment {
@@ -135,6 +140,7 @@ model Payment {
 
 model BankReceiptRegistry {
   id                Int              @id @default(autoincrement())
+  receiptDate       String           @default("2026-01-01")
   normalizedRef     String
   rawRef            String
   bankName          String
@@ -158,17 +164,19 @@ model BankReceiptRegistry {
   createdBy         User?            @relation("RegisteredReceipts", fields: [createdById], references: [id])
   createdAt         DateTime         @default(now())
 
-  @@unique([normalizedRef, bankKey])
+  @@unique([receiptDate, normalizedRef, bankKey])
+  @@index([receiptDate, normalizedRef])
   @@index([normalizedRef])
   @@index([branchId, createdAt(sort: Desc)])
 }
 
 model DuplicateReceiptAttempt {
-  id                 Int       @id @default(autoincrement())
+  id                 Int      @id @default(autoincrement())
+  receiptDate        String   @default("2026-01-01")
   attemptedRef       String
   normalizedRef      String
   attemptedBank      String
-  attemptedAmount    Float     @default(0)
+  attemptedAmount    Float    @default(0)
   attemptedCustomer  String?
   originalReceiptId  Int?
   originalInvoiceNo  Int?
@@ -176,15 +184,15 @@ model DuplicateReceiptAttempt {
   originalCustomer   String?
   originalAmount     Float?
   originalDate       DateTime?
-  sourceContext      String    @default("SUBMIT_BLOCKED")
-  branchId           Int       @default(1)
-  branch             Branch    @relation(fields: [branchId], references: [id])
+  sourceContext      String   @default("SUBMIT_BLOCKED")
+  branchId           Int      @default(1)
+  branch             Branch   @relation(fields: [branchId], references: [id])
   userId             Int?
   username           String?
-  createdAt          DateTime  @default(now())
+  createdAt          DateTime @default(now())
 
   @@index([branchId, createdAt(sort: Desc)])
-  @@index([normalizedRef])
+  @@index([receiptDate, normalizedRef])
 }
 
 model ExchangeRateHistory {
@@ -273,6 +281,7 @@ model Employee {
 model User {
   id                 Int                   @id @default(autoincrement())
   username           String                @unique
+  fullName           String?
   password           String
   role               String                @default("CASHIER")
   createdAt          DateTime              @default(now())

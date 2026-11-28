@@ -15,10 +15,12 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url)
         const q = (searchParams.get('q') || '').trim()
         const bankFilter = searchParams.get('bank') || 'ALL'
-        const scope = searchParams.get('scope') || 'BRANCH' // ADMIN can pass ALL
+        const dateFilter = (searchParams.get('date') || '').trim()
+        const scope = searchParams.get('scope') || 'ALL'
 
+        // Cashiers & Admins can inspect bank receipts across branches to verify transfer status
         const branchWhere =
-            auth.role === 'ADMIN' && scope === 'ALL'
+            scope === 'ALL'
                 ? {}
                 : { branchId: auth.activeBranchId }
 
@@ -26,7 +28,8 @@ export async function GET(request: Request) {
 
         const whereClause: any = {
             ...branchWhere,
-            ...(bankFilter !== 'ALL' ? { bankKey: bankFilter } : {})
+            ...(bankFilter !== 'ALL' ? { bankKey: bankFilter } : {}),
+            ...(dateFilter ? { receiptDate: dateFilter } : {})
         }
 
         if (q) {
@@ -44,7 +47,7 @@ export async function GET(request: Request) {
                 where: whereClause,
                 include: {
                     branch: { select: { id: true, name: true, code: true } },
-                    createdBy: { select: { id: true, username: true } }
+                    createdBy: { select: { id: true, username: true, fullName: true } }
                 },
                 orderBy: { createdAt: 'desc' },
                 take: 150
@@ -62,7 +65,8 @@ export async function GET(request: Request) {
                 select: {
                     bankKey: true,
                     bankName: true,
-                    amount: true
+                    amount: true,
+                    receiptDate: true
                 }
             })
         ])

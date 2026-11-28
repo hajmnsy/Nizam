@@ -28,6 +28,7 @@ interface Category {
 
 interface Product {
     id: number
+    sku?: string | null
     name: string
     price: number
     purchasePriceUSD: number
@@ -37,11 +38,14 @@ interface Product {
     thickness?: number | null
     transportCostUSD?: number | null
     categoryId: number
+    branchId?: number
+    branch?: { id: number; name: string; code: string }
     category?: Category
 }
 
 interface CartItem {
     productId: number
+    sku?: string | null
     name: string
     price: number
     purchasePriceUSD: number
@@ -50,6 +54,7 @@ interface CartItem {
     thickness?: number | null
     transportCostUSD?: number | null
     sellingPricePerTonUSD?: number
+    dispatchBranchId?: number
 }
 
 interface BankTransferRow {
@@ -65,6 +70,7 @@ interface BankTransferRow {
 export default function NewSale() {
     const router = useRouter()
     const [products, setProducts] = useState<Product[]>([])
+    const [allBranchProducts, setAllBranchProducts] = useState<Product[]>([])
     const [categories, setCategories] = useState<Category[]>([])
     const [cart, setCart] = useState<CartItem[]>([])
     const [customer, setCustomer] = useState('')
@@ -114,8 +120,12 @@ export default function NewSale() {
             fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
             fetch('/api/branches', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
             fetch('/api/customers', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
-            fetch('/api/auth/me', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
-        ]).then(([productsData, categoriesData, exchangeRateData, branchesData, customersData, userData]) => {
+            fetch('/api/auth/me', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
+            fetch('/api/products?allBranches=true', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
+        ]).then(([productsData, categoriesData, exchangeRateData, branchesData, customersData, userData, crossBranchData]) => {
+            if (Array.isArray(crossBranchData)) {
+                setAllBranchProducts(crossBranchData)
+            }
             if (Array.isArray(productsData) && productsData.length > 0) {
                 setProducts(productsData)
                 // Cache locally for offline use
@@ -258,7 +268,36 @@ export default function NewSale() {
         })
     }, [products, activeCategory, searchTerm])
 
+    // Helper to look up stock for a product across all 3 branches (السوق، الإشلاق، الغابات)
+    const getProductBranchStocks = (product: { sku?: string | null; name: string }) => {
+        if (!allBranchProducts.length) return []
+        return branches.map(b => {
+            const match = allBranchProducts.find(ap =>
+                ap.branchId === b.id &&
+                ((product.sku && ap.sku === product.sku) || ap.name === product.name)
+            )
+            return {
+                branchId: b.id,
+                branchName: b.name,
+                shortName: b.name.replace('فرع ', ''),
+                quantity: match ? match.quantity : 0
+            }
+        })
+    }
+
     const addToCart = (product: Product) => {
+        const defaultBranch = parseInt(dispatchBranchId) || activeBranchId
+        // If out of stock in default branch, automatically pick the branch where stock is available!
+        let chosenDispatchBranchId = defaultBranch
+        const branchStocks = getProductBranchStocks(product)
+        const defaultBranchStock = branchStocks.find(bs => bs.branchId === defaultBranch)?.quantity ?? product.quantity
+        if (defaultBranchStock <= 0 && branchStocks.length > 0) {
+            const bestAlt = [...branchStocks].sort((a, b) => b.quantity - a.quantity)[0]
+            if (bestAlt && bestAlt.quantity > 0) {
+                chosenDispatchBranchId = bestAlt.branchId
+            }
+        }
+
         setCart(prev => {
             const existing = prev.find(item => item.productId === product.id)
             if (existing) {
@@ -269,6 +308,7 @@ export default function NewSale() {
             }
             return [...prev, {
                 productId: product.id,
+                sku: product.sku,
                 name: product.name,
                 price: product.price,
                 purchasePriceUSD: product.purchasePriceUSD || 0,
@@ -276,9 +316,16 @@ export default function NewSale() {
                 quantity: 1,
                 weight: product.weightPerUnit,
                 thickness: product.thickness,
-                sellingPricePerTonUSD: product.category?.sellingPricePerTonUSD || 0
+                sellingPricePerTonUSD: product.category?.sellingPricePerTonUSD || 0,
+                dispatchBranchId: chosenDispatchBranchId
             }]
         })
+    }
+
+    const updateItemDispatchBranch = (productId: number, targetBranchId: number) => {
+        setCart(prev => prev.map(item =>
+            item.productId === productId ? { ...item, dispatchBranchId: targetBranchId } : item
+        ))
     }
 
     const removeFromCart = (id: number) => {
@@ -339,6 +386,10 @@ export default function NewSale() {
         validFormat?: boolean
         isDuplicate?: boolean
         intraDuplicate?: boolean
+        usedOnDifferentDay?: boolean
+        previousDayReceipt?: any
+        normalizedRef?: string
+        receiptDate?: string
         matchType?: string
         existingReceipt?: any
     }>>({})
@@ -351,11 +402,14 @@ export default function NewSale() {
         for (let i = 0; i < 10; i++) {
             out = out.replace(new RegExp(arabic[i], 'g'), String(i)).replace(new RegExp(eastern[i], 'g'), String(i))
         }
-        const cleaned = out.trim().toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '')
-        return /^\d+$/.test(cleaned) ? (cleaned.replace(/^0+/, '') || '0') : cleaned
+        const digitsOnly = out.replace(/\D/g, '')
+        if (digitsOnly.length >= 5) return digitsOnly.slice(-5)
+        if (digitsOnly.length >= 3) return digitsOnly
+        const alnum = out.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+        return alnum.length >= 5 ? alnum.slice(-5) : alnum
     }
 
-    // Live Debounced Duplicate Bank Receipt Check
+    // Live Debounced Same-Day Last-5-Digits Bank Receipt Check
     useEffect(() => {
         if (paymentMethod !== 'BANK' && paymentMethod !== 'MULTIPLE') return
 
@@ -384,7 +438,7 @@ export default function NewSale() {
             if ((seenCounts.get(norm) || 0) > 1) {
                 setReceiptChecks(prev => ({
                     ...prev,
-                    [t.id]: { checking: false, validFormat: true, isDuplicate: true, intraDuplicate: true }
+                    [t.id]: { checking: false, validFormat: true, isDuplicate: true, intraDuplicate: true, normalizedRef: norm }
                 }))
                 return
             }
@@ -393,13 +447,16 @@ export default function NewSale() {
 
             setReceiptChecks(prev => ({
                 ...prev,
-                [t.id]: { ...prev[t.id], checking: true, intraDuplicate: false }
+                [t.id]: { ...prev[t.id], checking: true, intraDuplicate: false, normalizedRef: norm }
             }))
 
             const timer = setTimeout(async () => {
                 try {
                     const bName = t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName
-                    const res = await fetch(`/api/bank-receipts/check?ref=${encodeURIComponent(t.bankRef)}&bank=${encodeURIComponent(bName)}`, { cache: 'no-store' })
+                    const res = await fetch(
+                        `/api/bank-receipts/check?ref=${encodeURIComponent(t.bankRef)}&bank=${encodeURIComponent(bName)}&date=${encodeURIComponent(createdAt)}`,
+                        { cache: 'no-store' }
+                    )
                     const data = await res.json()
                     if (res.ok) {
                         setReceiptChecks(prev => ({
@@ -409,6 +466,10 @@ export default function NewSale() {
                                 validFormat: data.validFormat,
                                 isDuplicate: data.isDuplicate,
                                 intraDuplicate: false,
+                                usedOnDifferentDay: data.usedOnDifferentDay,
+                                previousDayReceipt: data.previousDayReceipt,
+                                normalizedRef: data.normalizedRef,
+                                receiptDate: data.receiptDate,
                                 matchType: data.matchType,
                                 existingReceipt: data.existingReceipt
                             }
@@ -420,12 +481,12 @@ export default function NewSale() {
                         [t.id]: { checking: false }
                     }))
                 }
-            }, 280)
+            }, 250)
             timers.push(timer)
         })
 
         return () => timers.forEach(clearTimeout)
-    }, [bankTransfers, paymentMethod, isOnline])
+    }, [bankTransfers, paymentMethod, isOnline, createdAt])
 
     const hasBlockingDuplicateReceipt = useMemo(() => {
         if (paymentMethod !== 'BANK' && !(paymentMethod === 'MULTIPLE' && (parseFloat(splitBank) || 0) > 0)) {
@@ -975,7 +1036,7 @@ export default function NewSale() {
                                                                 )}
                                                             </td>
 
-                                                            <td className="p-2 text-center">
+                                                             <td className="p-2 text-center">
                                                                 <span className={`px-1.5 py-0.5 rounded text-[11px] font-black font-mono inline-block ${
                                                                     product.quantity > 0
                                                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -983,6 +1044,26 @@ export default function NewSale() {
                                                                 }`}>
                                                                     {product.quantity}
                                                                 </span>
+                                                                {/* Other Branches Live Stock Visibility */}
+                                                                {allBranchProducts.length > 0 && (
+                                                                    <div className="flex flex-wrap justify-center gap-0.5 mt-1">
+                                                                        {getProductBranchStocks(product)
+                                                                            .filter(bs => bs.branchId !== activeBranchId)
+                                                                            .map(bs => (
+                                                                                <span
+                                                                                    key={bs.branchId}
+                                                                                    title={`المتوفر في ${bs.branchName}: ${bs.quantity} قطعة`}
+                                                                                    className={`text-[9px] px-1 py-0.2 rounded font-bold whitespace-nowrap ${
+                                                                                        bs.quantity > 0
+                                                                                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                                                                            : 'bg-slate-100 text-slate-400'
+                                                                                    }`}
+                                                                                >
+                                                                                    {bs.shortName}: {bs.quantity}
+                                                                                </span>
+                                                                            ))}
+                                                                    </div>
+                                                                )}
                                                             </td>
 
                                                             <td className="p-2 text-left">
@@ -1048,18 +1129,24 @@ export default function NewSale() {
                                     </div>
                                 </div>
 
-                                {/* Delivery Branch Selector */}
+                                {/* Delivery Branch Selector (Default for new items, or apply to all) */}
                                 {branches.length > 0 && (
                                     <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-lg border border-blue-200/80 shadow-2xs text-xs">
-                                        <span className="text-slate-600 font-bold shrink-0 text-[11px]">📍 موقع التسليم:</span>
+                                        <span className="text-slate-600 font-bold shrink-0 text-[11px]">📍 الاستلام الافتراضي:</span>
                                         <select
                                             value={dispatchBranchId}
-                                            onChange={(e) => setDispatchBranchId(e.target.value)}
+                                            onChange={(e) => {
+                                                const newId = e.target.value
+                                                setDispatchBranchId(newId)
+                                                if (cart.length > 0) {
+                                                    setCart(prev => prev.map(it => ({ ...it, dispatchBranchId: parseInt(newId) })))
+                                                }
+                                            }}
                                             className="w-full text-xs font-black bg-transparent outline-none text-blue-950 cursor-pointer"
                                         >
                                             {branches.map(b => (
                                                 <option key={b.id} value={b.id}>
-                                                    {b.id === activeBranchId ? `${b.name} (الفرع الحالي)` : `مخازن ${b.name}`}
+                                                    {b.id === activeBranchId ? `${b.name} (فرع السداد الحالي)` : `مخزن ${b.name} (استلام خارجي)`}
                                                 </option>
                                             ))}
                                         </select>
@@ -1115,13 +1202,21 @@ export default function NewSale() {
                                             const itemDiscount = Math.round(itemOriginalTotal * discountRatio)
                                             const itemDiscountedTotal = itemOriginalTotal - itemDiscount
                                             const origProd = products.find(p => p.id === item.productId)
-                                            const isOverStock = origProd && item.quantity > origProd.quantity
+                                            const itemBranchId = item.dispatchBranchId || parseInt(dispatchBranchId) || activeBranchId
+                                            const branchStocks = getProductBranchStocks({ sku: item.sku, name: item.name })
+                                            const selectedBranchStock =
+                                                branchStocks.find(bs => bs.branchId === itemBranchId)?.quantity ??
+                                                (itemBranchId === activeBranchId ? origProd?.quantity ?? 0 : 0)
+                                            const isOverStock = item.quantity > selectedBranchStock
+                                            const isExternalPickup = itemBranchId !== activeBranchId
 
                                             return (
-                                                <div key={item.productId} className="bg-white border border-slate-200 rounded-xl p-2 shadow-2xs hover:border-blue-300 transition-all">
+                                                <div key={item.productId} className={`bg-white border rounded-xl p-2 shadow-2xs transition-all ${
+                                                    isExternalPickup ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200 hover:border-blue-300'
+                                                }`}>
                                                     <div className="flex justify-between items-start gap-1">
-                                                        <div>
-                                                            <div className="font-black text-xs text-slate-900 flex items-center gap-1">
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="font-black text-xs text-slate-900 flex items-center gap-1 flex-wrap">
                                                                 <span>{item.name}</span>
                                                                 {item.thickness && (
                                                                     <span className="text-[10px] text-blue-600 bg-blue-50 px-1 rounded font-mono">
@@ -1129,9 +1224,38 @@ export default function NewSale() {
                                                                     </span>
                                                                 )}
                                                             </div>
+                                                            {/* Per-Item Pickup Branch Selector */}
+                                                            {branches.length > 0 && (
+                                                                <div className="mt-1 flex items-center gap-1 flex-wrap">
+                                                                    <span className="text-[10px] font-bold text-slate-500">الاستلام من:</span>
+                                                                    <select
+                                                                        value={itemBranchId}
+                                                                        onChange={(e) => updateItemDispatchBranch(item.productId, parseInt(e.target.value))}
+                                                                        className={`text-[10px] font-black px-1.5 py-0.5 rounded border outline-none cursor-pointer ${
+                                                                            isExternalPickup
+                                                                                ? 'bg-amber-100 text-amber-950 border-amber-400'
+                                                                                : 'bg-slate-100 text-slate-800 border-slate-300'
+                                                                        }`}
+                                                                    >
+                                                                        {branches.map(b => {
+                                                                            const st = branchStocks.find(bs => bs.branchId === b.id)?.quantity
+                                                                            return (
+                                                                                <option key={b.id} value={b.id}>
+                                                                                    {b.name} {st !== undefined ? `(متوفر: ${st})` : ''}
+                                                                                </option>
+                                                                            )
+                                                                        })}
+                                                                    </select>
+                                                                    {isExternalPickup && (
+                                                                        <span className="text-[9px] font-black text-amber-800 bg-amber-200/70 px-1.5 py-0.2 rounded">
+                                                                            🚚 استلام من فرع آخر
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                             {isOverStock && (
-                                                                <span className="text-[10px] text-red-600 font-bold block">
-                                                                    ⚠️ الكمية تتجاوز المتوفر بالمستودع ({origProd?.quantity})
+                                                                <span className="text-[10px] text-red-600 font-bold block mt-0.5">
+                                                                    ⚠️ الكمية تتجاوز المتوفر في الفرع المحدد ({selectedBranchStock} قطعة)
                                                                 </span>
                                                             )}
                                                         </div>
@@ -1423,7 +1547,7 @@ export default function NewSale() {
                                                                     setServerDuplicateError(null)
                                                                     updateBankTransfer(t.id, 'bankRef', e.target.value)
                                                                 }}
-                                                                placeholder="رقم الإشعار / العملية..."
+                                                                placeholder="آخر 5 أرقام من الإشعار..."
                                                                 className={`w-full text-[11px] font-bold p-1 border rounded outline-none font-mono ${
                                                                     isDup
                                                                         ? 'bg-white border-rose-500 text-rose-800'
@@ -1462,16 +1586,21 @@ export default function NewSale() {
                                                     )}
 
                                                     {isClean && (
-                                                        <div className="text-[10px] font-black text-emerald-700 flex items-center gap-1 px-1">
-                                                            <Check size={12} className="text-emerald-600" />
-                                                            <span>إشعار جديد صالح — غير مستخدم في أي فاتورة أو فرع سابقاً</span>
+                                                        <div className="text-[10px] font-black text-emerald-700 flex flex-wrap items-center gap-1 px-1">
+                                                            <Check size={12} className="text-emerald-600 shrink-0" />
+                                                            <span>
+                                                                إشعار صالح لليوم ({checkState?.normalizedRef})
+                                                                {checkState?.usedOnDifferentDay && checkState?.previousDayReceipt
+                                                                    ? ` — (تكرر في يوم سابق ${checkState.previousDayReceipt.receiptDate} وهذا مسموح)`
+                                                                    : ' — غير مستخدم اليوم في أي فرع'}
+                                                            </span>
                                                         </div>
                                                     )}
 
                                                     {checkState?.intraDuplicate && (
                                                         <div className="bg-rose-100 border border-rose-300 text-rose-900 rounded-md p-1.5 text-[10px] font-black flex items-center gap-1.5">
                                                             <AlertTriangle size={13} className="text-rose-700 shrink-0" />
-                                                            <span>تنبيه: قمت بإدخال نفس رقم الإشعار مرتين داخل هذه الفاتورة!</span>
+                                                            <span>تنبيه: قمت بإدخال نفس آخر 5 أرقام ({checkState.normalizedRef}) مرتين داخل هذه الفاتورة!</span>
                                                         </div>
                                                     )}
 
@@ -1480,7 +1609,7 @@ export default function NewSale() {
                                                             <div className="flex items-center justify-between font-black">
                                                                 <span className="flex items-center gap-1">
                                                                     <AlertTriangle size={14} />
-                                                                    <span>🚨 إشعار دفع مكرر ومستخدم مسبقاً!</span>
+                                                                    <span>🚨 إشعار مكرر اليوم ({checkState.existingReceipt.receiptDate}) — آخر 5 أرقام ({checkState.existingReceipt.normalizedRef})!</span>
                                                                 </span>
                                                                 {checkState.existingReceipt.saleId && (
                                                                     <Link

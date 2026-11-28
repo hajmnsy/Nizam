@@ -21,6 +21,7 @@ export async function PUT(
         const json = await request.json()
         const updateData: any = {
             role: json.role,
+            fullName: json.fullName !== undefined ? (json.fullName?.trim() || null) : undefined,
             branchId: json.role === 'ADMIN' ? null : json.branchId ? parseInt(json.branchId) : null
         }
 
@@ -31,7 +32,7 @@ export async function PUT(
         const user = await prisma.user.update({
             where: { id },
             data: updateData,
-            select: { id: true, username: true, role: true, createdAt: true, branchId: true }
+            select: { id: true, username: true, fullName: true, role: true, createdAt: true, branchId: true }
         })
 
         await recordAuditLog({
@@ -39,7 +40,7 @@ export async function PUT(
             severity: 'WARNING',
             entityType: 'USER',
             entityId: user.id,
-            summary: `تعديل صلاحيات/بيانات المستخدم (${user.username})`,
+            summary: `تعديل بيانات/صلاحية الموظف (${user.fullName || user.username})`,
             auth
         })
 
@@ -77,7 +78,7 @@ export async function DELETE(
             severity: 'WARNING',
             entityType: 'USER',
             entityId: id,
-            summary: `حذف حساب المستخدم (${userToDelete?.username || id})`,
+            summary: `حذف حساب الموظف (${userToDelete?.fullName || userToDelete?.username || id})`,
             auth
         })
 

@@ -2,13 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
+import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 
 export async function GET(request: Request) {
     try {
         const { searchParams } = new URL(request.url)
         const rawRef = searchParams.get('ref') || ''
         const bankName = searchParams.get('bank') || ''
+        const dateParam = searchParams.get('date')
+        const receiptDate = getSudanDateStr(dateParam)
         const excludeSaleIdParam = searchParams.get('excludeSaleId')
         const excludeSaleId = excludeSaleIdParam ? parseInt(excludeSaleIdParam, 10) : null
 
@@ -17,12 +19,14 @@ export async function GET(request: Request) {
             return NextResponse.json({
                 validFormat: false,
                 isDuplicate: false,
-                normalizedRef
+                normalizedRef,
+                receiptDate
             })
         }
 
         const bankKey = normalizeBankKey(bankName)
 
+        // Fetch any historical occurrences of these last 5 digits (both today and older days)
         const matches = await prisma.bankReceiptRegistry.findMany({
             where: {
                 normalizedRef,
@@ -30,32 +34,50 @@ export async function GET(request: Request) {
             },
             include: {
                 branch: { select: { id: true, name: true, code: true } },
-                createdBy: { select: { id: true, username: true } }
+                createdBy: { select: { id: true, username: true, fullName: true } }
             },
-            orderBy: { createdAt: 'asc' }
+            orderBy: { createdAt: 'desc' }
         })
 
-        if (matches.length === 0) {
+        // Same-day matches ONLY are duplicates!
+        const sameDayMatches = matches.filter(m => m.receiptDate === receiptDate)
+
+        if (sameDayMatches.length === 0) {
+            const olderMatch = matches[0] || null
             return NextResponse.json({
                 validFormat: true,
                 isDuplicate: false,
+                usedOnDifferentDay: Boolean(olderMatch),
+                previousDayReceipt: olderMatch
+                    ? {
+                          receiptDate: olderMatch.receiptDate,
+                          invoiceNumber: olderMatch.invoiceNumber,
+                          customerName: olderMatch.customerName,
+                          amount: olderMatch.amount,
+                          branchName: olderMatch.branch?.name || 'فرع الشركة'
+                      }
+                    : null,
                 normalizedRef,
+                receiptDate,
                 bankKey
             })
         }
 
-        const sameBankMatch = matches.find(m => m.bankKey === bankKey)
-        const primary = sameBankMatch || matches[0]
+        const sameBankMatch = sameDayMatches.find(m => m.bankKey === bankKey)
+        const primary = sameBankMatch || sameDayMatches[0]
 
         return NextResponse.json({
             validFormat: true,
             isDuplicate: true,
             matchType: sameBankMatch ? 'SAME_BANK' : 'CROSS_BANK',
             normalizedRef,
+            receiptDate,
             bankKey,
             existingReceipt: {
                 id: primary.id,
                 rawRef: primary.rawRef,
+                normalizedRef: primary.normalizedRef,
+                receiptDate: primary.receiptDate,
                 bankName: primary.bankName,
                 amount: primary.amount,
                 currency: primary.currency,
@@ -64,8 +86,8 @@ export async function GET(request: Request) {
                 invoiceNumber: primary.invoiceNumber,
                 customerName: primary.customerName || 'عميل نقدي',
                 senderName: primary.senderName,
-                branchName: primary.branch?.name || 'الفرع الرئيسي',
-                cashierName: primary.createdBy?.username || 'النظام',
+                branchName: primary.branch?.name || 'الفرع',
+                cashierName: primary.createdBy?.fullName || primary.createdBy?.username || 'النظام',
                 createdAt: primary.createdAt
             }
         })

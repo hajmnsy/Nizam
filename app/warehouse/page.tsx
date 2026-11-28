@@ -57,10 +57,20 @@ interface SaleOrder {
 
 export default function WarehouseDashboard() {
     const [products, setProducts] = useState<Product[]>([])
+    const [allBranchProducts, setAllBranchProducts] = useState<any[]>([])
+    const [branches, setBranches] = useState<any[]>([])
+    const [currentUser, setCurrentUser] = useState<any>(null)
+    const [viewedBranchId, setViewedBranchId] = useState<number | 'MY'>('MY')
     const [sales, setSales] = useState<SaleOrder[]>([])
     const [categories, setCategories] = useState<Category[]>([])
     const [loading, setLoading] = useState(true)
     const [refreshing, setRefreshing] = useState(false)
+
+    // Inline Warehouse Stock Adjustment Modal State
+    const [editingStockProduct, setEditingStockProduct] = useState<Product | null>(null)
+    const [newStockQty, setNewStockQty] = useState<string>('')
+    const [stockEditReason, setStockEditReason] = useState<string>('')
+    const [savingStockEdit, setSavingStockEdit] = useState(false)
 
     // View Tabs: 'INVENTORY' (جرد المخزن والأرصدة) vs 'DELIVERIES' (طلبات التسليم)
     const [activeTab, setActiveTab] = useState<'INVENTORY' | 'DELIVERIES'>('INVENTORY')
@@ -80,21 +90,30 @@ export default function WarehouseDashboard() {
     const fetchData = async () => {
         setRefreshing(true)
         try {
-            const [productsRes, categoriesRes, salesRes] = await Promise.all([
+            const [productsRes, categoriesRes, salesRes, allProdsRes, branchesRes, meRes] = await Promise.all([
                 fetch('/api/products', { cache: 'no-store' }),
                 fetch('/api/categories', { cache: 'no-store' }),
-                fetch('/api/sales?deliveryStatus=ALL', { cache: 'no-store' })
+                fetch('/api/sales?deliveryStatus=ALL&forWarehouse=true', { cache: 'no-store' }),
+                fetch('/api/products?allBranches=true', { cache: 'no-store' }),
+                fetch('/api/branches', { cache: 'no-store' }),
+                fetch('/api/auth/me', { cache: 'no-store' })
             ])
 
-            const [productsData, categoriesData, salesData] = await Promise.all([
+            const [productsData, categoriesData, salesData, allProdsData, branchesData, meData] = await Promise.all([
                 productsRes.json(),
                 categoriesRes.json(),
-                salesRes.json()
+                salesRes.json(),
+                allProdsRes.json(),
+                branchesRes.json(),
+                meRes.json()
             ])
 
             if (Array.isArray(productsData)) setProducts(productsData)
             if (Array.isArray(categoriesData)) setCategories(categoriesData)
             if (Array.isArray(salesData)) setSales(salesData)
+            if (Array.isArray(allProdsData)) setAllBranchProducts(allProdsData)
+            if (Array.isArray(branchesData)) setBranches(branchesData)
+            if (meData && !meData.error) setCurrentUser(meData)
         } catch (error) {
             console.error('Error fetching warehouse data:', error)
         } finally {
@@ -145,9 +164,45 @@ export default function WarehouseDashboard() {
         }
     }, [products, sales])
 
+    const myBranchId = currentUser?.branchId || 1
+    const isViewingMyBranch = viewedBranchId === 'MY' || viewedBranchId === myBranchId || currentUser?.role === 'ADMIN'
+    const activeProductsList = useMemo(() => {
+        if (viewedBranchId === 'MY') return products
+        return allBranchProducts.filter((p: any) => p.branchId === viewedBranchId)
+    }, [viewedBranchId, products, allBranchProducts])
+
+    const handleSaveStockAdjustment = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!editingStockProduct) return
+        setSavingStockEdit(true)
+        try {
+            const res = await fetch('/api/products/quick-edit', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: editingStockProduct.id,
+                    quantity: parseInt(newStockQty, 10) || 0,
+                    reason: stockEditReason.trim() || 'تعديل جرد مخزني'
+                })
+            })
+            if (res.ok) {
+                setEditingStockProduct(null)
+                setStockEditReason('')
+                fetchData()
+            } else {
+                const err = await res.json()
+                alert(err.error || 'تعذر تحديث كمية المخزن')
+            }
+        } catch {
+            alert('خطأ في الاتصال بالخادم')
+        } finally {
+            setSavingStockEdit(false)
+        }
+    }
+
     // Filtered Products for Inventory Tab
     const filteredProducts = useMemo(() => {
-        return products.filter(p => {
+        return activeProductsList.filter(p => {
             if (selectedCategory !== 'ALL' && p.category?.name !== selectedCategory) {
                 return false
             }
@@ -174,7 +229,7 @@ export default function WarehouseDashboard() {
                 thickStr.includes(t)
             )
         })
-    }, [products, selectedCategory, stockFilter, inventorySearch])
+    }, [activeProductsList, selectedCategory, stockFilter, inventorySearch])
 
     // Filtered Delivery Orders for Deliveries Tab
     const pendingDeliveriesList = useMemo(() => {
@@ -338,6 +393,37 @@ export default function WarehouseDashboard() {
                 {/* TAB 1: INVENTORY BREAKDOWN (الموجود vs المباع غير المستلم vs المتاح) */}
                 {activeTab === 'INVENTORY' && (
                     <div className="space-y-4">
+                        {/* Branch Stock Switcher (View own warehouse vs inspect other branches!) */}
+                        {branches.length > 0 && (
+                            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-black text-slate-700">🏢 استعراض أرصدة مخازن الفروع:</span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        onClick={() => setViewedBranchId('MY')}
+                                        className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all ${
+                                            viewedBranchId === 'MY'
+                                                ? 'bg-blue-600 text-white shadow-xs'
+                                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                        }`}
+                                    >
+                                        مخزن فرعي الحالي
+                                    </button>
+                                    {branches.map(b => (
+                                        <button
+                                            key={b.id}
+                                            onClick={() => setViewedBranchId(b.id)}
+                                            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all ${
+                                                viewedBranchId === b.id
+                                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                            }`}
+                                        >
+                                            {b.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         {/* Search and Filter Controls */}
                         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
                             <div className="relative flex-1">
@@ -487,21 +573,37 @@ export default function WarehouseDashboard() {
                                                             </span>
                                                         </td>
 
-                                                        {/* Status */}
+                                                        {/* Status & Stock Adjustment Button */}
                                                         <td className="p-3.5 text-center">
-                                                            {available <= 0 ? (
-                                                                <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                                                                    نفد من البيع
-                                                                </span>
-                                                            ) : pending > 0 ? (
-                                                                <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                                                                    جزء محجوز
-                                                                </span>
-                                                            ) : (
-                                                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                                                    جاهز للبيع
-                                                                </span>
-                                                            )}
+                                                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                                                {available <= 0 ? (
+                                                                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                                                                        نفد من البيع
+                                                                    </span>
+                                                                ) : pending > 0 ? (
+                                                                    <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                                                        جزء محجوز
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                                                        جاهز للبيع
+                                                                    </span>
+                                                                )}
+                                                                {isViewingMyBranch && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setEditingStockProduct(product)
+                                                                            setNewStockQty(String(available))
+                                                                            setStockEditReason('')
+                                                                        }}
+                                                                        className="text-[10px] font-black bg-slate-900 hover:bg-indigo-600 text-white px-2 py-0.5 rounded-lg transition-colors"
+                                                                        title="تعديل وتسوية الرصيد المتاح في المخزن"
+                                                                    >
+                                                                        ✏️ تعديل الكمية
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         </td>
                                                     </tr>
                                                 )
@@ -597,6 +699,12 @@ export default function WarehouseDashboard() {
                                                 {/* Meta details */}
                                                 <div className="text-xs text-slate-500 space-y-1.5 mb-3 bg-slate-50 p-2.5 rounded-xl">
                                                     <div className="flex justify-between">
+                                                        <span>فرع السداد:</span>
+                                                        <span className="font-black text-indigo-700">
+                                                            {(order as any).branch?.name || 'الفرع'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex justify-between">
                                                         <span>تاريخ الفاتورة:</span>
                                                         <span className="font-mono font-bold text-slate-700">
                                                             {new Date(order.createdAt).toLocaleDateString('ar-SD')}
@@ -627,8 +735,13 @@ export default function WarehouseDashboard() {
                                                             const itemRemaining = Math.max(0, item.quantity - itemDelivered)
                                                             return (
                                                                 <div key={idx} className="flex justify-between items-center text-xs py-1">
-                                                                    <span className="font-medium text-slate-800">
-                                                                        {item.product?.name || `صنف #${item.productId}`}
+                                                                    <span className="font-medium text-slate-800 flex items-center gap-1 flex-wrap">
+                                                                        <span>{item.product?.name || `صنف #${item.productId}`}</span>
+                                                                        {(item as any).dispatchBranch?.name && (
+                                                                            <span className="text-[10px] font-black bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded">
+                                                                                📍 {(item as any).dispatchBranch.name}
+                                                                            </span>
+                                                                        )}
                                                                     </span>
                                                                     <div className="flex items-center gap-1.5 font-mono text-[11px]">
                                                                         <span className="text-slate-500">{item.quantity} قطع</span>
@@ -688,6 +801,53 @@ export default function WarehouseDashboard() {
                 sale={selectedSaleForDelivery}
                 onSuccess={handleDeliverySuccess}
             />
+
+            {/* Inline Warehouse Stock Edit Modal */}
+            {editingStockProduct && (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fade-in">
+                    <Card className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200">
+                        <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                            <h3 className="font-black text-base text-slate-900">تعديل رصيد الصنف بالمخزن</h3>
+                            <button onClick={() => setEditingStockProduct(null)} className="text-slate-400 hover:text-slate-700 font-black">✕</button>
+                        </div>
+                        <form onSubmit={handleSaveStockAdjustment} className="space-y-4">
+                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs font-bold">
+                                الصنف: <strong className="text-slate-900">{editingStockProduct.name}</strong>
+                                <div className="text-slate-500 mt-1">الرصيد المتاح الحالي: <strong className="font-mono text-blue-700">{editingStockProduct.quantity}</strong> قطعة</div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-black text-slate-700 mb-1">الرصيد المتاح الجديد (قطعة):</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    required
+                                    value={newStockQty}
+                                    onChange={(e) => setNewStockQty(e.target.value)}
+                                    className="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 font-mono font-black text-lg outline-none"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">سبب التعديل (يُوثّق في سجل الرقابة باسم الموظف):</label>
+                                <input
+                                    type="text"
+                                    placeholder="مثال: استلام دفعة جديدة / تسوية جرد فعلي..."
+                                    value={stockEditReason}
+                                    onChange={(e) => setStockEditReason(e.target.value)}
+                                    className="w-full border border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-xs font-bold outline-none"
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button type="button" variant="outline" onClick={() => setEditingStockProduct(null)} className="text-xs font-bold">
+                                    إلغاء
+                                </Button>
+                                <Button type="submit" disabled={savingStockEdit} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-5">
+                                    {savingStockEdit ? 'جاري الحفظ...' : 'اعتماد تعديل المخزن'}
+                                </Button>
+                            </div>
+                        </form>
+                    </Card>
+                </div>
+            )}
         </main>
     )
 }

@@ -1,11 +1,15 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
     try {
-        const token = request.headers.get('cookie')?.split('; ').find(row => row.startsWith('session_token='))?.split('=')[1]
+        const token = request.headers
+            .get('cookie')
+            ?.split('; ')
+            .find(row => row.startsWith('session_token='))
+            ?.split('=')[1]
 
         if (!token) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -13,11 +17,12 @@ export async function GET(request: Request) {
 
         const session = await prisma.session.findUnique({
             where: { token },
-            include: { 
-                user: { 
-                    select: { 
-                        id: true, 
-                        username: true, 
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        fullName: true,
                         role: true,
                         branchId: true,
                         branch: {
@@ -27,8 +32,8 @@ export async function GET(request: Request) {
                                 code: true
                             }
                         }
-                    } 
-                } 
+                    }
+                }
             }
         })
 
