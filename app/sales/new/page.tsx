@@ -8,7 +8,7 @@ import {
     ArrowLeft, Plus, Trash2, Search, Minus, FileText,
     Calendar, User, Eye, EyeOff, X, Check, CreditCard,
     Building2, RefreshCw, ShoppingCart, UserCheck, AlertTriangle,
-    Wifi, WifiOff, UploadCloud, Printer, CheckCircle
+    Wifi, WifiOff, UploadCloud, Printer, CheckCircle, Zap, Banknote
 } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useEffect, useMemo, useRef } from 'react'
@@ -101,6 +101,7 @@ export default function NewSale() {
     const [offlineQueueCount, setOfflineQueueCount] = useState<number>(0)
     const [offlineSavedSale, setOfflineSavedSale] = useState<any | null>(null)
     const [showOfflineSuccessModal, setShowOfflineSuccessModal] = useState<boolean>(false)
+    const [showCheckoutModal, setShowCheckoutModal] = useState<boolean>(false)
 
     useEffect(() => {
         setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -488,15 +489,17 @@ export default function NewSale() {
         return () => timers.forEach(clearTimeout)
     }, [bankTransfers, paymentMethod, isOnline, createdAt])
 
+    const totalBankTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
+
     const hasBlockingDuplicateReceipt = useMemo(() => {
-        if (paymentMethod !== 'BANK' && !(paymentMethod === 'MULTIPLE' && (parseFloat(splitBank) || 0) > 0)) {
+        if (paymentMethod !== 'BANK' && !(paymentMethod === 'MULTIPLE' && ((parseFloat(splitBank) || 0) > 0 || totalBankTransfers > 0))) {
             return false
         }
         return bankTransfers.some(t => {
             const st = receiptChecks[t.id]
             return Boolean(st?.isDuplicate || st?.intraDuplicate)
         })
-    }, [bankTransfers, receiptChecks, paymentMethod, splitBank])
+    }, [bankTransfers, receiptChecks, paymentMethod, splitBank, totalBankTransfers])
 
     const addBankTransfer = () => {
         setBankTransfers(prev => [
@@ -514,7 +517,6 @@ export default function NewSale() {
         setBankTransfers(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t))
     }
 
-    const totalBankTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
     const [chequeNumber, setChequeNumber] = useState<string>('')
     const [chequeBank, setChequeBank] = useState<string>('')
     const [chequeSender, setChequeSender] = useState<string>('')
@@ -523,6 +525,47 @@ export default function NewSale() {
     const totalWeight = cart.reduce((sum, item) => sum + (item.weight * (item.quantity || 0)), 0)
     const totalWeightKg = totalWeight
     const totalWeightTons = totalWeightKg > 0 ? (totalWeightKg / 1000) : 0
+    const totalUnits = cart.reduce((sum, item) => sum + (item.quantity || 0), 0)
+
+    // Keyboard shortcuts: F9 opens Checkout Modal, Escape closes it
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'F9') {
+                e.preventDefault()
+                if (cart.length > 0) {
+                    setShowCheckoutModal(true)
+                }
+            } else if (e.key === 'Escape' && showCheckoutModal) {
+                setShowCheckoutModal(false)
+            }
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [cart.length, showCheckoutModal])
+
+    // Summary of pickup branches across cart items
+    const pickupBranchSummary = useMemo(() => {
+        const defaultBId = parseInt(dispatchBranchId) || activeBranchId
+        const map = new Map<number, { branchId: number; branchName: string; shortName: string; itemCount: number; isExternal: boolean }>()
+        cart.forEach(item => {
+            const bId = item.dispatchBranchId || defaultBId
+            const existing = map.get(bId)
+            if (existing) {
+                existing.itemCount += 1
+            } else {
+                const br = branches.find(b => b.id === bId)
+                const bName = br?.name || `فرع #${bId}`
+                map.set(bId, {
+                    branchId: bId,
+                    branchName: bName,
+                    shortName: bName.replace('فرع ', ''),
+                    itemCount: 1,
+                    isExternal: bId !== activeBranchId
+                })
+            }
+        })
+        return Array.from(map.values())
+    }, [cart, branches, dispatchBranchId, activeBranchId])
 
     const selectedCustomer = useMemo(() => {
         if (!selectedCustomerId) return null
@@ -544,46 +587,65 @@ export default function NewSale() {
     const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * (item.quantity || 0)), 0)
     const finalTotal = Math.max(0, Math.round(subtotal - (parseFloat(discount) || 0)))
 
-    // Calculated remaining amount
-    const remainingAmount = useMemo(() => {
-        if (paymentMethod === 'CASH') return 0
+    // Live effective paid amount based on current payment mode
+    const effectivePaidAmount = useMemo(() => {
+        if (paymentMethod === 'CASH' || paymentMethod === 'CHEQUE') return finalTotal
         if (paymentMethod === 'BANK') {
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
-            if (sumTransfers > 0) return Math.max(0, finalTotal - sumTransfers)
-            return 0
+            return totalBankTransfers > 0 ? totalBankTransfers : finalTotal
         }
-        if (paymentMethod === 'CHEQUE') return 0
         if (paymentMethod === 'CREDIT') {
-            const paid = parseFloat(paidAmountInput) || 0
-            return Math.max(0, finalTotal - paid)
+            return parseFloat(paidAmountInput) || 0
         }
         if (paymentMethod === 'MULTIPLE') {
-            const sum = (parseFloat(splitCash) || 0) + (parseFloat(splitBank) || 0) + (parseFloat(splitCheque) || 0)
-            return Math.max(0, finalTotal - sum)
+            const cash = parseFloat(splitCash) || 0
+            const bank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : totalBankTransfers
+            const cheque = parseFloat(splitCheque) || 0
+            return cash + bank + cheque
+        }
+        return finalTotal
+    }, [paymentMethod, finalTotal, totalBankTransfers, paidAmountInput, splitCash, splitBank, splitCheque])
+
+    // Calculated remaining amount
+    const remainingAmount = useMemo(() => {
+        if (paymentMethod === 'CASH' || paymentMethod === 'CHEQUE') return 0
+        return Math.max(0, Math.round(finalTotal - effectivePaidAmount))
+    }, [paymentMethod, finalTotal, effectivePaidAmount])
+
+    const overpaymentSurplus = useMemo(() => {
+        if (finalTotal <= 0) return 0
+        if (paymentMethod === 'BANK' || paymentMethod === 'MULTIPLE') {
+            return Math.max(0, Math.round(effectivePaidAmount - finalTotal))
         }
         return 0
-    }, [paymentMethod, finalTotal, paidAmountInput, splitCash, splitBank, splitCheque, bankTransfers])
+    }, [paymentMethod, finalTotal, effectivePaidAmount])
 
-    const handleSubmit = async (status: 'PAID' | 'QUOTATION' | 'CREDIT' = 'PAID') => {
+    const handleSubmit = async (
+        status: 'PAID' | 'QUOTATION' | 'CREDIT' = 'PAID',
+        overrideMethod?: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'
+    ) => {
         if (cart.length === 0) return alert('الرجاء إضافة منتجات للسلة أولاً')
+        const effectiveMethod = overrideMethod ?? paymentMethod
         setLoading(true)
 
         let finalStatus = status
         let finalPaid = finalTotal
 
-        if (status === 'CREDIT' || paymentMethod === 'CREDIT') {
+        if (status === 'QUOTATION') {
+            finalPaid = 0
+            finalStatus = 'QUOTATION'
+        } else if (status === 'CREDIT' || effectiveMethod === 'CREDIT') {
             finalPaid = parseFloat(paidAmountInput) || 0
             if (finalPaid >= finalTotal && finalTotal > 0) {
                 finalStatus = 'PAID'
             } else {
                 finalStatus = 'CREDIT'
             }
-        } else if (status === 'QUOTATION') {
-            finalPaid = 0
-            finalStatus = 'QUOTATION'
-        } else if (paymentMethod === 'MULTIPLE') {
-            const sumSplit = (parseFloat(splitCash) || 0) + (parseFloat(splitBank) || 0) + (parseFloat(splitCheque) || 0)
-            finalPaid = sumSplit
+        } else if (effectiveMethod === 'MULTIPLE') {
+            const sumSplitCash = parseFloat(splitCash) || 0
+            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
+            const sumSplitBank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : sumTransfers
+            const sumSplitCheque = parseFloat(splitCheque) || 0
+            finalPaid = sumSplitCash + sumSplitBank + sumSplitCheque
             if (finalPaid < finalTotal) {
                 finalStatus = 'CREDIT'
             }
@@ -593,8 +655,8 @@ export default function NewSale() {
         let calcBank = 0
         let calcCheque = 0
 
-        if (paymentMethod === 'CASH') calcCash = finalPaid
-        else if (paymentMethod === 'BANK') {
+        if (effectiveMethod === 'CASH') calcCash = finalPaid
+        else if (effectiveMethod === 'BANK') {
             const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
             if (sumTransfers > 0) {
                 calcBank = sumTransfers
@@ -606,29 +668,33 @@ export default function NewSale() {
                 calcBank = finalPaid
             }
         }
-        else if (paymentMethod === 'CHEQUE') calcCheque = finalPaid
-        else if (paymentMethod === 'CREDIT') calcCash = finalPaid
-        else if (paymentMethod === 'MULTIPLE') {
+        else if (effectiveMethod === 'CHEQUE') calcCheque = finalPaid
+        else if (effectiveMethod === 'CREDIT') calcCash = finalPaid
+        else if (effectiveMethod === 'MULTIPLE') {
             calcCash = parseFloat(splitCash) || 0
             const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
             calcBank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : sumTransfers
             calcCheque = parseFloat(splitCheque) || 0
         }
 
-        const activeTransfers = bankTransfers.map(t => ({
-            bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
-            ref: t.bankRef?.trim() || '',
-            amount: (parseFloat(t.amount) || 0) > 0 ? parseFloat(t.amount) : (bankTransfers.length === 1 ? calcBank : 0),
-            sender: t.sender?.trim() || '',
-            recipient: t.recipient?.trim() || ''
-        })).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
+        const isBankActive = effectiveMethod === 'BANK' || (effectiveMethod === 'MULTIPLE' && calcBank > 0)
+
+        const activeTransfers = isBankActive
+            ? bankTransfers.map(t => ({
+                bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
+                ref: t.bankRef?.trim() || '',
+                amount: (parseFloat(t.amount) || 0) > 0 ? parseFloat(t.amount) : (bankTransfers.length === 1 ? calcBank : 0),
+                sender: t.sender?.trim() || '',
+                recipient: t.recipient?.trim() || ''
+            })).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
+            : []
 
         let finalBankName = null
         let finalBankRef = null
         let finalBankSender = activeTransfers.find(t => t.sender)?.sender || null
         let finalBankRecipient = activeTransfers.find(t => t.recipient)?.recipient || null
 
-        if (paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && calcBank > 0)) {
+        if (isBankActive) {
             if (activeTransfers.length === 1) {
                 finalBankName = activeTransfers[0].bank
                 finalBankRef = activeTransfers[0].ref || null
@@ -647,7 +713,7 @@ export default function NewSale() {
             deliveryStatus: 'PENDING',
             discount: parseFloat(discount) || 0,
             paidAmount: finalPaid,
-            paymentMethod: paymentMethod,
+            paymentMethod: effectiveMethod,
             cashAmount: calcCash,
             bankAmount: calcBank,
             chequeAmount: calcCheque,
@@ -658,10 +724,10 @@ export default function NewSale() {
             bankTransfers: JSON.stringify(activeTransfers),
             bankSender: finalBankSender,
             bankRecipient: finalBankRecipient,
-            chequeNumber: chequeNumber?.trim() || null,
-            chequeBank: chequeBank?.trim() || null,
-            chequeSender: chequeSender?.trim() || null,
-            chequeRecipient: chequeRecipient?.trim() || null,
+            chequeNumber: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeNumber?.trim() || null) : null,
+            chequeBank: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeBank?.trim() || null) : null,
+            chequeSender: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeSender?.trim() || null) : null,
+            chequeRecipient: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeRecipient?.trim() || null) : null,
             createdAt: createdAt,
             dispatchBranchId: dispatchBranchId || null
         }
@@ -669,6 +735,7 @@ export default function NewSale() {
         const handleOfflineSave = () => {
             const queued = enqueueOfflineSale(submitPayload)
             setOfflineSavedSale(queued)
+            setShowCheckoutModal(false)
             setShowOfflineSuccessModal(true)
 
             // Locally deduct stock in products state
@@ -687,6 +754,9 @@ export default function NewSale() {
             setDiscount('')
             setBankTransfers([{ id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }])
             setPaidAmountInput('')
+            setSplitCash('')
+            setSplitBank('')
+            setSplitCheque('')
             setOfflineQueueCount(getOfflineSalesQueue().length)
         }
 
@@ -706,6 +776,7 @@ export default function NewSale() {
 
             if (res.ok) {
                 const data = await res.json()
+                setShowCheckoutModal(false)
                 if (status === 'QUOTATION') {
                     alert('تم حفظ عرض السعر بنجاح')
                 } else {
@@ -717,6 +788,7 @@ export default function NewSale() {
                 const errorData = await res.json()
                 if (res.status === 409 && errorData.duplicateDetails) {
                     setServerDuplicateError(errorData)
+                    setShowCheckoutModal(true)
                 }
                 alert(`⚠️ ${errorData.error || 'حدث خطأ أثناء الحفظ'}\n${errorData.details || ''}`)
                 console.error('Save error details:', errorData)
@@ -732,10 +804,10 @@ export default function NewSale() {
 
     return (
         <>
-            <main className="h-screen bg-slate-100 flex flex-col print:hidden overflow-hidden select-none">
+            <main className="min-h-screen lg:h-screen bg-slate-100 flex flex-col print:hidden lg:overflow-hidden select-none">
                 <Navbar />
 
-                <div className="flex-1 flex flex-col p-2 sm:p-3 overflow-hidden max-w-[1720px] mx-auto w-full gap-2 min-h-0">
+                <div className="flex-1 flex flex-col p-2 sm:p-3 lg:overflow-hidden max-w-[1720px] mx-auto w-full gap-2 min-h-0">
                     {/* Top Bar: Controls, Customer Selector & Date */}
                     <div className="bg-white rounded-xl border border-slate-200 shadow-xs px-3 py-2 flex flex-wrap justify-between items-center gap-2 shrink-0">
                         <div className="flex items-center gap-2">
@@ -883,9 +955,9 @@ export default function NewSale() {
                     </div>
 
                     {/* Main Layout Grid */}
-                    <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 overflow-hidden">
-                        {/* LEFT COLUMN: Products Catalog & Search (lg:col-span-7) */}
-                        <div className="lg:col-span-7 flex flex-col gap-2 min-h-0 h-full">
+                    <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 lg:overflow-hidden">
+                        {/* LEFT COLUMN: Products Catalog & Search (lg:col-span-6) */}
+                        <div className="lg:col-span-6 flex flex-col gap-2 min-h-[420px] lg:min-h-0 h-full">
                             {/* Search Bar & Fast Filters */}
                             <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-2 shrink-0">
                                 <div className="flex items-center gap-2">
@@ -1097,17 +1169,22 @@ export default function NewSale() {
                             </div>
                         </div>
 
-                        {/* RIGHT COLUMN: Cart & Checkout (lg:col-span-5) */}
-                        <div className="lg:col-span-5 flex flex-col h-full bg-white border-2 border-blue-200 rounded-xl shadow-md overflow-hidden min-h-0">
-                            {/* 1. Cart Header (Fixed Top) */}
+                        {/* RIGHT COLUMN: Dedicated Full-Height Shopping Cart Table (lg:col-span-6) */}
+                        <div className="lg:col-span-6 flex flex-col h-full bg-white border-2 border-blue-200 rounded-xl shadow-md overflow-hidden min-h-[460px] lg:min-h-0">
+                            {/* 1. Slim Cart Header */}
                             <div className="bg-blue-50/90 px-3 py-2 border-b border-blue-100 shrink-0 space-y-1.5">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <div className="flex items-center gap-1.5">
                                         <ShoppingCart size={18} className="text-blue-700" />
                                         <h2 className="font-black text-sm text-blue-950">سلة المشتريات</h2>
-                                        <span className="bg-blue-600 text-white px-2 py-0.2 rounded-full text-xs font-mono font-bold">
-                                            {cart.length}
+                                        <span className="bg-blue-600 text-white px-2 py-0.5 rounded-full text-[11px] font-mono font-bold">
+                                            {cart.length} {cart.length === 1 ? 'صنف' : 'أصناف'}
                                         </span>
+                                        {totalUnits > 0 && (
+                                            <span className="bg-white border border-blue-200 text-blue-900 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold">
+                                                {totalUnits} قطعة
+                                            </span>
+                                        )}
                                     </div>
 
                                     <div className="flex items-center gap-1.5">
@@ -1120,41 +1197,49 @@ export default function NewSale() {
                                             <button
                                                 type="button"
                                                 onClick={clearCart}
-                                                className="text-red-500 hover:text-red-700 text-xs font-bold hover:bg-red-50 p-1 rounded transition-colors"
+                                                className="text-red-500 hover:text-red-700 text-xs font-bold hover:bg-red-50 px-1.5 py-1 rounded transition-colors flex items-center gap-1"
                                                 title="تفريغ السلة"
                                             >
-                                                <Trash2 size={15} />
+                                                <Trash2 size={14} />
+                                                <span className="hidden sm:inline text-[11px]">تفريغ</span>
                                             </button>
                                         )}
                                     </div>
                                 </div>
 
-                                {/* Delivery Branch Selector (Default for new items, or apply to all) */}
+                                {/* Compact Default Delivery Branch Selector */}
                                 {branches.length > 0 && (
-                                    <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-lg border border-blue-200/80 shadow-2xs text-xs">
-                                        <span className="text-slate-600 font-bold shrink-0 text-[11px]">📍 الاستلام الافتراضي:</span>
-                                        <select
-                                            value={dispatchBranchId}
-                                            onChange={(e) => {
-                                                const newId = e.target.value
-                                                setDispatchBranchId(newId)
-                                                if (cart.length > 0) {
-                                                    setCart(prev => prev.map(it => ({ ...it, dispatchBranchId: parseInt(newId) })))
-                                                }
-                                            }}
-                                            className="w-full text-xs font-black bg-transparent outline-none text-blue-950 cursor-pointer"
-                                        >
-                                            {branches.map(b => (
-                                                <option key={b.id} value={b.id}>
-                                                    {b.id === activeBranchId ? `${b.name} (فرع السداد الحالي)` : `مخزن ${b.name} (استلام خارجي)`}
-                                                </option>
-                                            ))}
-                                        </select>
+                                    <div className="flex items-center justify-between gap-2 bg-white px-2 py-1 rounded-lg border border-blue-200/80 shadow-2xs text-xs">
+                                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                            <span className="text-slate-600 font-bold shrink-0 text-[11px]">📍 الاستلام الافتراضي:</span>
+                                            <select
+                                                value={dispatchBranchId}
+                                                onChange={(e) => {
+                                                    const newId = e.target.value
+                                                    setDispatchBranchId(newId)
+                                                    if (cart.length > 0) {
+                                                        setCart(prev => prev.map(it => ({ ...it, dispatchBranchId: parseInt(newId) })))
+                                                    }
+                                                }}
+                                                className="w-full text-xs font-black bg-transparent outline-none text-blue-950 cursor-pointer truncate"
+                                            >
+                                                {branches.map(b => (
+                                                    <option key={b.id} value={b.id}>
+                                                        {b.id === activeBranchId ? `${b.name} (فرع السداد الحالي)` : `مخزن ${b.name} (استلام خارجي)`}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        {pickupBranchSummary.length > 1 && (
+                                            <span className="text-[10px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap">
+                                                🚚 {pickupBranchSummary.length} فروع استلام
+                                            </span>
+                                        )}
                                     </div>
                                 )}
 
                                 {/* Customer Deposit / Debt Alert */}
-                                {selectedCustomer && (
+                                {selectedCustomer && selectedCustomer.remainingBalance !== 0 && (
                                     <div>
                                         {selectedCustomer.remainingBalance > 0 ? (
                                             <div className="bg-emerald-50 border border-emerald-300 px-2 py-1 rounded-lg flex items-center justify-between text-xs text-emerald-950">
@@ -1166,237 +1251,622 @@ export default function NewSale() {
                                                     type="button"
                                                     onClick={() => {
                                                         const deduct = Math.min(finalTotal, selectedCustomer.remainingBalance)
+                                                        setPaymentMethod('CREDIT')
                                                         setPaidAmountInput(deduct.toString())
+                                                        if (cart.length > 0) setShowCheckoutModal(true)
                                                     }}
                                                     className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold shadow-2xs"
                                                 >
                                                     خصم من الرصيد
                                                 </button>
                                             </div>
-                                        ) : selectedCustomer.remainingBalance < 0 ? (
+                                        ) : (
                                             <div className="bg-amber-50 border border-amber-300 px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs text-amber-950">
                                                 <AlertTriangle size={14} className="text-amber-600 shrink-0" />
                                                 <span className="font-bold">تنبيه مديونية: العميل مدين بمبلغ: <strong className="font-mono text-red-600">{Math.abs(selectedCustomer.remainingBalance).toLocaleString()}</strong> ج.س</span>
                                             </div>
-                                        ) : null}
+                                        )}
                                     </div>
                                 )}
                             </div>
 
-                            {/* 2. ONLY Cart Items Scroll (flex-1 min-h-0) */}
-                            <div className="flex-1 overflow-y-auto min-h-0 p-2 bg-slate-50/60 divide-y divide-slate-100">
+                            {/* 2. Compact Tabular Cart Items (Full Vertical Space ~80%+) */}
+                            <div className="flex-1 overflow-y-auto min-h-0 bg-white">
                                 {cart.length === 0 ? (
-                                    <div className="h-full flex flex-col items-center justify-center text-slate-400 p-6 text-center">
-                                        <ShoppingCart size={36} className="mb-2 text-slate-300" />
-                                        <p className="text-xs font-bold">سلة المشتريات فارغة</p>
-                                        <p className="text-[11px] text-slate-400 mt-1">اضغط على أي صنف من القائمة لإضافته مباشرة</p>
+                                    <div className="h-full flex flex-col items-center justify-center text-slate-400 p-8 text-center">
+                                        <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
+                                            <ShoppingCart size={28} className="text-slate-300" />
+                                        </div>
+                                        <p className="text-sm font-black text-slate-500">سلة المشتريات فارغة</p>
+                                        <p className="text-xs text-slate-400 mt-1">اضغط على أي صنف من القائمة لإضافته مباشرة وستظهر كل الأصناف والأسعار هنا بوضوح</p>
                                     </div>
                                 ) : (
-                                    <div className="space-y-2">
-                                        {cart.map(item => {
-                                            const discountVal = parseFloat(discount) || 0
-                                            const safeSubtotal = subtotal > 0 ? subtotal : 1
-                                            const discountRatio = subtotal > 0 && discountVal > 0 ? discountVal / safeSubtotal : 0
-                                            const itemQty = item.quantity || 0
-                                            const itemOriginalTotal = Math.round((item.price || 0) * itemQty)
-                                            const itemDiscount = Math.round(itemOriginalTotal * discountRatio)
-                                            const itemDiscountedTotal = itemOriginalTotal - itemDiscount
-                                            const origProd = products.find(p => p.id === item.productId)
-                                            const itemBranchId = item.dispatchBranchId || parseInt(dispatchBranchId) || activeBranchId
-                                            const branchStocks = getProductBranchStocks({ sku: item.sku, name: item.name })
-                                            const selectedBranchStock =
-                                                branchStocks.find(bs => bs.branchId === itemBranchId)?.quantity ??
-                                                (itemBranchId === activeBranchId ? origProd?.quantity ?? 0 : 0)
-                                            const isOverStock = item.quantity > selectedBranchStock
-                                            const isExternalPickup = itemBranchId !== activeBranchId
+                                    <table className="w-full text-right border-collapse">
+                                        <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs text-[11px] font-black text-slate-600 border-b border-slate-200">
+                                            <tr>
+                                                <th className="py-2 px-1.5 text-center w-7">#</th>
+                                                <th className="py-2 px-2">الصنف وفرع الاستلام</th>
+                                                <th className="py-2 px-1.5 text-center w-[138px]">الكمية</th>
+                                                <th className="py-2 px-1.5 text-center w-[88px]">سعر الوحدة</th>
+                                                <th className="py-2 px-2 text-left w-[96px]">الإجمالي</th>
+                                                <th className="py-2 px-1 w-7"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 text-xs">
+                                            {cart.map((item, idx) => {
+                                                const discountVal = parseFloat(discount) || 0
+                                                const safeSubtotal = subtotal > 0 ? subtotal : 1
+                                                const discountRatio = subtotal > 0 && discountVal > 0 ? discountVal / safeSubtotal : 0
+                                                const itemQty = item.quantity || 0
+                                                const itemOriginalTotal = Math.round((item.price || 0) * itemQty)
+                                                const itemDiscount = Math.round(itemOriginalTotal * discountRatio)
+                                                const itemDiscountedTotal = itemOriginalTotal - itemDiscount
+                                                const origProd = products.find(p => p.id === item.productId)
+                                                const itemBranchId = item.dispatchBranchId || parseInt(dispatchBranchId) || activeBranchId
+                                                const branchStocks = getProductBranchStocks({ sku: item.sku, name: item.name })
+                                                const selectedBranchStock =
+                                                    branchStocks.find(bs => bs.branchId === itemBranchId)?.quantity ??
+                                                    (itemBranchId === activeBranchId ? origProd?.quantity ?? 0 : 0)
+                                                const isOverStock = item.quantity > selectedBranchStock
+                                                const isExternalPickup = itemBranchId !== activeBranchId
 
-                                            return (
-                                                <div key={item.productId} className={`bg-white border rounded-xl p-2 shadow-2xs transition-all ${
-                                                    isExternalPickup ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200 hover:border-blue-300'
-                                                }`}>
-                                                    <div className="flex justify-between items-start gap-1">
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className="font-black text-xs text-slate-900 flex items-center gap-1 flex-wrap">
+                                                return (
+                                                    <tr
+                                                        key={item.productId}
+                                                        className={`transition-colors group ${
+                                                            isExternalPickup
+                                                                ? 'bg-amber-50/55 hover:bg-amber-50'
+                                                                : idx % 2 === 1
+                                                                ? 'bg-slate-50/40 hover:bg-blue-50/40'
+                                                                : 'bg-white hover:bg-blue-50/40'
+                                                        }`}
+                                                    >
+                                                        {/* Row # */}
+                                                        <td className="py-1.5 px-1.5 text-center font-mono text-[11px] font-bold text-slate-400 align-middle">
+                                                            {idx + 1}
+                                                        </td>
+
+                                                        {/* Product Name + Inline Pickup Branch */}
+                                                        <td className="py-1.5 px-2 align-middle">
+                                                            <div className="font-black text-xs text-slate-900 leading-snug flex items-center gap-1 flex-wrap">
                                                                 <span>{item.name}</span>
                                                                 {item.thickness && (
-                                                                    <span className="text-[10px] text-blue-600 bg-blue-50 px-1 rounded font-mono">
+                                                                    <span className="text-[10px] text-blue-700 bg-blue-50 border border-blue-100 px-1 rounded font-mono">
                                                                         {item.thickness}مم
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            {/* Per-Item Pickup Branch Selector */}
-                                                            {branches.length > 0 && (
-                                                                <div className="mt-1 flex items-center gap-1 flex-wrap">
-                                                                    <span className="text-[10px] font-bold text-slate-500">الاستلام من:</span>
+                                                            <div className="mt-0.5 flex items-center gap-1 flex-wrap">
+                                                                {branches.length > 0 && (
                                                                     <select
                                                                         value={itemBranchId}
                                                                         onChange={(e) => updateItemDispatchBranch(item.productId, parseInt(e.target.value))}
-                                                                        className={`text-[10px] font-black px-1.5 py-0.5 rounded border outline-none cursor-pointer ${
+                                                                        title="فرع استلام هذا الصنف"
+                                                                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded border outline-none cursor-pointer max-w-[190px] ${
                                                                             isExternalPickup
                                                                                 ? 'bg-amber-100 text-amber-950 border-amber-400'
-                                                                                : 'bg-slate-100 text-slate-800 border-slate-300'
+                                                                                : 'bg-slate-100/90 text-slate-700 border-slate-200 hover:border-slate-300'
                                                                         }`}
                                                                     >
                                                                         {branches.map(b => {
                                                                             const st = branchStocks.find(bs => bs.branchId === b.id)?.quantity
                                                                             return (
                                                                                 <option key={b.id} value={b.id}>
-                                                                                    {b.name} {st !== undefined ? `(متوفر: ${st})` : ''}
+                                                                                    {b.id !== activeBranchId ? '🚚 ' : ''}{b.name} {st !== undefined ? `(${st})` : ''}
                                                                                 </option>
                                                                             )
                                                                         })}
                                                                     </select>
-                                                                    {isExternalPickup && (
-                                                                        <span className="text-[9px] font-black text-amber-800 bg-amber-200/70 px-1.5 py-0.2 rounded">
-                                                                            🚚 استلام من فرع آخر
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                            {isOverStock && (
-                                                                <span className="text-[10px] text-red-600 font-bold block mt-0.5">
-                                                                    ⚠️ الكمية تتجاوز المتوفر في الفرع المحدد ({selectedBranchStock} قطعة)
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => removeFromCart(item.productId)}
-                                                            className="text-slate-300 hover:text-red-500 p-1 transition-colors"
-                                                            title="حذف من السلة"
-                                                        >
-                                                            <Trash2 size={15} />
-                                                        </button>
-                                                    </div>
-
-                                                    {/* Stepper, Quick +5/+10 & Price */}
-                                                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-1.5 border-t border-slate-100">
-                                                        <div className="flex items-center gap-1">
-                                                            {/* - qty + */}
-                                                            <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
-                                                                    className="px-2.5 py-1 hover:bg-slate-100 text-slate-600 transition-colors"
-                                                                >
-                                                                    <Minus size={12} />
-                                                                </button>
-                                                                <input
-                                                                    type="number"
-                                                                    min="1"
-                                                                    value={item.quantity === 0 ? '' : item.quantity}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value
-                                                                        if (val === '') updateQuantity(item.productId, 0)
-                                                                        else updateQuantity(item.productId, parseInt(val) || 1)
-                                                                    }}
-                                                                    onBlur={(e) => {
-                                                                        if (!e.target.value || parseInt(e.target.value) < 1) updateQuantity(item.productId, 1)
-                                                                    }}
-                                                                    className="w-12 text-center text-xs font-black border-x border-slate-200 py-1 outline-none font-mono"
-                                                                />
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                                                                    className="px-2.5 py-1 hover:bg-slate-100 text-blue-600 font-bold transition-colors"
-                                                                >
-                                                                    <Plus size={12} />
-                                                                </button>
-                                                            </div>
-
-                                                            {/* Quick +5 & +10 */}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => updateQuantity(item.productId, item.quantity + 5)}
-                                                                className="px-1.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded border border-slate-200 transition-colors"
-                                                                title="زيادة 5 قطع"
-                                                            >
-                                                                +5
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => updateQuantity(item.productId, item.quantity + 10)}
-                                                                className="px-1.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded border border-slate-200 transition-colors"
-                                                                title="زيادة 10 قطع"
-                                                            >
-                                                                +10
-                                                            </button>
-                                                        </div>
-
-                                                        {/* Unit price edit & line total */}
-                                                        <div className="flex items-center gap-2">
-                                                            <div className="flex items-center gap-1 border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50">
-                                                                <span className="text-[10px] text-slate-400 font-bold">السعر:</span>
-                                                                <input
-                                                                    type="number"
-                                                                    min="0"
-                                                                    value={item.price}
-                                                                    onChange={(e) => updatePrice(item.productId, parseFloat(e.target.value) || 0)}
-                                                                    className="w-16 text-left text-xs font-black bg-transparent outline-none text-blue-800 font-mono"
-                                                                />
-                                                            </div>
-
-                                                            <div className="text-right min-w-[70px]">
-                                                                {discountRatio > 0 && (
-                                                                    <span className="text-[10px] text-slate-400 line-through block leading-none font-mono">
-                                                                        {itemOriginalTotal.toLocaleString()}
+                                                                )}
+                                                                {isOverStock && (
+                                                                    <span className="text-[10px] font-black text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.2 rounded whitespace-nowrap">
+                                                                        ⚠️ متوفر {selectedBranchStock}
                                                                     </span>
                                                                 )}
-                                                                <span className="font-black text-xs text-blue-900 font-mono">
-                                                                    {itemDiscountedTotal.toLocaleString()} ج.س
-                                                                </span>
                                                             </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )
-                                        })}
-                                    </div>
+                                                        </td>
+
+                                                        {/* Compact Qty Stepper + Quick +5 */}
+                                                        <td className="py-1.5 px-1.5 align-middle">
+                                                            <div className="flex items-center justify-center gap-1">
+                                                                <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
+                                                                        className="px-1.5 py-1 hover:bg-slate-100 text-slate-600 transition-colors"
+                                                                        title="إنقاص 1"
+                                                                    >
+                                                                        <Minus size={11} />
+                                                                    </button>
+                                                                    <input
+                                                                        type="number"
+                                                                        min="1"
+                                                                        value={item.quantity === 0 ? '' : item.quantity}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value
+                                                                            if (val === '') updateQuantity(item.productId, 0)
+                                                                            else updateQuantity(item.productId, parseInt(val) || 1)
+                                                                        }}
+                                                                        onBlur={(e) => {
+                                                                            if (!e.target.value || parseInt(e.target.value) < 1) updateQuantity(item.productId, 1)
+                                                                        }}
+                                                                        className="w-10 text-center text-xs font-black border-x border-slate-200 py-0.5 outline-none font-mono bg-white"
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                                                                        className="px-1.5 py-1 hover:bg-slate-100 text-blue-600 font-bold transition-colors"
+                                                                        title="زيادة 1"
+                                                                    >
+                                                                        <Plus size={11} />
+                                                                    </button>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => updateQuantity(item.productId, item.quantity + 5)}
+                                                                    className="px-1.5 py-1 text-[10px] font-black bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded border border-slate-200 transition-colors"
+                                                                    title="زيادة 5 قطع"
+                                                                >
+                                                                    +5
+                                                                </button>
+                                                            </div>
+                                                        </td>
+
+                                                        {/* Editable Unit Price */}
+                                                        <td className="py-1.5 px-1.5 align-middle text-center">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={item.price}
+                                                                onChange={(e) => updatePrice(item.productId, parseFloat(e.target.value) || 0)}
+                                                                title="تعديل سعر الوحدة"
+                                                                className="w-[78px] h-7 text-center text-xs font-black font-mono text-blue-800 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 rounded-md outline-none px-1"
+                                                            />
+                                                        </td>
+
+                                                        {/* Line Total */}
+                                                        <td className="py-1.5 px-2 align-middle text-left">
+                                                            {discountRatio > 0 && (
+                                                                <span className="text-[10px] text-slate-400 line-through block leading-none font-mono">
+                                                                    {itemOriginalTotal.toLocaleString()}
+                                                                </span>
+                                                            )}
+                                                            <div className="font-black text-xs text-slate-900 font-mono whitespace-nowrap">
+                                                                {itemDiscountedTotal.toLocaleString()} <span className="text-[9px] font-sans text-slate-400">ج.س</span>
+                                                            </div>
+                                                        </td>
+
+                                                        {/* Delete Row */}
+                                                        <td className="py-1.5 px-1 align-middle text-center">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeFromCart(item.productId)}
+                                                                className="text-slate-300 hover:text-red-500 p-1 rounded hover:bg-red-50 transition-colors"
+                                                                title="حذف من السلة"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                )
+                                            })}
+                                        </tbody>
+                                    </table>
                                 )}
                             </div>
 
-                            {/* 3. Checkout Panel (FIXED AT BOTTOM, NEVER SCROLLS AWAY!) */}
-                            <div className="shrink-0 bg-white border-t-2 border-slate-200 p-2.5 sm:p-3 flex flex-col gap-2 shadow-[0_-8px_20px_rgba(0,0,0,0.06)]">
-                                {/* Discount & Partial Paid Row */}
-                                <div className="grid grid-cols-3 gap-2">
+                            {/* 3. Slim Compact Cart Footer Bar (Leaves ~85% of height for Cart Items!) */}
+                            <div className="shrink-0 bg-white border-t-2 border-slate-200 p-2.5 flex flex-col gap-2 shadow-[0_-6px_18px_rgba(0,0,0,0.06)]">
+                                {/* Compact Total Strip */}
+                                <div className="flex justify-between items-center bg-slate-900 text-white px-3 py-2 rounded-xl shadow-xs border-b-2 border-blue-500 gap-2">
                                     <div>
-                                        <label className="text-[10px] font-black text-slate-600 block mb-0.5">خصم إضافي:</label>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] font-bold text-slate-400">الإجمالي الصافي:</span>
+                                            {paymentMethod !== 'CASH' && (
+                                                <span className={`text-[10px] font-black px-1.5 py-0.2 rounded ${
+                                                    hasBlockingDuplicateReceipt
+                                                        ? 'bg-rose-600 text-white'
+                                                        : 'bg-blue-500/25 text-blue-200 border border-blue-400/30'
+                                                }`}>
+                                                    {hasBlockingDuplicateReceipt
+                                                        ? '⛔ إشعار مكرر'
+                                                        : paymentMethod === 'BANK'
+                                                        ? '🏦 بنكك'
+                                                        : paymentMethod === 'CREDIT'
+                                                        ? '⏳ آجل'
+                                                        : paymentMethod === 'CHEQUE'
+                                                        ? '📝 شيك'
+                                                        : '⚖️ مجزأ'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-baseline gap-1.5">
+                                            <span className="font-black text-2xl font-mono leading-tight">{finalTotal.toLocaleString()}</span>
+                                            <span className="text-xs text-slate-400 font-sans">ج.س</span>
+                                            {exchangeRate > 0 && finalTotal > 0 && currency === 'SDG' && (
+                                                <span className="text-xs text-emerald-400 font-bold font-mono mr-1">
+                                                    (${((finalTotal / exchangeRate)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="text-left text-xs shrink-0">
+                                        {parseFloat(discount) > 0 ? (
+                                            <>
+                                                <span className="text-slate-400 line-through block font-mono text-[11px]">{subtotal.toLocaleString()}</span>
+                                                <span className="text-emerald-400 font-bold bg-emerald-950/80 px-1.5 py-0.5 rounded text-[10px]">
+                                                    خصم: -{parseFloat(discount).toLocaleString()}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <div className="text-[11px] text-slate-300 font-bold font-mono">
+                                                {cart.length} {cart.length === 1 ? 'صنف' : 'أصناف'} • {totalUnits} قطعة
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Fast Action Bar: Open Checkout Modal + 1-Click Quick Cash + Quotation */}
+                                <div className="flex items-center gap-1.5">
+                                    <Button
+                                        type="button"
+                                        onClick={() => setShowCheckoutModal(true)}
+                                        disabled={cart.length === 0}
+                                        className="flex-1 h-11 text-sm font-black bg-gradient-to-l from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md transition-all active:scale-98 flex items-center justify-center gap-2"
+                                    >
+                                        <CreditCard size={17} />
+                                        <span>إتمام الدفع والاعتماد</span>
+                                        <kbd className="hidden sm:inline-block text-[10px] font-mono bg-white/20 border border-white/30 px-1.5 py-0.5 rounded">
+                                            F9
+                                        </kbd>
+                                    </Button>
+
+                                    <Button
+                                        type="button"
+                                        onClick={() => handleSubmit('PAID', 'CASH')}
+                                        disabled={loading || cart.length === 0}
+                                        className="h-11 px-3 sm:px-3.5 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shrink-0 flex items-center gap-1 active:scale-98"
+                                        title="اعتماد سداد نقدي كاش فوري لكامل المبلغ بضغطة واحدة"
+                                    >
+                                        <Zap size={15} />
+                                        <span>{loading ? '...' : 'كاش سريع'}</span>
+                                    </Button>
+
+                                    <Button
+                                        type="button"
+                                        onClick={() => handleSubmit('QUOTATION')}
+                                        disabled={loading || cart.length === 0}
+                                        variant="outline"
+                                        className="h-11 px-2.5 sm:px-3 text-xs font-bold border-slate-300 text-slate-700 hover:bg-slate-100 shrink-0 flex items-center gap-1 shadow-2xs"
+                                        title="حفظ كعرض سعر مسودة دون خصم من المخزون"
+                                    >
+                                        <FileText size={15} />
+                                        <span className="hidden sm:inline">عرض سعر</span>
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            {/* Dedicated Spacious Checkout & Payment Modal */}
+            {showCheckoutModal && (
+                <div
+                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
+                    onClick={() => { if (!loading) setShowCheckoutModal(false) }}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[94vh] overflow-hidden flex flex-col border border-slate-200 animate-slide-up"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Modal Header */}
+                        <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 flex items-center justify-between gap-3 shrink-0 border-b-2 border-blue-500">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                                <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center shrink-0">
+                                    <CreditCard size={19} className="text-blue-300" />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm sm:text-base font-black leading-tight">إتمام الدفع واعتماد الفاتورة</h3>
+                                    <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-300 font-bold mt-0.5">
+                                        <span className="flex items-center gap-1">
+                                            <User size={11} className="text-blue-300" />
+                                            {customer || 'عميل نقدي'}
+                                        </span>
+                                        <span>•</span>
+                                        <span className="font-mono">{createdAt}</span>
+                                        <span>•</span>
+                                        <span className="font-mono">{cart.length} {cart.length === 1 ? 'صنف' : 'أصناف'} ({totalUnits} قطعة)</span>
+                                        {totalWeightKg > 0 && (
+                                            <>
+                                                <span>•</span>
+                                                <span className="font-mono">⚖️ {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}</span>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowCheckoutModal(false)}
+                                disabled={loading}
+                                className="text-slate-300 hover:text-white hover:bg-white/10 p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold"
+                                title="إغلاق والعودة للسلة (Esc)"
+                            >
+                                <span className="hidden sm:inline text-[11px] font-mono text-slate-400">Esc</span>
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Modal Split Body: Cart Review (Right) + Payment Controls (Left) */}
+                        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
+                            {/* RIGHT PANE: Full Cart Items & Prices Review (lg:col-span-5) */}
+                            <div className="lg:col-span-5 bg-slate-50 border-b lg:border-b-0 lg:border-l border-slate-200 flex flex-col min-h-0 lg:max-h-full">
+                                <div className="px-4 py-2.5 bg-slate-100/90 border-b border-slate-200 flex items-center justify-between shrink-0">
+                                    <div className="flex items-center gap-1.5 font-black text-xs text-slate-800">
+                                        <ShoppingCart size={15} className="text-blue-700" />
+                                        <span>مراجعة الأصناف المشتراة والأسعار</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCheckoutModal(false)}
+                                        className="text-[11px] font-bold text-blue-700 hover:text-blue-900 hover:underline"
+                                    >
+                                        تعديل السلة ←
+                                    </button>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto min-h-0 max-h-56 lg:max-h-none">
+                                    <table className="w-full text-right border-collapse text-xs">
+                                        <thead className="sticky top-0 bg-white/95 text-[10px] font-black text-slate-500 border-b border-slate-200">
+                                            <tr>
+                                                <th className="py-1.5 px-2 text-center w-6">#</th>
+                                                <th className="py-1.5 px-2">الصنف وفرع الاستلام</th>
+                                                <th className="py-1.5 px-2 text-center">الكمية × السعر</th>
+                                                <th className="py-1.5 px-2 text-left">الإجمالي</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200/70">
+                                            {cart.map((item, idx) => {
+                                                const itemBranchId = item.dispatchBranchId || parseInt(dispatchBranchId) || activeBranchId
+                                                const branchObj = branches.find(b => b.id === itemBranchId)
+                                                const isExt = itemBranchId !== activeBranchId
+                                                const lineTotal = Math.round((item.price || 0) * (item.quantity || 0))
+                                                return (
+                                                    <tr key={item.productId} className={isExt ? 'bg-amber-50/70' : 'bg-white/70'}>
+                                                        <td className="py-1.5 px-2 text-center font-mono text-[10px] text-slate-400">{idx + 1}</td>
+                                                        <td className="py-1.5 px-2">
+                                                            <div className="font-black text-slate-900 text-[11px] leading-snug">{item.name}</div>
+                                                            {branchObj && (
+                                                                <span className={`inline-block mt-0.5 text-[9px] font-black px-1.5 py-0.2 rounded ${
+                                                                    isExt
+                                                                        ? 'bg-amber-200/80 text-amber-950'
+                                                                        : 'bg-slate-200/70 text-slate-600'
+                                                                }`}>
+                                                                    {isExt ? `🚚 استلام: ${branchObj.name}` : `📍 ${branchObj.name}`}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-center font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                                                            {item.quantity} × {item.price.toLocaleString()}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-black text-slate-900 whitespace-nowrap">
+                                                            {lineTotal.toLocaleString()}
+                                                        </td>
+                                                    </tr>
+                                                )
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {/* Multi-branch Pickup Notice + Totals Breakdown */}
+                                <div className="shrink-0 bg-white border-t border-slate-200 p-3 space-y-2">
+                                    {pickupBranchSummary.some(b => b.isExternal) && (
+                                        <div className="bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-amber-950 flex flex-wrap items-center gap-1.5">
+                                            <span className="font-black">🚚 توزيع الاستلام:</span>
+                                            {pickupBranchSummary.map(bs => (
+                                                <span
+                                                    key={bs.branchId}
+                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                                        bs.isExternal ? 'bg-amber-200 text-amber-950' : 'bg-white border border-amber-200 text-slate-800'
+                                                    }`}
+                                                >
+                                                    {bs.branchName} ({bs.itemCount})
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <div className="space-y-1 text-xs">
+                                        <div className="flex justify-between text-slate-600 font-bold">
+                                            <span>المجموع الفرعي:</span>
+                                            <span className="font-mono">{subtotal.toLocaleString()} ج.س</span>
+                                        </div>
+                                        {parseFloat(discount) > 0 && (
+                                            <div className="flex justify-between text-emerald-700 font-bold">
+                                                <span>الخصم الإضافي:</span>
+                                                <span className="font-mono">-{parseFloat(discount).toLocaleString()} ج.س</span>
+                                            </div>
+                                        )}
+                                        <div className="flex justify-between items-baseline pt-1.5 border-t border-slate-200">
+                                            <span className="font-black text-slate-900 text-sm">الإجمالي المستحق:</span>
+                                            <div className="text-left">
+                                                <span className="font-black text-xl font-mono text-blue-900">{finalTotal.toLocaleString()}</span>
+                                                <span className="text-xs font-bold text-slate-500 mr-1">ج.س</span>
+                                                {exchangeRate > 0 && finalTotal > 0 && currency === 'SDG' && (
+                                                    <div className="text-[11px] font-bold font-mono text-emerald-700">
+                                                        ≈ ${((finalTotal / exchangeRate)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* LEFT PANE: Spacious Payment Method & Settlement Controls (lg:col-span-7) */}
+                            <div className="lg:col-span-7 p-4 sm:p-5 overflow-y-auto space-y-4">
+                                {/* Customer Deposit / Debt Alert inside Checkout */}
+                                {selectedCustomer && selectedCustomer.remainingBalance !== 0 && (
+                                    <div>
+                                        {selectedCustomer.remainingBalance > 0 ? (
+                                            <div className="bg-emerald-50 border border-emerald-300 px-3 py-2 rounded-xl flex items-center justify-between text-xs text-emerald-950">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-base">💰</span>
+                                                    <span className="font-bold">رصيد العميل المودع: <strong className="font-mono text-emerald-700 text-sm">{selectedCustomer.remainingBalance.toLocaleString()}</strong> ج.س</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const deduct = Math.min(finalTotal, selectedCustomer.remainingBalance)
+                                                        setPaymentMethod('CREDIT')
+                                                        setPaidAmountInput(deduct.toString())
+                                                    }}
+                                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black shadow-2xs"
+                                                >
+                                                    استخدام الرصيد
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div className="bg-amber-50 border border-amber-300 px-3 py-2 rounded-xl flex items-center gap-2 text-xs text-amber-950">
+                                                <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                                                <span className="font-bold">تنبيه مديونية سابقة على العميل: <strong className="font-mono text-red-600 text-sm">{Math.abs(selectedCustomer.remainingBalance).toLocaleString()}</strong> ج.س</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* 1. Payment Method Selector */}
+                                <div>
+                                    <label className="text-xs font-black text-slate-700 block mb-1.5">طريقة الدفع:</label>
+                                    <div className="grid grid-cols-5 gap-1.5 p-1.5 bg-slate-100 rounded-xl border border-slate-200">
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('CASH')}
+                                            className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                paymentMethod === 'CASH'
+                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    : 'text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <Banknote size={16} />
+                                            <span>كاش</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('BANK')}
+                                            className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                paymentMethod === 'BANK'
+                                                    ? 'bg-blue-600 text-white shadow-sm'
+                                                    : 'text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <Building2 size={16} />
+                                            <span>بنكك / تحويل</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('CREDIT')}
+                                            className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                paymentMethod === 'CREDIT'
+                                                    ? 'bg-amber-500 text-white shadow-sm'
+                                                    : 'text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <Calendar size={16} />
+                                            <span>آجل</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('CHEQUE')}
+                                            className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                paymentMethod === 'CHEQUE'
+                                                    ? 'bg-purple-600 text-white shadow-sm'
+                                                    : 'text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <FileText size={16} />
+                                            <span>شيك</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('MULTIPLE')}
+                                            className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                paymentMethod === 'MULTIPLE'
+                                                    ? 'bg-slate-800 text-white shadow-sm'
+                                                    : 'text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <CreditCard size={16} />
+                                            <span>مجزأ</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* 2. Discount, Paid Now & Remaining Grid */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label className="text-[11px] font-black text-slate-600 block mb-1">خصم إضافي (ج.س):</label>
                                         <input
                                             type="number"
+                                            min="0"
                                             placeholder="0"
                                             value={discount}
                                             onChange={e => setDiscount(e.target.value)}
-                                            className="h-8 w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg px-2 outline-none focus:bg-white focus:border-blue-500 font-mono"
+                                            className="h-10 w-full text-sm font-black bg-slate-50 border border-slate-300 rounded-xl px-3 outline-none focus:bg-white focus:border-blue-500 font-mono"
                                         />
                                     </div>
 
                                     <div>
-                                        <label className="text-[10px] font-black text-slate-600 block mb-0.5">المدفوع الآن:</label>
-                                        <input
-                                            type="number"
-                                            placeholder={paymentMethod === 'CREDIT' ? '0' : finalTotal.toString()}
-                                            value={paymentMethod === 'CREDIT' ? paidAmountInput : (paymentMethod === 'CASH' || paymentMethod === 'BANK' || paymentMethod === 'CHEQUE' ? finalTotal.toString() : paidAmountInput)}
-                                            disabled={paymentMethod === 'CASH' || paymentMethod === 'CHEQUE'}
-                                            onChange={(e) => setPaidAmountInput(e.target.value)}
-                                            className="h-8 w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg px-2 outline-none focus:bg-white focus:border-blue-500 font-mono disabled:bg-slate-100 disabled:text-slate-500"
-                                        />
+                                        <label className="text-[11px] font-black text-slate-600 block mb-1">المدفوع الآن (ج.س):</label>
+                                        {paymentMethod === 'CREDIT' ? (
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                placeholder="0"
+                                                value={paidAmountInput}
+                                                onChange={(e) => setPaidAmountInput(e.target.value)}
+                                                className="h-10 w-full text-sm font-black bg-white border-2 border-amber-400 rounded-xl px-3 outline-none focus:border-amber-600 font-mono"
+                                            />
+                                        ) : (
+                                            <div className="h-10 flex items-center px-3 rounded-xl font-black text-sm font-mono bg-slate-100 text-slate-800 border border-slate-200">
+                                                {effectivePaidAmount.toLocaleString()} ج.س
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div>
-                                        <label className="text-[10px] font-black text-slate-600 block mb-0.5">المتبقي (آجل):</label>
-                                        <div className={`h-8 flex items-center px-2 rounded-lg font-black text-xs font-mono overflow-hidden whitespace-nowrap border ${
-                                            remainingAmount > 0 ? 'bg-red-50 text-red-600 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        <label className="text-[11px] font-black text-slate-600 block mb-1">
+                                            {overpaymentSurplus > 0 ? 'فائض دائن للعميل:' : 'المتبقي (آجل):'}
+                                        </label>
+                                        <div className={`h-10 flex items-center px-3 rounded-xl font-black text-sm font-mono whitespace-nowrap border ${
+                                            overpaymentSurplus > 0
+                                                ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                : remainingAmount > 0
+                                                ? 'bg-red-50 text-red-600 border-red-200'
+                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                         }`}>
-                                            {remainingAmount.toLocaleString()} ج.س
+                                            {overpaymentSurplus > 0
+                                                ? `+${overpaymentSurplus.toLocaleString()} ج.س`
+                                                : remainingAmount > 0
+                                                ? `${remainingAmount.toLocaleString()} ج.س`
+                                                : '0 ج.س (خالص)'}
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Currency & Exchange Rate Bar */}
-                                <div className="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200 text-xs">
-                                    <div className="flex items-center gap-1">
-                                        <span className="text-[10px] font-black text-slate-600">العملة:</span>
-                                        {( ['SDG', 'USD', 'AED'] as const).map(curr => (
+                                {/* 3. Currency & Exchange Rate Bar */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-[11px] font-black text-slate-600">العملة:</span>
+                                        {(['SDG', 'USD', 'AED'] as const).map(curr => (
                                             <button
                                                 key={curr}
                                                 type="button"
@@ -1405,113 +1875,127 @@ export default function NewSale() {
                                                     if (curr === 'USD' && exchangeRate > 0) setCurrencyRate(exchangeRate.toString())
                                                     else if (curr === 'SDG') setCurrencyRate('1')
                                                 }}
-                                                className={`px-2 py-0.5 rounded text-[10px] font-black transition-all ${
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all ${
                                                     currency === curr
                                                         ? 'bg-indigo-600 text-white shadow-2xs'
                                                         : 'text-slate-600 hover:bg-slate-200'
                                                 }`}
                                             >
-                                                {curr === 'SDG' ? 'جنيه' : curr === 'USD' ? 'دولار $' : 'درهم'}
+                                                {curr === 'SDG' ? 'جنيه سوداني' : curr === 'USD' ? 'دولار (USD)' : 'درهم (AED)'}
                                             </button>
                                         ))}
                                     </div>
 
                                     {currency !== 'SDG' && (
-                                        <div className="flex items-center gap-1 font-mono text-[11px]">
-                                            <span className="text-slate-500 text-[10px]">سعر الصرف:</span>
+                                        <div className="flex items-center gap-1.5 font-mono text-xs">
+                                            <span className="text-slate-500 text-[11px] font-sans font-bold">سعر الصرف:</span>
                                             <input
                                                 type="number"
                                                 value={currencyRate}
                                                 onChange={(e) => setCurrencyRate(e.target.value)}
-                                                className="w-16 text-center text-xs font-bold border border-slate-300 rounded px-1 py-0.5 bg-white"
+                                                className="w-20 text-center text-xs font-black border border-slate-300 rounded-lg px-1.5 py-1 bg-white"
                                             />
                                             <span className="font-black text-indigo-700">
-                                                = {((finalTotal / (parseFloat(currencyRate) || 1))).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency === 'USD' ? '$' : 'د.إ'}
+                                                = {((finalTotal / (parseFloat(currencyRate) || 1))).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency === 'USD' ? 'USD' : 'د.إ'}
                                             </span>
                                         </div>
                                     )}
                                 </div>
 
-                                {/* Payment Method Pills */}
-                                <div className="grid grid-cols-5 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod('CASH')}
-                                        className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
-                                            paymentMethod === 'CASH'
-                                                ? 'bg-emerald-600 text-white shadow-xs'
-                                                : 'text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        كاش
-                                    </button>
+                                {/* 4. Split Payment Controls (when MULTIPLE is selected) */}
+                                {paymentMethod === 'MULTIPLE' && (
+                                    <div className="bg-slate-50 border border-slate-300 p-3 rounded-xl space-y-2 text-xs">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-black text-slate-800">⚖️ توزيع مبالغ الدفع المجزأ:</span>
+                                            {remainingAmount > 0 && (
+                                                <span className="text-[11px] font-bold text-amber-700 font-mono">
+                                                    متبقي للتوزيع: {remainingAmount.toLocaleString()} ج.س
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <div className="flex justify-between items-center mb-1">
+                                                    <label className="text-[11px] font-bold text-slate-600">كاش</label>
+                                                    {remainingAmount > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSplitCash(String((parseFloat(splitCash) || 0) + remainingAmount))}
+                                                            className="text-[10px] font-bold text-blue-600 hover:underline"
+                                                        >
+                                                            +المتبقي
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    value={splitCash}
+                                                    onChange={(e) => setSplitCash(e.target.value)}
+                                                    placeholder="0"
+                                                    className="w-full h-9 px-2 bg-white border border-slate-300 rounded-lg text-xs font-black font-mono outline-none focus:border-blue-500"
+                                                />
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between items-center mb-1">
+                                                    <label className="text-[11px] font-bold text-slate-600">بنكك / تحويل</label>
+                                                    {remainingAmount > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSplitBank(String((parseFloat(splitBank) || 0) + remainingAmount))}
+                                                            className="text-[10px] font-bold text-blue-600 hover:underline"
+                                                        >
+                                                            +المتبقي
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    value={splitBank}
+                                                    onChange={(e) => setSplitBank(e.target.value)}
+                                                    placeholder="0"
+                                                    className="w-full h-9 px-2 bg-white border border-slate-300 rounded-lg text-xs font-black font-mono outline-none focus:border-blue-500"
+                                                />
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between items-center mb-1">
+                                                    <label className="text-[11px] font-bold text-slate-600">شيك</label>
+                                                    {remainingAmount > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSplitCheque(String((parseFloat(splitCheque) || 0) + remainingAmount))}
+                                                            className="text-[10px] font-bold text-blue-600 hover:underline"
+                                                        >
+                                                            +المتبقي
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    value={splitCheque}
+                                                    onChange={(e) => setSplitCheque(e.target.value)}
+                                                    placeholder="0"
+                                                    className="w-full h-9 px-2 bg-white border border-slate-300 rounded-lg text-xs font-black font-mono outline-none focus:border-blue-500"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
 
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod('BANK')}
-                                        className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
-                                            paymentMethod === 'BANK'
-                                                ? 'bg-blue-600 text-white shadow-xs'
-                                                : 'text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        بنكك / تحويل
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod('CREDIT')}
-                                        className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
-                                            paymentMethod === 'CREDIT'
-                                                ? 'bg-amber-500 text-white shadow-xs'
-                                                : 'text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        آجل
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod('CHEQUE')}
-                                        className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
-                                            paymentMethod === 'CHEQUE'
-                                                ? 'bg-purple-600 text-white shadow-xs'
-                                                : 'text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        شيك
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod('MULTIPLE')}
-                                        className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
-                                            paymentMethod === 'MULTIPLE'
-                                                ? 'bg-slate-800 text-white shadow-xs'
-                                                : 'text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        مجزأ
-                                    </button>
-                                </div>
-
-                                {/* Bank Details Panel (when BANK is selected) */}
-                                {(paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && (parseFloat(splitBank) || 0) > 0)) && (
-                                    <div className="bg-blue-50/90 border border-blue-200 p-2 rounded-xl space-y-1.5">
+                                {/* 5. Bank Transfer Panel (Spacious, with Live Same-Day Last-5-Digits Duplicate Detection) */}
+                                {(paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && ((parseFloat(splitBank) || 0) > 0 || totalBankTransfers > 0))) && (
+                                    <div className="bg-blue-50/90 border border-blue-200 p-3 rounded-xl space-y-2.5">
                                         <div className="flex justify-between items-center text-xs font-black text-blue-950">
-                                            <span className="flex items-center gap-1">
-                                                <span>💳 إشعار التحويل البنكي (فحص فوري للمكرر):</span>
-                                            </span>
+                                            <span>💳 إشعارات التحويل البنكي (فحص فوري لآخر 5 أرقام + تاريخ اليوم):</span>
                                             <button
                                                 type="button"
                                                 onClick={addBankTransfer}
-                                                className="text-[10px] font-bold text-blue-700 bg-white border border-blue-300 px-2 py-0.5 rounded shadow-2xs hover:bg-blue-100"
+                                                className="text-[11px] font-black text-blue-700 bg-white border border-blue-300 px-2.5 py-1 rounded-lg shadow-2xs hover:bg-blue-100 transition-colors"
                                             >
                                                 + إشعار إضافي
                                             </button>
                                         </div>
 
-                                        {bankTransfers.map((t) => {
+                                        {bankTransfers.map((t, tIdx) => {
                                             const checkState = receiptChecks[t.id]
                                             const isDup = Boolean(checkState?.isDuplicate || checkState?.intraDuplicate)
                                             const isClean = Boolean(checkState?.validFormat && !checkState?.checking && !isDup)
@@ -1519,27 +2003,29 @@ export default function NewSale() {
                                             return (
                                                 <div
                                                     key={t.id}
-                                                    className={`p-1.5 rounded-lg border transition-all text-xs space-y-1 ${
+                                                    className={`p-2.5 rounded-xl border transition-all text-xs space-y-2 ${
                                                         isDup
                                                             ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500/20'
                                                             : isClean
-                                                            ? 'bg-emerald-50/50 border-emerald-400'
+                                                            ? 'bg-emerald-50/60 border-emerald-400'
                                                             : 'bg-white border-blue-200'
                                                     }`}
                                                 >
-                                                    <div className="grid grid-cols-12 gap-1.5 items-center">
-                                                        <div className="col-span-5">
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                                        <div className="sm:col-span-5">
+                                                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">البنك / التطبيق #{tIdx + 1}</label>
                                                             <select
                                                                 value={t.bankName}
                                                                 onChange={(e) => updateBankTransfer(t.id, 'bankName', e.target.value)}
-                                                                className="w-full text-[11px] font-bold p-1 bg-slate-50 border border-slate-200 rounded outline-none"
+                                                                className="w-full h-9 text-xs font-bold px-2 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-blue-500"
                                                             >
                                                                 {POPULAR_BANKS.map(b => (
                                                                     <option key={b} value={b}>{b}</option>
                                                                 ))}
                                                             </select>
                                                         </div>
-                                                        <div className="col-span-4">
+                                                        <div className="sm:col-span-4">
+                                                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">آخر 5 أرقام من الإشعار</label>
                                                             <input
                                                                 type="text"
                                                                 value={t.bankRef}
@@ -1547,47 +2033,61 @@ export default function NewSale() {
                                                                     setServerDuplicateError(null)
                                                                     updateBankTransfer(t.id, 'bankRef', e.target.value)
                                                                 }}
-                                                                placeholder="آخر 5 أرقام من الإشعار..."
-                                                                className={`w-full text-[11px] font-bold p-1 border rounded outline-none font-mono ${
+                                                                placeholder="مثال: 04821"
+                                                                className={`w-full h-9 text-xs font-black px-2.5 border rounded-lg outline-none font-mono ${
                                                                     isDup
                                                                         ? 'bg-white border-rose-500 text-rose-800'
                                                                         : isClean
                                                                         ? 'bg-white border-emerald-500 text-emerald-900'
-                                                                        : 'bg-slate-50 border-slate-200'
+                                                                        : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500'
                                                                 }`}
                                                             />
                                                         </div>
-                                                        <div className="col-span-3 flex items-center gap-1">
-                                                            <input
-                                                                type="number"
-                                                                value={t.amount}
-                                                                onChange={(e) => updateBankTransfer(t.id, 'amount', e.target.value)}
-                                                                placeholder={bankTransfers.length === 1 ? `${finalTotal}` : 'مبلغ...'}
-                                                                className="w-full text-[11px] font-bold p-1 bg-slate-50 border border-slate-200 rounded outline-none font-mono"
-                                                            />
-                                                            {bankTransfers.length > 1 && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => removeBankTransfer(t.id)}
-                                                                    className="text-red-400 hover:text-red-600 p-0.5"
-                                                                >
-                                                                    <Trash2 size={12} />
-                                                                </button>
-                                                            )}
+                                                        <div className="sm:col-span-3">
+                                                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">المبلغ (ج.س)</label>
+                                                            <div className="flex items-center gap-1">
+                                                                <input
+                                                                    type="number"
+                                                                    value={t.amount}
+                                                                    onChange={(e) => updateBankTransfer(t.id, 'amount', e.target.value)}
+                                                                    placeholder={bankTransfers.length === 1 ? `${paymentMethod === 'MULTIPLE' ? (parseFloat(splitBank) || finalTotal) : finalTotal}` : 'المبلغ...'}
+                                                                    className="w-full h-9 text-xs font-black px-2 bg-slate-50 border border-slate-200 rounded-lg outline-none font-mono focus:bg-white focus:border-blue-500"
+                                                                />
+                                                                {bankTransfers.length > 1 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => removeBankTransfer(t.id)}
+                                                                        className="text-red-400 hover:text-red-600 p-1.5 rounded-lg hover:bg-red-50"
+                                                                        title="حذف هذا الإشعار"
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
 
+                                                    {t.bankName === 'أخرى (تحديد يدوي)' && (
+                                                        <input
+                                                            type="text"
+                                                            value={t.customBankName}
+                                                            onChange={(e) => updateBankTransfer(t.id, 'customBankName', e.target.value)}
+                                                            placeholder="اكتب اسم البنك يدوياً..."
+                                                            className="w-full h-8 text-xs font-bold px-2.5 bg-white border border-blue-200 rounded-lg outline-none focus:border-blue-500"
+                                                        />
+                                                    )}
+
                                                     {/* Live Duplicate Status Indicator */}
                                                     {checkState?.checking && (
-                                                        <div className="text-[10px] font-bold text-slate-500 flex items-center gap-1 px-1">
-                                                            <RefreshCw size={10} className="animate-spin" />
-                                                            <span>جاري التحقق من عدم تكرار رقم الإشعار...</span>
+                                                        <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5 px-1">
+                                                            <RefreshCw size={12} className="animate-spin" />
+                                                            <span>جاري التحقق من عدم تكرار رقم الإشعار اليوم...</span>
                                                         </div>
                                                     )}
 
                                                     {isClean && (
-                                                        <div className="text-[10px] font-black text-emerald-700 flex flex-wrap items-center gap-1 px-1">
-                                                            <Check size={12} className="text-emerald-600 shrink-0" />
+                                                        <div className="text-[11px] font-black text-emerald-700 flex flex-wrap items-center gap-1.5 px-1">
+                                                            <Check size={14} className="text-emerald-600 shrink-0" />
                                                             <span>
                                                                 إشعار صالح لليوم ({checkState?.normalizedRef})
                                                                 {checkState?.usedOnDifferentDay && checkState?.previousDayReceipt
@@ -1598,30 +2098,30 @@ export default function NewSale() {
                                                     )}
 
                                                     {checkState?.intraDuplicate && (
-                                                        <div className="bg-rose-100 border border-rose-300 text-rose-900 rounded-md p-1.5 text-[10px] font-black flex items-center gap-1.5">
-                                                            <AlertTriangle size={13} className="text-rose-700 shrink-0" />
+                                                        <div className="bg-rose-100 border border-rose-300 text-rose-900 rounded-lg p-2 text-[11px] font-black flex items-center gap-1.5">
+                                                            <AlertTriangle size={14} className="text-rose-700 shrink-0" />
                                                             <span>تنبيه: قمت بإدخال نفس آخر 5 أرقام ({checkState.normalizedRef}) مرتين داخل هذه الفاتورة!</span>
                                                         </div>
                                                     )}
 
                                                     {checkState?.isDuplicate && !checkState?.intraDuplicate && checkState.existingReceipt && (
-                                                        <div className="bg-rose-600 text-white rounded-lg p-2 text-[11px] space-y-1 shadow-sm">
-                                                            <div className="flex items-center justify-between font-black">
-                                                                <span className="flex items-center gap-1">
-                                                                    <AlertTriangle size={14} />
+                                                        <div className="bg-rose-600 text-white rounded-xl p-2.5 text-xs space-y-1.5 shadow-sm">
+                                                            <div className="flex items-center justify-between gap-2 font-black flex-wrap">
+                                                                <span className="flex items-center gap-1.5">
+                                                                    <AlertTriangle size={15} />
                                                                     <span>🚨 إشعار مكرر اليوم ({checkState.existingReceipt.receiptDate}) — آخر 5 أرقام ({checkState.existingReceipt.normalizedRef})!</span>
                                                                 </span>
                                                                 {checkState.existingReceipt.saleId && (
                                                                     <Link
                                                                         href={`/sales/${checkState.existingReceipt.saleId}`}
                                                                         target="_blank"
-                                                                        className="underline bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded text-[10px]"
+                                                                        className="underline bg-white/20 hover:bg-white/30 px-2.5 py-0.5 rounded-md text-[11px]"
                                                                     >
                                                                         فتح الفاتورة #{checkState.existingReceipt.invoiceNumber || checkState.existingReceipt.saleId} ↗
                                                                     </Link>
                                                                 )}
                                                             </div>
-                                                            <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] bg-rose-950/35 p-1.5 rounded font-bold">
+                                                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] bg-rose-950/35 p-2 rounded-lg font-bold">
                                                                 <span>العميل: {checkState.existingReceipt.customerName}</span>
                                                                 <span>المبلغ: {Number(checkState.existingReceipt.amount).toLocaleString()} ج.س</span>
                                                                 <span>الفرع: {checkState.existingReceipt.branchName}</span>
@@ -1634,158 +2134,106 @@ export default function NewSale() {
                                         })}
 
                                         {/* Overpayment Surplus Live Badge */}
-                                        {finalTotal > 0 && totalBankTransfers > finalTotal && (
-                                            <div className="bg-indigo-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-black flex justify-between items-center shadow-xs">
-                                                <span>✨ المتبقي للعميل (فائض سداد دائن):</span>
-                                                <span className="font-mono">+{Math.round(totalBankTransfers - finalTotal).toLocaleString()} ج.س</span>
+                                        {overpaymentSurplus > 0 && (
+                                            <div className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-xs font-black flex justify-between items-center shadow-xs">
+                                                <span>✨ المتبقي للعميل (فائض سداد دائن يُحفظ تلقائياً):</span>
+                                                <span className="font-mono text-sm">+{overpaymentSurplus.toLocaleString()} ج.س</span>
                                             </div>
                                         )}
 
                                         {serverDuplicateError?.duplicateDetails && !hasBlockingDuplicateReceipt && (
-                                            <div className="bg-rose-600 text-white p-2 rounded-lg text-[11px] font-bold">
+                                            <div className="bg-rose-600 text-white p-2.5 rounded-xl text-xs font-bold">
                                                 ⛔ تم رفض الحفظ لتكرار الإشعار رقم ({serverDuplicateError.duplicateDetails.rawRef}) المسجل في فاتورة #{serverDuplicateError.duplicateDetails.invoiceNumber || serverDuplicateError.duplicateDetails.saleId}.
                                             </div>
                                         )}
                                     </div>
                                 )}
 
-                                {/* Cheque Details Panel */}
+                                {/* 6. Cheque Details Panel */}
                                 {(paymentMethod === 'CHEQUE' || (paymentMethod === 'MULTIPLE' && (parseFloat(splitCheque) || 0) > 0)) && (
-                                    <div className="bg-purple-50/90 border border-purple-200 p-2 rounded-xl space-y-1.5 text-xs">
-                                        <span className="font-black text-purple-900 block text-[11px]">تفاصيل الشيك:</span>
-                                        <div className="grid grid-cols-2 gap-1.5">
+                                    <div className="bg-purple-50/90 border border-purple-200 p-3 rounded-xl space-y-2 text-xs">
+                                        <span className="font-black text-purple-900 block">📝 تفاصيل الشيك:</span>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <input
                                                 type="text"
                                                 value={chequeNumber}
                                                 onChange={(e) => setChequeNumber(e.target.value)}
                                                 placeholder="رقم الشيك..."
-                                                className="p-1 bg-white border border-purple-200 rounded text-xs font-mono outline-none"
+                                                className="h-9 px-2.5 bg-white border border-purple-200 rounded-lg text-xs font-mono font-bold outline-none focus:border-purple-500"
                                             />
                                             <input
                                                 type="text"
                                                 value={chequeBank}
                                                 onChange={(e) => setChequeBank(e.target.value)}
                                                 placeholder="اسم بنك الشيك..."
-                                                className="p-1 bg-white border border-purple-200 rounded text-xs outline-none"
+                                                className="h-9 px-2.5 bg-white border border-purple-200 rounded-lg text-xs font-bold outline-none focus:border-purple-500"
                                             />
                                         </div>
                                     </div>
                                 )}
-
-                                {/* Split Payment Controls */}
-                                {paymentMethod === 'MULTIPLE' && (
-                                    <div className="bg-slate-50 border border-slate-200 p-2 rounded-xl space-y-1 text-xs">
-                                        <span className="font-black text-slate-800 block text-[11px]">توزيع مبالغ الدفع المجزأ:</span>
-                                        <div className="grid grid-cols-3 gap-1.5">
-                                            <div>
-                                                <label className="text-[10px] text-slate-500 block">كاش</label>
-                                                <input
-                                                    type="number"
-                                                    value={splitCash}
-                                                    onChange={(e) => setSplitCash(e.target.value)}
-                                                    placeholder="0"
-                                                    className="w-full p-1 bg-white border border-slate-200 rounded text-xs font-mono outline-none"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-[10px] text-slate-500 block">بنكك</label>
-                                                <input
-                                                    type="number"
-                                                    value={splitBank}
-                                                    onChange={(e) => setSplitBank(e.target.value)}
-                                                    placeholder="0"
-                                                    className="w-full p-1 bg-white border border-slate-200 rounded text-xs font-mono outline-none"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-[10px] text-slate-500 block">شيك</label>
-                                                <input
-                                                    type="number"
-                                                    value={splitCheque}
-                                                    onChange={(e) => setSplitCheque(e.target.value)}
-                                                    placeholder="0"
-                                                    className="w-full p-1 bg-white border border-slate-200 rounded text-xs font-mono outline-none"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Big Total Strip */}
-                                <div className="flex justify-between items-center bg-slate-900 text-white px-3 py-2 rounded-xl shadow-sm border-b-2 border-blue-500">
-                                    <div>
-                                        <span className="text-[10px] font-bold text-slate-400 block leading-tight">الإجمالي الصافي:</span>
-                                        <div className="flex items-baseline gap-1.5">
-                                            <span className="font-black text-2xl font-mono">{finalTotal.toLocaleString()}</span>
-                                            <span className="text-xs text-slate-400 font-sans">ج.س</span>
-                                            {exchangeRate > 0 && finalTotal > 0 && currency === 'SDG' && (
-                                                <span className="text-xs text-emerald-400 font-bold font-mono ml-2">
-                                                    (${((finalTotal / exchangeRate)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {parseFloat(discount) > 0 && (
-                                        <div className="text-left text-xs">
-                                            <span className="text-slate-400 line-through block font-mono text-[11px]">{subtotal.toLocaleString()}</span>
-                                            <span className="text-emerald-400 font-bold bg-emerald-950/80 px-1.5 py-0.5 rounded text-[10px]">
-                                                توفير: {parseFloat(discount).toLocaleString()}
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Fast 1-Click Action Buttons */}
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        onClick={() => handleSubmit(paymentMethod === 'CREDIT' ? 'CREDIT' : 'PAID')}
-                                        disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt}
-                                        className={`flex-1 h-11 text-sm font-black transition-all shadow-md active:scale-98 ${
-                                            hasBlockingDuplicateReceipt
-                                                ? 'bg-rose-700 text-white opacity-90 cursor-not-allowed'
-                                                : paymentMethod === 'CASH'
-                                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                                : paymentMethod === 'BANK'
-                                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                                : paymentMethod === 'CREDIT'
-                                                ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                                                : paymentMethod === 'CHEQUE'
-                                                ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                                                : 'bg-slate-800 hover:bg-slate-900 text-white'
-                                        }`}
-                                    >
-                                        {loading ? 'جاري الحفظ...' : hasBlockingDuplicateReceipt ? (
-                                            '⛔ إشعار بنكي مكرر — لا يمكن الاعتماد'
-                                        ) : (
-                                            paymentMethod === 'CASH'
-                                                ? '✓ سداد نقدي كاش (خالص)'
-                                                : paymentMethod === 'BANK'
-                                                ? '💳 سداد تحويل بنكي (خالص)'
-                                                : paymentMethod === 'CREDIT'
-                                                ? '⏳ اعتماد بيع آجل (متبقي)'
-                                                : paymentMethod === 'CHEQUE'
-                                                ? '📝 اعتماد سداد بشيك'
-                                                : '✓ اعتماد السداد المجزأ'
-                                        )}
-                                    </Button>
-
-                                    <Button
-                                        onClick={() => handleSubmit('QUOTATION')}
-                                        disabled={loading || cart.length === 0}
-                                        variant="outline"
-                                        className="h-11 px-3 text-xs font-bold border-slate-300 text-slate-700 hover:bg-slate-100 shrink-0 flex items-center gap-1 shadow-2xs"
-                                        title="حفظ كعرض سعر مسودة دون خصم من المخزون"
-                                    >
-                                        <FileText size={15} />
-                                        <span className="hidden sm:inline">عرض سعر</span>
-                                    </Button>
-                                </div>
                             </div>
+                        </div>
+
+                        {/* Sticky Modal Footer */}
+                        <div className="shrink-0 bg-slate-100 border-t border-slate-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setShowCheckoutModal(false)}
+                                    disabled={loading}
+                                    className="h-11 px-4 text-xs font-bold border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                                >
+                                    رجوع للسلة
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => handleSubmit('QUOTATION')}
+                                    disabled={loading || cart.length === 0}
+                                    className="h-11 px-3 text-xs font-bold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center gap-1"
+                                >
+                                    <FileText size={15} />
+                                    <span>عرض سعر</span>
+                                </Button>
+                            </div>
+
+                            <Button
+                                type="button"
+                                onClick={() => handleSubmit(paymentMethod === 'CREDIT' ? 'CREDIT' : 'PAID')}
+                                disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt}
+                                className={`flex-1 sm:flex-none sm:min-w-[290px] h-11 px-6 text-sm font-black transition-all shadow-md active:scale-98 ${
+                                    hasBlockingDuplicateReceipt
+                                        ? 'bg-rose-700 text-white opacity-90 cursor-not-allowed'
+                                        : paymentMethod === 'CASH'
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                        : paymentMethod === 'BANK'
+                                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                        : paymentMethod === 'CREDIT'
+                                        ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                                        : paymentMethod === 'CHEQUE'
+                                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                                        : 'bg-slate-800 hover:bg-slate-900 text-white'
+                                }`}
+                            >
+                                {loading ? 'جاري حفظ الفاتورة...' : hasBlockingDuplicateReceipt ? (
+                                    '⛔ إشعار بنكي مكرر — لا يمكن الاعتماد'
+                                ) : (
+                                    paymentMethod === 'CASH'
+                                        ? `✓ اعتماد السداد النقدي (${finalTotal.toLocaleString()} ج.س)`
+                                        : paymentMethod === 'BANK'
+                                        ? `💳 اعتماد التحويل البنكي (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                        : paymentMethod === 'CREDIT'
+                                        ? `⏳ اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
+                                        : paymentMethod === 'CHEQUE'
+                                        ? `📝 اعتماد السداد بالشيك (${finalTotal.toLocaleString()} ج.س)`
+                                        : `✓ اعتماد السداد المجزأ (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                )}
+                            </Button>
                         </div>
                     </div>
                 </div>
-            </main>
+            )}
 
             {/* Offline Success Dialog Modal */}
             {showOfflineSuccessModal && offlineSavedSale && (
