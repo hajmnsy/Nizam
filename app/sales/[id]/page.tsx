@@ -249,7 +249,6 @@ export default function InvoiceDetails() {
     const [paymentAmount, setPaymentAmount] = useState('')
     const [paying, setPaying] = useState(false)
     const [viewMode, setViewMode] = useState<InvoiceViewMode>('INVOICE')
-    const [branchOverride, setBranchOverride] = useState<'AUTO' | 'MAIN' | 'JAWDA'>('AUTO')
     const [deleting, setDeleting] = useState(false)
     const [showDeliveryModal, setShowDeliveryModal] = useState(false)
     const [deliveryBranchFilter, setDeliveryBranchFilter] = useState<string>('ALL')
@@ -396,12 +395,7 @@ export default function InvoiceDetails() {
     const isActualQuotation = sale.status === 'QUOTATION'
     const vatAmount = settings?.vatRate ? (sale.total * settings.vatRate) / 100 : 0
     const finalTotalWithVat = sale.total + vatAmount
-    const isJawdaBranch = branchOverride === 'MAIN'
-        ? false
-        : branchOverride === 'JAWDA'
-        ? true
-        : Boolean(sale.branchId === 2 || sale.branch?.code === 'aljawda' || sale.branch?.name?.includes('الجودة'));
-    const isMainBranch = !isJawdaBranch;
+    const branchDisplayName = sale.branch?.name || 'فرع الشركة'
     const isForeignCurrency = Boolean(sale.currency && sale.currency !== 'SDG')
     const currencyRate = sale.currencyRate && sale.currencyRate > 0 ? sale.currencyRate : 1
     const currencyCode = sale.currency || 'SDG'
@@ -467,13 +461,23 @@ export default function InvoiceDetails() {
             recipient: sale.chequeRecipient || '-',
             amount: Number(sale.chequeAmount || sale.paidAmount || sale.total || 0)
         })
+    } else if (sale.paymentMethod === 'CREDIT') {
+        if ((sale.paidAmount || 0) > 0) {
+            paymentRows.push({
+                type: 'دفعة مقدمة (كاش)',
+                refNumber: '-',
+                sender: sale.customer || 'العميل',
+                recipient: `خزينة ${branchDisplayName}`,
+                amount: Number(sale.paidAmount)
+            })
+        }
     } else if (sale.paymentMethod === 'MULTIPLE') {
         if ((sale.cashAmount || 0) > 0) {
             paymentRows.push({
                 type: 'نقداً (كاش)',
                 refNumber: '-',
                 sender: sale.customer || 'العميل',
-                recipient: 'خزينة الفرع',
+                recipient: `خزينة ${branchDisplayName}`,
                 amount: Number(sale.cashAmount)
             })
         }
@@ -510,17 +514,19 @@ export default function InvoiceDetails() {
     const paymentRowsTotal = paymentRows.reduce((sum, r) => sum + (r.amount || 0), 0)
 
     // Accurate financial settlement calculations
-    const paidSDG = paymentRowsTotal > 0
+    const paidSDG = sale.status === 'QUOTATION'
+        ? 0
+        : paymentRowsTotal > 0
         ? paymentRowsTotal
-        : (sale.status === 'PAID'
-            ? Math.max(sale.paidAmount || 0, finalTotalSDG)
-            : (sale.paidAmount || 0))
+        : (sale.paidAmount || 0)
 
-    const remainingSDG = sale.status === 'PAID'
+    const remainingSDG = sale.status === 'QUOTATION'
         ? 0
         : Math.max(0, finalTotalSDG - paidSDG)
 
-    const overpaidSDG = Math.max(0, paidSDG - finalTotalSDG)
+    const overpaidSDG = sale.status === 'QUOTATION'
+        ? 0
+        : Math.max(0, paidSDG - finalTotalSDG)
 
     const paidCurrency = isForeignCurrency && currencyRate > 0 ? (paidSDG / currencyRate) : 0
     const remainingCurrency = isForeignCurrency && currencyRate > 0 ? (remainingSDG / currencyRate) : 0
@@ -578,9 +584,9 @@ export default function InvoiceDetails() {
         .map(it => `• ${it.product?.name} (${it.quantity}) ⬅️ الاستلام: *${getItemPickupBranchName(it)}*`)
         .join('\n')
 
-    const whatsappMessage = `*مصنع الجودة للمنتجات الحديدية*
+    const whatsappMessage = `*المصنع السوداني الماليزي*
 📄 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
-🏢 فرع السداد: ${sale.branch?.name || 'الفرع'}
+🏢 الفرع: ${branchDisplayName}
 👤 العميل: ${sale.customer || 'عميل نقدي'}
 📅 التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
 📦 *الأصناف ومواقع الاستلام:*
@@ -652,19 +658,35 @@ ${invoiceUrl}
                             </button>
                         </div>
 
-                        {/* Branch Identity Switcher */}
-                        <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 gap-1">
-                            <button
-                                type="button"
-                                onClick={() => setBranchOverride(isJawdaBranch ? 'MAIN' : 'JAWDA')}
-                                title="التبديل بين هوية الفرع الرئيسي وفرع الجودة"
-                                className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition-all bg-white text-slate-800 hover:bg-slate-50 border border-slate-200 shadow-sm"
-                            >
-                                <Building2 size={14} className="text-amber-600" />
-                                <span>الفرع: {isJawdaBranch ? 'فرع الجودة' : 'الفرع الرئيسي'}</span>
-                                <span className="text-[10px] text-blue-600 font-bold mr-0.5 underline">(تبديل)</span>
-                            </button>
+                        {/* Current Branch Badge */}
+                        <div className="flex items-center bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 gap-1.5 text-xs font-black text-slate-800">
+                            <Building2 size={14} className="text-blue-700" />
+                            <span>{branchDisplayName}</span>
                         </div>
+
+                        {/* Screen-only Delivery Branch Print Filter (when DELIVERY mode has multiple pickup branches) */}
+                        {viewMode === 'DELIVERY' && pickupGroups.length > 1 && (
+                            <div className="flex items-center bg-amber-50 p-1 rounded-xl border border-amber-300 gap-1">
+                                <span className="text-[10px] font-black text-amber-900 px-1.5">تخصيص إذن:</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setDeliveryBranchFilter('ALL')}
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all ${deliveryBranchFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-amber-200'}`}
+                                >
+                                    كل الفروع
+                                </button>
+                                {pickupGroups.map(g => (
+                                    <button
+                                        key={g.branchId}
+                                        type="button"
+                                        onClick={() => setDeliveryBranchFilter(String(g.branchId))}
+                                        className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all ${deliveryBranchFilter === String(g.branchId) ? 'bg-amber-700 text-white' : 'bg-white text-slate-700 border border-amber-200'}`}
+                                    >
+                                        {g.branchName} فقط
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {/* Action Buttons */}
@@ -957,88 +979,44 @@ ${invoiceUrl}
 
                     {/* 2. Official Header */}
                     <div className="relative z-10 grid grid-cols-3 items-center pb-3 mb-3 border-b-2 border-slate-900 gap-2 print:pb-1.5 print:mb-1.5 print:gap-1.5">
-                        {/* Right: Company and Branch Info */}
-                        {isJawdaBranch ? (
-                            <div className="text-right space-y-1 print:space-y-0.5">
-                                <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-tight print:text-base">
-                                    مركز الجودة للحديد
-                                </h1>
-                                <div className="flex items-center gap-1.5 pt-0.5 print:gap-1 print:pt-0">
-                                    <span className="inline-block bg-slate-900 text-white text-[11px] font-black px-2.5 py-0.5 rounded shadow-sm print:text-[9px] print:px-1.5 print:py-0 print:bg-slate-900">
-                                        فرع الجودة
-                                    </span>
-                                </div>
-                                <div className="text-[11px] text-slate-700 font-bold space-y-0.5 pt-1 print:text-[9px] print:space-y-0 print:pt-0.5">
-                                    <div className="flex items-center gap-1 text-slate-900 print:gap-0.5">
-                                        <Phone size={12} className="text-slate-600 print:w-2.5 print:h-2.5" />
-                                        <span className="font-black">م. محمد إسماعيل:</span>
-                                        <span dir="ltr" className="font-mono font-black">{sale.branch?.phone || settings?.phone || '0120021085'}</span>
-                                    </div>
-                                    <div className="flex items-center gap-1 text-slate-700 text-[10.5px] print:text-[8.5px] print:gap-0.5">
-                                        <MapPin size={12} className="text-slate-500 print:w-2.5 print:h-2.5" />
-                                        <span className="font-bold">{sale.branch?.address ? `الموقع: ${sale.branch.address}` : 'الموقع: فرع الجودة'}</span>
-                                    </div>
-                                    {settings?.vatRate > 0 && (
-                                        <div className="text-[10px] text-emerald-800 font-extrabold flex items-center gap-1 print:text-[8.5px] print:gap-0.5">
-                                            <ShieldCheck size={12} className="print:w-2.5 print:h-2.5" />
-                                            <span>الرقم الضريبي معتمد ({settings.vatRate}%)</span>
-                                        </div>
-                                    )}
-                                </div>
+                        {/* Right: Company and Individual Branch Info */}
+                        <div className="text-right space-y-1 print:space-y-0.5">
+                            <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-tight print:text-base">
+                                المصنع السوداني الماليزي
+                            </h1>
+                            <div className="flex items-center gap-1.5 pt-0.5 print:gap-1 print:pt-0">
+                                <span className="inline-block bg-slate-900 text-white text-[11px] font-black px-2.5 py-0.5 rounded shadow-sm print:text-[9px] print:px-1.5 print:py-0 print:bg-slate-900">
+                                    {branchDisplayName}
+                                </span>
                             </div>
-                        ) : (
-                            <div className="text-right space-y-1 print:space-y-0.5">
-                                <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-tight print:text-base">
-                                    مصنع الجودة للمنتجات الحديدية
-                                </h1>
-                                <div className="flex items-center gap-1.5 pt-0.5 print:gap-1 print:pt-0">
-                                    <span className="inline-block bg-slate-900 text-white text-[11px] font-black px-2.5 py-0.5 rounded shadow-sm print:text-[9px] print:px-1.5 print:py-0 print:bg-slate-900">
-                                        {isMainBranch ? 'الفرع الرئيسي' : ((sale as any)?.branch?.name || 'فرع الشركة')}
-                                    </span>
+                            <div className="text-[11px] text-slate-700 font-bold space-y-0.5 pt-1 print:text-[9px] print:space-y-0 print:pt-0.5">
+                                <div className="flex items-center gap-1 text-slate-900 print:gap-0.5">
+                                    <Phone size={12} className="text-slate-600 print:w-2.5 print:h-2.5" />
+                                    <span className="font-black">هاتف الفرع:</span>
+                                    <span dir="ltr" className="font-mono font-black">{sale.branch?.phone || settings?.phone || '0120021085'}</span>
                                 </div>
-                                <div className="text-[11px] text-slate-700 font-bold space-y-0.5 pt-1 print:text-[9px] print:space-y-0 print:pt-0.5">
-                                    <div className="flex items-center gap-1 text-slate-900 print:gap-0.5">
-                                        <Phone size={12} className="text-slate-600 print:w-2.5 print:h-2.5" />
-                                        <span className="font-black">صالح عوض صالح:</span>
-                                        <span dir="ltr" className="font-mono font-black">0120021085</span>
-                                    </div>
-                                    <div className="flex items-center gap-1 text-slate-700 text-[10.5px] print:text-[8.5px] print:gap-0.5">
-                                        <MapPin size={12} className="text-slate-500 print:w-2.5 print:h-2.5" />
-                                        <span className="font-bold">الموقع: سوق عطبرة - السينما الوطنية</span>
-                                    </div>
-                                    {settings?.vatRate > 0 && (
-                                        <div className="text-[10px] text-emerald-800 font-extrabold flex items-center gap-1 print:text-[8.5px] print:gap-0.5">
-                                            <ShieldCheck size={12} className="print:w-2.5 print:h-2.5" />
-                                            <span>الرقم الضريبي معتمد ({settings.vatRate}%)</span>
-                                        </div>
-                                    )}
+                                <div className="flex items-center gap-1 text-slate-700 text-[10.5px] print:text-[8.5px] print:gap-0.5">
+                                    <MapPin size={12} className="text-slate-500 print:w-2.5 print:h-2.5" />
+                                    <span className="font-bold">الموقع: {sale.branch?.address || branchDisplayName}</span>
                                 </div>
+                                {settings?.vatRate > 0 && (
+                                    <div className="text-[10px] text-emerald-800 font-extrabold flex items-center gap-1 print:text-[8.5px] print:gap-0.5">
+                                        <ShieldCheck size={12} className="print:w-2.5 print:h-2.5" />
+                                        <span>الرقم الضريبي معتمد ({settings.vatRate}%)</span>
+                                    </div>
+                                )}
                             </div>
-                        )}
+                        </div>
 
-                        {/* Center: Logo (Restored simple logo for Al-Jawda branch, Prestige textual logo for Main factory) */}
+                        {/* Center: Official Factory Logo */}
                         <div className="flex flex-col justify-center items-center text-center">
-                            {isJawdaBranch ? (
-                                <div className="relative w-full max-w-[260px] py-3.5 px-4 bg-slate-50 border-4 border-double border-slate-900 rounded-xl flex items-center justify-center select-none shadow-sm print:shadow-none print:py-2 print:px-3 mx-auto">
-                                    {/* Corner industrial rivets */}
-                                    <div className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                                    <div className="absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                                    <div className="absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                                    <div className="absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-
-                                    <span className="text-2xl print:text-xl font-black text-slate-950 tracking-[0.15em] font-sans">
-                                        مـركـز الـجـودة للـحـديـد
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="flex flex-col items-center justify-center select-none mx-auto py-1">
-                                    <img 
-                                        src="/malaysi_logo_square.png" 
-                                        alt="شعار الماليزي" 
-                                        className="h-20 sm:h-24 w-auto object-contain print:h-16 drop-shadow-md transition-transform" 
-                                    />
-                                </div>
-                            )}
+                            <div className="flex flex-col items-center justify-center select-none mx-auto py-1">
+                                <img
+                                    src="/malaysi_logo_square.png"
+                                    alt="شعار المصنع السوداني الماليزي"
+                                    className="h-20 sm:h-24 w-auto object-contain print:h-16 drop-shadow-md transition-transform"
+                                />
+                            </div>
                         </div>
 
                         {/* Left: Document Badge Card */}
@@ -1096,13 +1074,13 @@ ${invoiceUrl}
                                         <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200 print:text-[8.5px] print:pt-0.5">
                                             <span className="font-bold text-slate-600">الحالة المالية:</span>
                                             <span className={`font-black text-[10px] px-1.5 py-0.5 rounded print:text-[8px] print:px-1 print:py-0 ${
-                                                sale.status === 'PAID'
+                                                sale.status === 'QUOTATION'
+                                                    ? 'text-amber-700 bg-amber-100 border border-amber-300 print:bg-amber-600 print:text-white'
+                                                    : remainingSDG <= 0 && sale.status === 'PAID'
                                                     ? 'text-emerald-700 bg-emerald-100 border border-emerald-300 print:bg-emerald-600 print:text-white'
-                                                    : sale.status === 'CREDIT'
-                                                    ? 'text-red-700 bg-red-100 border border-red-300 print:bg-red-600 print:text-white'
-                                                    : 'text-amber-700 bg-amber-100 border border-amber-300 print:bg-amber-600 print:text-white'
+                                                    : 'text-red-700 bg-red-100 border border-red-300 print:bg-red-600 print:text-white'
                                             }`}>
-                                                {sale.status === 'PAID' ? 'خالص السداد' : sale.status === 'CREDIT' ? 'آجل / غير خالص' : 'مسودة'}
+                                                {sale.status === 'QUOTATION' ? 'مسودة' : remainingSDG <= 0 && sale.status === 'PAID' ? 'خالص السداد' : 'آجل / غير خالص'}
                                             </span>
                                         </div>
                                         {sale.status !== 'QUOTATION' && (
@@ -1142,21 +1120,14 @@ ${invoiceUrl}
                             </span>
                         </div>
 
-                        {/* Box 2: Payment Branch vs Pickup Branches */}
+                        {/* Box 2: Issuing & Payment Branch */}
                         <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md">
                             <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">
-                                فرع إصدار وسداد الفاتورة: <strong className="text-slate-900">{sale.branch?.name || 'الفرع'}</strong>
+                                فرع إصدار وسداد الفاتورة:
                             </span>
-                            <span className={`font-black block truncate print:text-xs ${
-                                hasAnyExternalOrMultiBranchPickup ? 'text-amber-800' : 'text-slate-800'
-                            }`}>
-                                الاستلام: {pickupGroups.map(g => g.branchName).join(' + ')}
+                            <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
+                                {branchDisplayName}
                             </span>
-                            {hasAnyExternalOrMultiBranchPickup && (
-                                <span className="text-[9px] font-black text-amber-700 block print:text-[8px]">
-                                    📍 مبيّن أمام كل صنف بالجدول أدناه فرع استلامه بدقة
-                                </span>
-                            )}
                         </div>
 
                         {/* Box 3: Currency & Rate - ONLY SHOWN IF NOT SDG */}
@@ -1172,47 +1143,6 @@ ${invoiceUrl}
                             </div>
                         )}
                     </div>
-
-                    {/* Multi-Branch / Cross-Branch Pickup Breakdown Banner (Printed & Screen) */}
-                    {hasAnyExternalOrMultiBranchPickup && (
-                        <div className="relative z-10 mb-3 p-2.5 bg-amber-50 border-2 border-amber-400 rounded-xl text-amber-950 text-xs space-y-1.5 print:mb-1.5 print:p-1.5 print:text-[9px] print:rounded-lg">
-                            <div className="flex flex-wrap items-center justify-between gap-2 font-black text-amber-900">
-                                <span>📍 توجيه استلام مخزني (تم السداد في {sale.branch?.name || 'الفرع'}):</span>
-                                {viewMode === 'DELIVERY' && pickupGroups.length > 1 && (
-                                    <div className="flex items-center gap-1 print:hidden">
-                                        <span className="text-[10px] font-bold">تخصيص طباعة الإذن لـ:</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setDeliveryBranchFilter('ALL')}
-                                            className={`px-2 py-0.5 rounded text-[10px] font-black ${deliveryBranchFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white border border-amber-300'}`}
-                                        >
-                                            كل الفروع
-                                        </button>
-                                        {pickupGroups.map(g => (
-                                            <button
-                                                key={g.branchId}
-                                                type="button"
-                                                onClick={() => setDeliveryBranchFilter(String(g.branchId))}
-                                                className={`px-2 py-0.5 rounded text-[10px] font-black ${deliveryBranchFilter === String(g.branchId) ? 'bg-amber-700 text-white' : 'bg-white border border-amber-300'}`}
-                                            >
-                                                {g.branchName} فقط
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                {pickupGroups.map(g => (
-                                    <div key={g.branchId} className="bg-white/90 border border-amber-300 rounded-lg px-2.5 py-1 print:px-1.5 print:py-0.5">
-                                        <span className="font-black text-slate-900">• الاستلام من ({g.branchName}): </span>
-                                        <span className="font-bold text-slate-700">
-                                            {g.items.map(i => `${i.product.name} (${i.quantity})`).join(' ، ')}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
 
                     {/* 4. Products Table */}
                     <div className="relative z-10 mb-4 print:mb-1.5">
@@ -1375,12 +1305,17 @@ ${invoiceUrl}
                                         {sale.paymentMethod === 'CASH' && 'نقداً (كاش)'}
                                         {sale.paymentMethod === 'BANK' && (bankTransfersList.length > 1 ? `تحويلات بنكية (${bankTransfersList.length} إشعارات)` : 'تحويل بنكي')}
                                         {sale.paymentMethod === 'CHEQUE' && 'شيك مصرفي'}
+                                        {sale.paymentMethod === 'CREDIT' && 'بيع آجل'}
                                         {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقداً / بنك / شيك)'}
                                     </span>
                                 </div>
                                 <div className="text-[11px] font-bold text-slate-600">
-                                    حالة الفاتورة: <strong className={sale.status === 'PAID' ? 'text-emerald-700 font-black' : 'text-red-700 font-black'}>
-                                        {sale.status === 'PAID' ? 'خالص السداد بالكامل' : `متبقي آجل: ${(sale.remainingAmount || 0).toLocaleString()} ج.س`}
+                                    حالة الفاتورة: <strong className={remainingSDG <= 0 && sale.status === 'PAID' ? 'text-emerald-700 font-black' : sale.status === 'QUOTATION' ? 'text-purple-700 font-black' : 'text-red-700 font-black'}>
+                                        {sale.status === 'QUOTATION'
+                                            ? 'عرض سعر (مسودة)'
+                                            : remainingSDG <= 0 && sale.status === 'PAID'
+                                            ? 'خالص السداد بالكامل'
+                                            : `متبقي آجل: ${remainingSDG.toLocaleString()} ج.س`}
                                     </strong>
                                 </div>
                             </div>
@@ -1461,16 +1396,16 @@ ${invoiceUrl}
                                                 </td>
                                             </tr>
                                         )}
-                                        {sale.status === 'CREDIT' && (sale.remainingAmount || 0) > 0 && (
+                                        {sale.status !== 'QUOTATION' && remainingSDG > 0 && (
                                             <tr className="bg-amber-50/80 font-black text-xs text-red-700">
                                                 <td colSpan={5} className="py-1.5 px-3 text-left font-black border border-slate-300">
                                                     المتبقي آجل (غير مسدد):
                                                 </td>
                                                 <td className="py-1.5 px-2.5 text-center font-mono font-black text-red-700 border border-slate-300">
-                                                    <div>{(sale.remainingAmount || 0).toLocaleString()} ج.س</div>
+                                                    <div>{remainingSDG.toLocaleString()} ج.س</div>
                                                     {isForeignCurrency && (
                                                         <div className="text-[9px] text-red-600/80 font-normal">
-                                                            ({((sale.remainingAmount || 0) / currencyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
+                                                            ({(remainingSDG / currencyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
                                                         </div>
                                                     )}
                                                 </td>
@@ -1793,9 +1728,7 @@ ${invoiceUrl}
                                 : 'البضاعة التي تخرج من حرم المصنع لا ترد ولا تستبدل إلا بموافقة الإدارة ووفقاً لللوائح المعتمدة.'}
                         </p>
                         <p className="text-slate-500 font-bold">
-                            {isJawdaBranch
-                                ? `مركز الجودة للحديد | ${sale.branch?.address || 'فرع الجودة'} | م. محمد إسماعيل: ${sale.branch?.phone || settings?.phone || '0120021085'}`
-                                : 'مصنع الجودة للمنتجات الحديدية | الموقع: سوق عطبرة - السينما الوطنية | صالح عوض صالح: 0120021085'}
+                            {`المصنع السوداني الماليزي | ${branchDisplayName}${sale.branch?.address ? ` | الموقع: ${sale.branch.address}` : ''} | هاتف: ${sale.branch?.phone || settings?.phone || '0120021085'}`}
                         </p>
                     </div>
                 </div>

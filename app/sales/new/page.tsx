@@ -587,23 +587,62 @@ export default function NewSale() {
     const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * (item.quantity || 0)), 0)
     const finalTotal = Math.max(0, Math.round(subtotal - (parseFloat(discount) || 0)))
 
-    // Live effective paid amount based on current payment mode
-    const effectivePaidAmount = useMemo(() => {
-        if (paymentMethod === 'CASH' || paymentMethod === 'CHEQUE') return finalTotal
+    // Authoritative Split & Bank Transfer Calculations
+    const splitCashNum = Math.max(0, parseFloat(splitCash) || 0)
+    const splitBankNum = Math.max(0, parseFloat(splitBank) || 0)
+    const splitChequeNum = Math.max(0, parseFloat(splitCheque) || 0)
+    const hasAnyExplicitTransferAmount = bankTransfers.some(
+        t => t.amount.trim() !== '' && !isNaN(parseFloat(t.amount))
+    )
+
+    // Actual bank amount paid: explicit receipt amounts ALWAYS take precedence over splitBank!
+    const resolvedBankAmount = useMemo(() => {
         if (paymentMethod === 'BANK') {
-            return totalBankTransfers > 0 ? totalBankTransfers : finalTotal
-        }
-        if (paymentMethod === 'CREDIT') {
-            return parseFloat(paidAmountInput) || 0
+            if (hasAnyExplicitTransferAmount) return Math.round(totalBankTransfers)
+            return bankTransfers.length === 1 ? finalTotal : 0
         }
         if (paymentMethod === 'MULTIPLE') {
-            const cash = parseFloat(splitCash) || 0
-            const bank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : totalBankTransfers
-            const cheque = parseFloat(splitCheque) || 0
-            return cash + bank + cheque
+            if (hasAnyExplicitTransferAmount) return Math.round(totalBankTransfers)
+            return bankTransfers.length === 1 ? Math.round(splitBankNum) : 0
+        }
+        return 0
+    }, [paymentMethod, hasAnyExplicitTransferAmount, totalBankTransfers, bankTransfers.length, finalTotal, splitBankNum])
+
+    // Detect mismatch when user enters a splitBank figure AND explicit receipt amounts that don't match it
+    const bankSplitDiff = Math.round(splitBankNum - totalBankTransfers)
+    const hasBankSplitMismatch = Boolean(
+        paymentMethod === 'MULTIPLE' &&
+        splitBankNum > 0 &&
+        hasAnyExplicitTransferAmount &&
+        bankSplitDiff !== 0
+    )
+
+    // Auto-normalize paymentMethod if user chose MULTIPLE but only actually paid via 1 (or 0) method
+    const normalizedPaymentMethod = useMemo<'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'>(() => {
+        if (paymentMethod !== 'MULTIPLE') return paymentMethod
+        const activeCount =
+            (splitCashNum > 0 ? 1 : 0) +
+            (resolvedBankAmount > 0 ? 1 : 0) +
+            (splitChequeNum > 0 ? 1 : 0)
+        if (activeCount >= 2) return 'MULTIPLE'
+        if (activeCount === 1) {
+            if (resolvedBankAmount > 0) return 'BANK'
+            if (splitCashNum > 0) return 'CASH'
+            return 'CHEQUE'
+        }
+        return 'CREDIT'
+    }, [paymentMethod, splitCashNum, resolvedBankAmount, splitChequeNum])
+
+    // Live effective paid amount based on authoritative values
+    const effectivePaidAmount = useMemo(() => {
+        if (paymentMethod === 'CASH' || paymentMethod === 'CHEQUE') return finalTotal
+        if (paymentMethod === 'BANK') return resolvedBankAmount
+        if (paymentMethod === 'CREDIT') return Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
+        if (paymentMethod === 'MULTIPLE') {
+            return Math.round(splitCashNum + resolvedBankAmount + splitChequeNum)
         }
         return finalTotal
-    }, [paymentMethod, finalTotal, totalBankTransfers, paidAmountInput, splitCash, splitBank, splitCheque])
+    }, [paymentMethod, finalTotal, resolvedBankAmount, paidAmountInput, splitCashNum, splitChequeNum])
 
     // Calculated remaining amount
     const remainingAmount = useMemo(() => {
@@ -619,74 +658,96 @@ export default function NewSale() {
         return 0
     }, [paymentMethod, finalTotal, effectivePaidAmount])
 
+    const addBankTransferWithAmount = (prefillAmount?: number) => {
+        setBankTransfers(prev => [
+            ...prev,
+            {
+                id: Date.now(),
+                bankName: 'بنك الخرطوم (بنكك)',
+                customBankName: '',
+                bankRef: '',
+                amount: prefillAmount && prefillAmount > 0 ? String(Math.round(prefillAmount)) : '',
+                sender: '',
+                recipient: ''
+            }
+        ])
+    }
+
     const handleSubmit = async (
         status: 'PAID' | 'QUOTATION' | 'CREDIT' = 'PAID',
         overrideMethod?: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'
     ) => {
         if (cart.length === 0) return alert('الرجاء إضافة منتجات للسلة أولاً')
-        const effectiveMethod = overrideMethod ?? paymentMethod
-        setLoading(true)
 
-        let finalStatus = status
-        let finalPaid = finalTotal
-
-        if (status === 'QUOTATION') {
-            finalPaid = 0
-            finalStatus = 'QUOTATION'
-        } else if (status === 'CREDIT' || effectiveMethod === 'CREDIT') {
-            finalPaid = parseFloat(paidAmountInput) || 0
-            if (finalPaid >= finalTotal && finalTotal > 0) {
-                finalStatus = 'PAID'
-            } else {
-                finalStatus = 'CREDIT'
-            }
-        } else if (effectiveMethod === 'MULTIPLE') {
-            const sumSplitCash = parseFloat(splitCash) || 0
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
-            const sumSplitBank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : sumTransfers
-            const sumSplitCheque = parseFloat(splitCheque) || 0
-            finalPaid = sumSplitCash + sumSplitBank + sumSplitCheque
-            if (finalPaid < finalTotal) {
-                finalStatus = 'CREDIT'
-            }
+        if (!overrideMethod && status !== 'QUOTATION' && hasBankSplitMismatch) {
+            alert(
+                `⛔ مجموع مبالغ الإشعارات البنكية (${totalBankTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankNum.toLocaleString()} ج.س).\nيرجى إضافة إشعار بالفرق أو مطابقة المبلغ أولاً.`
+            )
+            setShowCheckoutModal(true)
+            return
         }
+
+        const requestedMethod = overrideMethod ?? paymentMethod
+        setLoading(true)
 
         let calcCash = 0
         let calcBank = 0
         let calcCheque = 0
+        let savedPaymentMethod: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' = requestedMethod
 
-        if (effectiveMethod === 'CASH') calcCash = finalPaid
-        else if (effectiveMethod === 'BANK') {
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
-            if (sumTransfers > 0) {
-                calcBank = sumTransfers
-                finalPaid = sumTransfers
-                if (calcBank < finalTotal && status !== 'QUOTATION') {
-                    finalStatus = 'CREDIT'
-                }
+        if (status === 'QUOTATION') {
+            calcCash = 0
+            calcBank = 0
+            calcCheque = 0
+        } else if (requestedMethod === 'CASH') {
+            calcCash = finalTotal
+        } else if (requestedMethod === 'CHEQUE') {
+            calcCheque = finalTotal
+        } else if (requestedMethod === 'CREDIT' || status === 'CREDIT') {
+            calcCash = Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
+            savedPaymentMethod = 'CREDIT'
+        } else if (requestedMethod === 'BANK') {
+            calcBank = resolvedBankAmount
+        } else if (requestedMethod === 'MULTIPLE') {
+            calcCash = Math.round(splitCashNum)
+            calcBank = Math.round(resolvedBankAmount)
+            calcCheque = Math.round(splitChequeNum)
+
+            // Auto-normalize when only 1 (or 0) payment method actually has a non-zero amount
+            const activeCount = (calcCash > 0 ? 1 : 0) + (calcBank > 0 ? 1 : 0) + (calcCheque > 0 ? 1 : 0)
+            if (activeCount === 1) {
+                savedPaymentMethod = calcBank > 0 ? 'BANK' : calcCash > 0 ? 'CASH' : 'CHEQUE'
+            } else if (activeCount === 0) {
+                savedPaymentMethod = 'CREDIT'
             } else {
-                calcBank = finalPaid
+                savedPaymentMethod = 'MULTIPLE'
             }
         }
-        else if (effectiveMethod === 'CHEQUE') calcCheque = finalPaid
-        else if (effectiveMethod === 'CREDIT') calcCash = finalPaid
-        else if (effectiveMethod === 'MULTIPLE') {
-            calcCash = parseFloat(splitCash) || 0
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
-            calcBank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : sumTransfers
-            calcCheque = parseFloat(splitCheque) || 0
-        }
 
-        const isBankActive = effectiveMethod === 'BANK' || (effectiveMethod === 'MULTIPLE' && calcBank > 0)
+        const finalPaid = status === 'QUOTATION' ? 0 : Math.round(calcCash + calcBank + calcCheque)
+        const finalStatus: 'PAID' | 'QUOTATION' | 'CREDIT' =
+            status === 'QUOTATION'
+                ? 'QUOTATION'
+                : finalPaid >= finalTotal && finalTotal > 0
+                ? 'PAID'
+                : 'CREDIT'
+
+        const isBankActive =
+            status !== 'QUOTATION' &&
+            (savedPaymentMethod === 'BANK' || (savedPaymentMethod === 'MULTIPLE' && calcBank > 0))
 
         const activeTransfers = isBankActive
-            ? bankTransfers.map(t => ({
-                bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
-                ref: t.bankRef?.trim() || '',
-                amount: (parseFloat(t.amount) || 0) > 0 ? parseFloat(t.amount) : (bankTransfers.length === 1 ? calcBank : 0),
-                sender: t.sender?.trim() || '',
-                recipient: t.recipient?.trim() || ''
-            })).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
+            ? bankTransfers.map(t => {
+                const parsedAmt = parseFloat(t.amount)
+                const hasAmt = t.amount.trim() !== '' && !isNaN(parsedAmt)
+                return {
+                    bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
+                    ref: t.bankRef?.trim() || '',
+                    amount: hasAmt ? Math.max(0, Math.round(parsedAmt)) : (!hasAnyExplicitTransferAmount && bankTransfers.length === 1 ? calcBank : 0),
+                    sender: t.sender?.trim() || '',
+                    recipient: t.recipient?.trim() || ''
+                }
+            }).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
             : []
 
         let finalBankName = null
@@ -713,7 +774,7 @@ export default function NewSale() {
             deliveryStatus: 'PENDING',
             discount: parseFloat(discount) || 0,
             paidAmount: finalPaid,
-            paymentMethod: effectiveMethod,
+            paymentMethod: savedPaymentMethod,
             cashAmount: calcCash,
             bankAmount: calcBank,
             chequeAmount: calcCheque,
@@ -724,10 +785,10 @@ export default function NewSale() {
             bankTransfers: JSON.stringify(activeTransfers),
             bankSender: finalBankSender,
             bankRecipient: finalBankRecipient,
-            chequeNumber: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeNumber?.trim() || null) : null,
-            chequeBank: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeBank?.trim() || null) : null,
-            chequeSender: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeSender?.trim() || null) : null,
-            chequeRecipient: effectiveMethod === 'CHEQUE' || (effectiveMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeRecipient?.trim() || null) : null,
+            chequeNumber: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeNumber?.trim() || null) : null,
+            chequeBank: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeBank?.trim() || null) : null,
+            chequeSender: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeSender?.trim() || null) : null,
+            chequeRecipient: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeRecipient?.trim() || null) : null,
             createdAt: createdAt,
             dispatchBranchId: dispatchBranchId || null
         }
@@ -2133,6 +2194,64 @@ export default function NewSale() {
                                             )
                                         })}
 
+                                        {/* Bank Transfers Mismatch Blocker (Split Payment) */}
+                                        {hasBankSplitMismatch && (
+                                            <div className="bg-rose-600 text-white p-3 rounded-xl text-xs space-y-2 shadow-sm border border-rose-700">
+                                                <div className="flex items-start gap-2 font-black">
+                                                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                                                    <span>
+                                                        {bankSplitDiff > 0
+                                                            ? `⛔ عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أقل من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${bankSplitDiff.toLocaleString()} ج.س!`
+                                                            : `⛔ عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أكبر من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${Math.abs(bankSplitDiff).toLocaleString()} ج.س!`}
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {bankSplitDiff > 0 ? (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => addBankTransferWithAmount(bankSplitDiff)}
+                                                                className="px-2.5 py-1 bg-white text-rose-800 hover:bg-rose-50 rounded-lg text-[11px] font-black shadow-2xs"
+                                                            >
+                                                                + إضافة إشعار بالفرق ({bankSplitDiff.toLocaleString()} ج.س)
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSplitBank(String(Math.round(totalBankTransfers)))}
+                                                                className="px-2.5 py-1 bg-rose-900/70 hover:bg-rose-950 text-white border border-white/30 rounded-lg text-[11px] font-black"
+                                                            >
+                                                                اعتماد مجموع الإشعارات ({totalBankTransfers.toLocaleString()} ج.س) فقط
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSplitBank(String(Math.round(totalBankTransfers)))}
+                                                            className="px-2.5 py-1 bg-white text-rose-800 hover:bg-rose-50 rounded-lg text-[11px] font-black shadow-2xs"
+                                                        >
+                                                            تحديث خانة التحويل البنكي إلى {totalBankTransfers.toLocaleString()} ج.س
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Partial Bank Transfer Notice (when BANK receipts < invoice total) */}
+                                        {paymentMethod === 'BANK' && hasAnyExplicitTransferAmount && remainingAmount > 0 && (
+                                            <div className="bg-amber-50 border border-amber-400 text-amber-950 p-2.5 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-black">
+                                                    ⏳ سداد جزئي: مجموع الإشعارات ({totalBankTransfers.toLocaleString()} ج.س) أقل من الفاتورة — ستُحفظ كـ «آجل» بمتبقي {remainingAmount.toLocaleString()} ج.س.
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addBankTransferWithAmount(remainingAmount)}
+                                                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-black shrink-0"
+                                                >
+                                                    + إضافة إشعار بالفرق ({remainingAmount.toLocaleString()})
+                                                </button>
+                                            </div>
+                                        )}
+
                                         {/* Overpayment Surplus Live Badge */}
                                         {overpaymentSurplus > 0 && (
                                             <div className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-xs font-black flex justify-between items-center shadow-xs">
@@ -2146,6 +2265,18 @@ export default function NewSale() {
                                                 ⛔ تم رفض الحفظ لتكرار الإشعار رقم ({serverDuplicateError.duplicateDetails.rawRef}) المسجل في فاتورة #{serverDuplicateError.duplicateDetails.invoiceNumber || serverDuplicateError.duplicateDetails.saleId}.
                                             </div>
                                         )}
+                                    </div>
+                                )}
+
+                                {/* Auto-Classification Info Notice when MULTIPLE has only 1 active method */}
+                                {paymentMethod === 'MULTIPLE' && normalizedPaymentMethod !== 'MULTIPLE' && !hasBankSplitMismatch && (
+                                    <div className="bg-indigo-50 border border-indigo-200 text-indigo-950 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2">
+                                        <span>ℹ️</span>
+                                        <span>
+                                            {normalizedPaymentMethod === 'CREDIT'
+                                                ? 'لم يتم إدخال مبالغ مدفوعة بعد — ستُحفظ الفاتورة كـ «بيع آجل بالكامل».'
+                                                : `تم إدخال وسيلة دفع واحدة فقط (${normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'كاش' : 'شيك'}) — ستُصنّف الفاتورة تلقائياً كـ «${normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'نقداً كاش' : 'شيك مصرفي'}» وليس سداداً مجزأً${remainingAmount > 0 ? ` مع تقييد المتبقي (${remainingAmount.toLocaleString()} ج.س) كآجل` : ''}.`}
+                                        </span>
                                     </div>
                                 )}
 
@@ -2200,32 +2331,38 @@ export default function NewSale() {
 
                             <Button
                                 type="button"
-                                onClick={() => handleSubmit(paymentMethod === 'CREDIT' ? 'CREDIT' : 'PAID')}
-                                disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt}
-                                className={`flex-1 sm:flex-none sm:min-w-[290px] h-11 px-6 text-sm font-black transition-all shadow-md active:scale-98 ${
-                                    hasBlockingDuplicateReceipt
+                                onClick={() => handleSubmit(remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT' ? 'CREDIT' : 'PAID')}
+                                disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt || hasBankSplitMismatch}
+                                className={`flex-1 sm:flex-none sm:min-w-[310px] h-11 px-6 text-sm font-black transition-all shadow-md active:scale-98 ${
+                                    hasBlockingDuplicateReceipt || hasBankSplitMismatch
                                         ? 'bg-rose-700 text-white opacity-90 cursor-not-allowed'
-                                        : paymentMethod === 'CASH'
-                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                        : paymentMethod === 'BANK'
-                                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                        : paymentMethod === 'CREDIT'
+                                        : remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT'
                                         ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                                        : paymentMethod === 'CHEQUE'
+                                        : normalizedPaymentMethod === 'CASH'
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                        : normalizedPaymentMethod === 'BANK'
+                                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                        : normalizedPaymentMethod === 'CHEQUE'
                                         ? 'bg-purple-600 hover:bg-purple-700 text-white'
                                         : 'bg-slate-800 hover:bg-slate-900 text-white'
                                 }`}
                             >
                                 {loading ? 'جاري حفظ الفاتورة...' : hasBlockingDuplicateReceipt ? (
                                     '⛔ إشعار بنكي مكرر — لا يمكن الاعتماد'
+                                ) : hasBankSplitMismatch ? (
+                                    '⛔ مبالغ الإشعارات لا تطابق التحويل البنكي'
+                                ) : remainingAmount > 0 ? (
+                                    normalizedPaymentMethod === 'BANK'
+                                        ? `⏳ اعتماد تحويل بنكي جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
+                                        : normalizedPaymentMethod === 'MULTIPLE'
+                                        ? `⏳ اعتماد سداد مجزأ جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
+                                        : `⏳ اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
                                 ) : (
-                                    paymentMethod === 'CASH'
+                                    normalizedPaymentMethod === 'CASH'
                                         ? `✓ اعتماد السداد النقدي (${finalTotal.toLocaleString()} ج.س)`
-                                        : paymentMethod === 'BANK'
+                                        : normalizedPaymentMethod === 'BANK'
                                         ? `💳 اعتماد التحويل البنكي (${effectivePaidAmount.toLocaleString()} ج.س)`
-                                        : paymentMethod === 'CREDIT'
-                                        ? `⏳ اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
-                                        : paymentMethod === 'CHEQUE'
+                                        : normalizedPaymentMethod === 'CHEQUE'
                                         ? `📝 اعتماد السداد بالشيك (${finalTotal.toLocaleString()} ج.س)`
                                         : `✓ اعتماد السداد المجزأ (${effectivePaidAmount.toLocaleString()} ج.س)`
                                 )}
@@ -2299,8 +2436,10 @@ export default function NewSale() {
             {offlineSavedSale && (
                 <div className="hidden print:block p-8 font-sans max-w-2xl mx-auto text-slate-900" dir="rtl">
                     <div className="border-b-2 border-slate-900 pb-4 mb-4 text-center">
-                        <h1 className="text-2xl font-black">مصنع الجودة للمنتجات الحديدية</h1>
-                        <p className="text-sm font-bold text-slate-600">إذن استلام محلي (أوفلاين - حفظ مؤقت)</p>
+                        <h1 className="text-2xl font-black">المصنع السوداني الماليزي</h1>
+                        <p className="text-sm font-bold text-slate-700">
+                            {branches.find(b => b.id === activeBranchId)?.name || 'فرع البيع'} — إذن استلام محلي (أوفلاين - حفظ مؤقت)
+                        </p>
                         <div className="flex justify-between items-center text-xs mt-3 font-bold border-t pt-2">
                             <span>رقم الإذن: <strong className="font-mono text-sm">{offlineSavedSale.localId}</strong></span>
                             <span>التاريخ: {new Date(offlineSavedSale.createdAt).toLocaleDateString('ar-SD')}</span>

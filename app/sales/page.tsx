@@ -248,7 +248,7 @@ export default function SalesList() {
         filteredSales.forEach(sale => {
             const dateStr = new Date(sale.createdAt).toLocaleDateString('ar-SD')
             const timeStr = new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })
-            const branchName = (sale as any).branch?.name || 'الفرع الرئيسي'
+            const branchName = (sale as any).branch?.name || 'فرع الشركة'
             const paymentMethodStr = (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : 'نقدي'
             const financialStatusStr = sale.status === 'PAID' ? 'مسددة' : sale.status === 'CREDIT' ? 'آجلة' : 'عرض سعر'
             const deliveryStatusStr = sale.status === 'QUOTATION' ? '-' : (sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام والصرف' : 'بانتظار الاستلام')
@@ -743,7 +743,7 @@ export default function SalesList() {
                                                 <div className="flex flex-col gap-1">
                                                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md w-fit border border-slate-200/60">
                                                         <Building2 size={12} className="text-indigo-500" />
-                                                        <span>{(sale as any).branch?.name || 'الفرع الرئيسي'}</span>
+                                                        <span>{(sale as any).branch?.name || 'فرع الشركة'}</span>
                                                     </span>
                                                     {(sale as any).dispatchBranch && (sale as any).dispatchBranchId !== sale.branch?.id && (
                                                         <span className="text-[10px] text-amber-700 font-bold">

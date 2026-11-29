@@ -52,42 +52,99 @@ export async function POST(request: Request) {
         )
         const total = Math.max(0, Math.round(subtotal - discount))
 
-        // 2. Payment & Surplus calculation
+        // 2. Payment, Authoritative Bank Receipt Reconciliation & Auto-Classification
+        let paymentMethod: string = json.paymentMethod || 'CASH'
+        let cashAmount = Math.max(0, parseFloat(json.cashAmount || '0') || 0)
+        let bankAmount = Math.max(0, parseFloat(json.bankAmount || '0') || 0)
+        let chequeAmount = Math.max(0, parseFloat(json.chequeAmount || '0') || 0)
+
         let rawPaidAmount = total
         if (status === 'QUOTATION') {
             rawPaidAmount = 0
-        } else if (json.paidAmount !== undefined && json.paidAmount !== null) {
-            rawPaidAmount = Math.round(parseFloat(json.paidAmount))
+            cashAmount = 0
+            bankAmount = 0
+            chequeAmount = 0
+        } else {
+            if (json.paidAmount !== undefined && json.paidAmount !== null) {
+                rawPaidAmount = Math.max(0, Math.round(parseFloat(json.paidAmount) || 0))
+            }
+
+            if (paymentMethod === 'CASH') {
+                cashAmount = rawPaidAmount
+                bankAmount = 0
+                chequeAmount = 0
+            } else if (paymentMethod === 'BANK') {
+                bankAmount = rawPaidAmount
+                cashAmount = 0
+                chequeAmount = 0
+            } else if (paymentMethod === 'CHEQUE') {
+                chequeAmount = rawPaidAmount
+                cashAmount = 0
+                bankAmount = 0
+            } else if (paymentMethod === 'CREDIT') {
+                cashAmount = rawPaidAmount
+                bankAmount = 0
+                chequeAmount = 0
+            } else if (paymentMethod === 'MULTIPLE') {
+                const sumSplit = cashAmount + bankAmount + chequeAmount
+                if (sumSplit === 0 && rawPaidAmount > 0) {
+                    cashAmount = rawPaidAmount
+                }
+            }
+
+            // Reconcile bankAmount against actual entered bankTransfers receipts so underpaid receipts NEVER mark an invoice as PAID!
+            if (paymentMethod === 'BANK' || paymentMethod === 'MULTIPLE') {
+                let parsedTransfers: any[] = []
+                if (json.bankTransfers) {
+                    try {
+                        const rawParsed =
+                            typeof json.bankTransfers === 'string'
+                                ? JSON.parse(json.bankTransfers)
+                                : json.bankTransfers
+                        if (Array.isArray(rawParsed)) parsedTransfers = rawParsed
+                    } catch {}
+                }
+
+                if (parsedTransfers.length > 0) {
+                    const explicitAmountEntries = parsedTransfers.filter(
+                        t => t && t.amount !== '' && t.amount !== undefined && t.amount !== null && !isNaN(Number(t.amount))
+                    )
+                    const sumExplicit = explicitAmountEntries.reduce((s, t) => s + Math.max(0, Number(t.amount) || 0), 0)
+                    // If receipts carry explicit amounts (either > 0 or multiple receipt rows), receipts total is authoritative
+                    if (explicitAmountEntries.length > 0 && (sumExplicit > 0 || parsedTransfers.length > 1)) {
+                        bankAmount = Math.round(sumExplicit)
+                    }
+                }
+            }
+
+            // Recompute rawPaidAmount authoritatively from the reconciled breakdown
+            if (paymentMethod === 'BANK') {
+                rawPaidAmount = Math.round(bankAmount)
+            } else if (paymentMethod === 'MULTIPLE') {
+                rawPaidAmount = Math.round(cashAmount + bankAmount + chequeAmount)
+
+                // Auto-normalize MULTIPLE if only 1 (or 0) payment channel actually has a positive amount
+                const activeChannels =
+                    (cashAmount > 0 ? 1 : 0) +
+                    (bankAmount > 0 ? 1 : 0) +
+                    (chequeAmount > 0 ? 1 : 0)
+                if (activeChannels === 1) {
+                    paymentMethod = bankAmount > 0 ? 'BANK' : cashAmount > 0 ? 'CASH' : 'CHEQUE'
+                } else if (activeChannels === 0) {
+                    paymentMethod = 'CREDIT'
+                }
+            }
         }
 
         const surplusAmount = status !== 'QUOTATION' && rawPaidAmount > total ? Math.round(rawPaidAmount - total) : 0
         const adjustedPaidAmount = status === 'QUOTATION' ? 0 : Math.round(Math.min(rawPaidAmount, total))
         const actualRemainingAmount = status === 'QUOTATION' ? 0 : Math.max(0, total - adjustedPaidAmount)
-        const finalStatus = actualRemainingAmount === 0 && status === 'CREDIT' ? 'PAID' : status
-
-        const paymentMethod = json.paymentMethod || 'CASH'
-        let cashAmount = parseFloat(json.cashAmount || '0')
-        let bankAmount = parseFloat(json.bankAmount || '0')
-        let chequeAmount = parseFloat(json.chequeAmount || '0')
-
-        if (paymentMethod === 'CASH') {
-            cashAmount = rawPaidAmount
-            bankAmount = 0
-            chequeAmount = 0
-        } else if (paymentMethod === 'BANK') {
-            bankAmount = rawPaidAmount
-            cashAmount = 0
-            chequeAmount = 0
-        } else if (paymentMethod === 'CHEQUE') {
-            chequeAmount = rawPaidAmount
-            cashAmount = 0
-            bankAmount = 0
-        } else if (paymentMethod === 'MULTIPLE') {
-            const sumSplit = cashAmount + bankAmount + chequeAmount
-            if (sumSplit === 0 && rawPaidAmount > 0) {
-                cashAmount = rawPaidAmount
-            }
-        }
+        const finalStatus =
+            status === 'QUOTATION'
+                ? 'QUOTATION'
+                : actualRemainingAmount > 0
+                ? 'CREDIT'
+                : 'PAID'
 
         // 3. Same-Day Last-5-Digits Duplicate Bank Receipt Detection
         let validatedTransfers: ReturnType<typeof extractAndValidateTransfers>['transfers'] = []
