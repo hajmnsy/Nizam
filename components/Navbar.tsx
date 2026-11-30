@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package } from 'lucide-react'
+import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
 
@@ -263,6 +263,7 @@ export default function Navbar() {
     const primaryNavLinks = isWarehouseRole
         ? [
               { name: 'عمليات المخزن والتسليم', path: '/warehouse' },
+              { name: 'العربات واللوجستيات', path: '/logistics' },
               { name: 'أرصدة المخزون والفروع', path: '/inventory' },
               { name: 'حركة الأصناف', path: '/reports/items' },
           ]
@@ -270,6 +271,7 @@ export default function Navbar() {
               { name: 'الرئيسية', path: '/' },
               { name: 'المبيعات', path: '/sales' },
               { name: 'المخزن والتسليم', path: '/warehouse' },
+              { name: 'العربات', path: '/logistics' },
               { name: 'الإشعارات البنكية', path: '/bank-receipts' },
               { name: 'الخزنة', path: '/treasury' },
               { name: 'المخزون', path: '/inventory' },

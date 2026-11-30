@@ -538,6 +538,8 @@ model Branch {
   exchangeRateHistory      ExchangeRateHistory[]
   auditLogs                AuditLog[]
   shiftCloses              ShiftClose[]
+  ownedTruckTrips          TruckTrip[]               @relation("TruckOwnerBranch")
+  incomingTruckTrips       TruckTrip[]               @relation("TruckDestinationBranch")
 }
 
 model SaleReturn {
@@ -567,4 +569,63 @@ model SaleReturnItem {
   totalPrice Float
   return     SaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
   product    Product    @relation(fields: [productId], references: [id])
+}
+
+model TruckTrip {
+  id                  Int            @id @default(autoincrement())
+  tripNumber          Int
+  plateNumber         String
+  truckType           String?
+  driverName          String
+  driverPhone         String?
+  origin              String         @default("المصنع السوداني الماليزي")
+  destinationBranchId Int?
+  destinationBranch   Branch?        @relation("TruckDestinationBranch", fields: [destinationBranchId], references: [id], onDelete: SetNull)
+  destinationName     String?
+  cargoDetails        String?        @db.Text
+  weightTons          Float          @default(0)
+  agreedFreightCost   Float          @default(0)
+  status              String         @default("IN_TRANSIT")
+  departedAt          DateTime       @default(now())
+  arrivedAt           DateTime?
+  unloadedAt          DateTime?
+  notes               String?        @db.Text
+  branchId            Int            @default(4)
+  branch              Branch         @relation("TruckOwnerBranch", fields: [branchId], references: [id])
+  createdById         Int?
+  createdByName       String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  payments            TruckPayment[]
+
+  @@index([branchId, departedAt(sort: Desc)])
+  @@index([destinationBranchId])
+  @@index([status])
+  @@index([plateNumber])
+}
+
+model TruckPayment {
+  id              Int       @id @default(autoincrement())
+  tripId          Int
+  trip            TruckTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  category        String    @default("FREIGHT")
+  amount          Float
+  currency        String    @default("SDG")
+  currencyRate    Float     @default(1)
+  paymentMethod   String    @default("CASH")
+  bankName        String?
+  bankRef         String?
+  recipientName   String?
+  notes           String?   @db.Text
+  paidAt          DateTime  @default(now())
+  recordAsExpense Boolean   @default(true)
+  expenseId       Int?
+  paidByUserId    Int?
+  paidByUserName  String?
+  branchId        Int       @default(4)
+  createdAt       DateTime  @default(now())
+
+  @@index([tripId, paidAt(sort: Desc)])
+  @@index([branchId])
+  @@index([category])
 }

@@ -1,0 +1,291 @@
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { recordAuditLog } from '@/lib/audit'
+import { computeTripFinancials, getCategoryMeta, normalizeTripStatus } from '@/lib/logistics'
+
+function parseDateTimeInput(val?: string | null): Date | null {
+    if (!val || !String(val).trim()) return null
+    const str = String(val).trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        return new Date(`${str}T08:00:00.000+02:00`)
+    }
+    const d = new Date(str)
+    return isNaN(d.getTime()) ? null : d
+}
+
+export async function GET(request: Request) {
+    try {
+        const auth = await getAuthContext()
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const { searchParams } = new URL(request.url)
+
+        const statusParam = searchParams.get('status') || 'ALL'
+        const branchParam = searchParams.get('branchId') || 'ALL'
+        const startDateParam = searchParams.get('startDate')
+        const endDateParam = searchParams.get('endDate')
+        const q = (searchParams.get('q') || '').trim()
+
+        const whereClause: any = {}
+
+        if (branchParam && branchParam !== 'ALL') {
+            const bId = parseInt(branchParam, 10)
+            if (!isNaN(bId)) {
+                whereClause.OR = [{ destinationBranchId: bId }, { branchId: bId }]
+            }
+        }
+
+        if (statusParam && statusParam !== 'ALL') {
+            whereClause.status = statusParam
+        }
+
+        if (startDateParam && endDateParam) {
+            whereClause.departedAt = {
+                gte: new Date(`${startDateParam}T00:00:00.000+02:00`),
+                lte: new Date(`${endDateParam}T23:59:59.999+02:00`)
+            }
+        } else if (startDateParam) {
+            whereClause.departedAt = { gte: new Date(`${startDateParam}T00:00:00.000+02:00`) }
+        } else if (endDateParam) {
+            whereClause.departedAt = { lte: new Date(`${endDateParam}T23:59:59.999+02:00`) }
+        }
+
+        if (q) {
+            const numQ = parseInt(q.replace(/[^\d]/g, ''), 10)
+            const searchOr: any[] = [
+                { plateNumber: { contains: q, mode: 'insensitive' } },
+                { driverName: { contains: q, mode: 'insensitive' } },
+                { driverPhone: { contains: q, mode: 'insensitive' } },
+                { cargoDetails: { contains: q, mode: 'insensitive' } },
+                { destinationName: { contains: q, mode: 'insensitive' } },
+                { origin: { contains: q, mode: 'insensitive' } },
+                { truckType: { contains: q, mode: 'insensitive' } }
+            ]
+            if (!isNaN(numQ) && numQ > 0) {
+                searchOr.push({ tripNumber: numQ })
+            }
+            if (whereClause.OR) {
+                whereClause.AND = [{ OR: whereClause.OR }, { OR: searchOr }]
+                delete whereClause.OR
+            } else {
+                whereClause.OR = searchOr
+            }
+        }
+
+        const trips = await prisma.truckTrip.findMany({
+            where: whereClause,
+            include: {
+                destinationBranch: { select: { id: true, name: true, code: true } },
+                branch: { select: { id: true, name: true, code: true } },
+                payments: { orderBy: { paidAt: 'asc' } }
+            },
+            orderBy: [{ departedAt: 'desc' }, { id: 'desc' }],
+            take: 300
+        })
+
+        const enriched = trips.map(t => ({
+            ...t,
+            financials: computeTripFinancials(t)
+        }))
+
+        const summary = {
+            totalTrips: enriched.length,
+            loadingCount: enriched.filter(t => t.status === 'LOADING').length,
+            inTransitCount: enriched.filter(t => t.status === 'IN_TRANSIT').length,
+            arrivedCount: enriched.filter(t => t.status === 'ARRIVED').length,
+            unloadedCount: enriched.filter(t => t.status === 'UNLOADED').length,
+            settledCount: enriched.filter(t => t.status === 'SETTLED').length,
+            totalAgreedFreightSDG: enriched.reduce((s, t) => s + t.financials.agreedFreightSDG, 0),
+            totalPaidFreightSDG: enriched.reduce((s, t) => s + t.financials.paidFreightSDG, 0),
+            totalRemainingFreightSDG: enriched.reduce((s, t) => s + t.financials.remainingFreightSDG, 0),
+            totalWeighbridgeSDG: enriched.reduce((s, t) => s + t.financials.weighbridgeSDG, 0),
+            totalFuelSDG: enriched.reduce((s, t) => s + t.financials.fuelSDG, 0),
+            totalExtrasSDG: enriched.reduce((s, t) => s + t.financials.extrasTotalSDG, 0),
+            totalPaidToDriversSDG: enriched.reduce((s, t) => s + t.financials.totalPaidToDriverSDG, 0),
+            totalTripCostSDG: enriched.reduce((s, t) => s + t.financials.totalTripCostSDG, 0),
+            activeBranchId
+        }
+
+        return NextResponse.json({ trips: enriched, summary })
+    } catch (error) {
+        console.error('Error fetching truck trips:', error)
+        return NextResponse.json({ error: 'فشل تحميل سجل العربات والرحلات اللوجستية' }, { status: 500 })
+    }
+}
+
+export async function POST(request: Request) {
+    try {
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const json = await request.json()
+
+        const plateNumber = String(json.plateNumber || '').trim()
+        const driverName = String(json.driverName || '').trim()
+
+        if (!plateNumber || !driverName) {
+            return NextResponse.json(
+                { error: 'رقم لوحة العربة واسم السائق مطلوبان' },
+                { status: 400 }
+            )
+        }
+
+        const destinationBranchId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
+        let destinationName = json.destinationName ? String(json.destinationName).trim() : null
+        if (destinationBranchId && !destinationName) {
+            const b = await prisma.branch.findUnique({ where: { id: destinationBranchId }, select: { name: true } })
+            if (b) destinationName = b.name
+        }
+
+        const departedAt = parseDateTimeInput(json.departedAt) || new Date()
+        const arrivedAt = parseDateTimeInput(json.arrivedAt)
+        const unloadedAt = parseDateTimeInput(json.unloadedAt)
+
+        const agreedFreightCost = Math.max(0, Math.round(parseFloat(json.agreedFreightCost || '0') || 0))
+        const weightTons = Math.max(0, parseFloat(json.weightTons || '0') || 0)
+
+        let status = normalizeTripStatus(json.status)
+        if (!json.status) {
+            if (unloadedAt) status = 'UNLOADED'
+            else if (arrivedAt) status = 'ARRIVED'
+            else status = 'IN_TRANSIT'
+        }
+
+        // Optional initial payment(s) handed to driver upon departure
+        const initialPaymentsRaw: any[] = Array.isArray(json.initialPayments)
+            ? json.initialPayments
+            : parseFloat(json.initialPaymentAmount || '0') > 0
+            ? [
+                  {
+                      category: json.initialPaymentCategory || 'FREIGHT',
+                      amount: parseFloat(json.initialPaymentAmount),
+                      paymentMethod: json.initialPaymentMethod || 'CASH',
+                      bankName: json.initialPaymentBankName || null,
+                      bankRef: json.initialPaymentBankRef || null,
+                      notes: json.initialPaymentNotes || 'دفعة عند التحرك من المصنع',
+                      recordAsExpense: json.recordAsExpense !== false
+                  }
+              ]
+            : []
+
+        const created = await prisma.$transaction(async tx => {
+            const agg = await tx.truckTrip.aggregate({ _max: { tripNumber: true } })
+            const tripNumber = (agg._max.tripNumber || 0) + 1
+
+            const trip = await tx.truckTrip.create({
+                data: {
+                    tripNumber,
+                    plateNumber,
+                    truckType: json.truckType ? String(json.truckType).trim() : null,
+                    driverName,
+                    driverPhone: json.driverPhone ? String(json.driverPhone).trim() : null,
+                    origin: json.origin ? String(json.origin).trim() : 'المصنع السوداني الماليزي',
+                    destinationBranchId,
+                    destinationName,
+                    cargoDetails: json.cargoDetails ? String(json.cargoDetails).trim() : null,
+                    weightTons,
+                    agreedFreightCost,
+                    status,
+                    departedAt,
+                    arrivedAt,
+                    unloadedAt,
+                    notes: json.notes ? String(json.notes).trim() : null,
+                    branchId,
+                    createdById: auth?.userId ?? null,
+                    createdByName: auth?.displayName ?? null
+                }
+            })
+
+            for (const p of initialPaymentsRaw) {
+                const amt = Math.round(parseFloat(p.amount) || 0)
+                if (amt <= 0) continue
+                const cat = String(p.category || 'FREIGHT')
+                const catMeta = getCategoryMeta(cat)
+                const method = p.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+                const recordAsExpense = p.recordAsExpense !== false
+                const paidAt = parseDateTimeInput(p.paidAt) || departedAt
+
+                let expenseId: number | null = null
+                if (recordAsExpense) {
+                    const exp = await tx.expense.create({
+                        data: {
+                            description: `لوجستيات عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${p.notes ? ` (${p.notes})` : ''}`,
+                            amount: amt,
+                            paymentMethod: method,
+                            category: 'ترحيل ولوجستيات',
+                            date: paidAt,
+                            createdById: auth?.userId ?? null,
+                            branchId
+                        }
+                    })
+                    expenseId = exp.id
+                }
+
+                await tx.truckPayment.create({
+                    data: {
+                        tripId: trip.id,
+                        category: cat,
+                        amount: amt,
+                        currency: p.currency || 'SDG',
+                        currencyRate: parseFloat(p.currencyRate || '1') || 1,
+                        paymentMethod: method,
+                        bankName: method === 'BANK' ? (p.bankName || null) : null,
+                        bankRef: method === 'BANK' ? (p.bankRef || null) : null,
+                        recipientName: p.recipientName ? String(p.recipientName).trim() : driverName,
+                        notes: p.notes ? String(p.notes).trim() : null,
+                        paidAt,
+                        recordAsExpense,
+                        expenseId,
+                        paidByUserId: auth?.userId ?? null,
+                        paidByUserName: auth?.displayName ?? null,
+                        branchId
+                    }
+                })
+            }
+
+            // Notify destination branch warehouse if targeted to a branch
+            if (destinationBranchId) {
+                await tx.notification.create({
+                    data: {
+                        title: `🚛 عربة في الطريق من المصنع — رحلة #${tripNumber}`,
+                        message: `تحركت العربة (${plateNumber}) بقيادة السائق (${driverName}) متجهة إلى (${destinationName || 'الفرع'})${trip.cargoDetails ? ` — الحمولة: ${trip.cargoDetails}` : ''}.`,
+                        type: 'INFO',
+                        branchId: destinationBranchId
+                    }
+                })
+            }
+
+            return tx.truckTrip.findUnique({
+                where: { id: trip.id },
+                include: {
+                    destinationBranch: { select: { id: true, name: true, code: true } },
+                    branch: { select: { id: true, name: true, code: true } },
+                    payments: { orderBy: { paidAt: 'asc' } }
+                }
+            })
+        })
+
+        await recordAuditLog({
+            action: 'CREATE_TRUCK_TRIP',
+            severity: 'INFO',
+            entityType: 'TRUCK_TRIP',
+            entityId: created?.id ?? '',
+            summary: `تسجيل تحرك عربة #${created?.tripNumber} (لوحة: ${plateNumber} — السائق: ${driverName}) إلى (${destinationName || 'الوجهة'}) بواسطة (${auth?.displayName || 'الموظف'})`,
+            auth,
+            branchId
+        })
+
+        return NextResponse.json(
+            {
+                ...created,
+                financials: computeTripFinancials(created || {})
+            },
+            { status: 201 }
+        )
+    } catch (error: any) {
+        console.error('Error creating truck trip:', error)
+        return NextResponse.json({ error: 'فشل تسجيل رحلة العربة', details: error.message }, { status: 500 })
+    }
+}
