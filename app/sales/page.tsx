@@ -29,48 +29,84 @@ interface Sale {
     items: any[]
 }
 
+type DatePreset = 'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL' | 'SINGLE_DAY' | 'CUSTOM_RANGE'
+
+function formatLocalYMD(d: Date): string {
+    const year = d.getFullYear()
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+}
+
+function shiftLocalYMD(ymd: string, deltaDays: number): string {
+    const [y, m, d] = ymd.split('-').map(Number)
+    const dt = new Date(y, (m || 1) - 1, d || 1)
+    dt.setDate(dt.getDate() + deltaDays)
+    return formatLocalYMD(dt)
+}
+
+function normalizeSearchDigits(val: string): string {
+    const arabic = '٠١٢٣٤٥٦٧٨٩'
+    const eastern = '۰۱۲۳۴۵۶۷۸۹'
+    let out = val || ''
+    for (let i = 0; i < 10; i++) {
+        out = out.replace(new RegExp(arabic[i], 'g'), String(i)).replace(new RegExp(eastern[i], 'g'), String(i))
+    }
+    return out
+}
+
 export default function SalesList() {
-    // Default to today in YYYY-MM-DD local format
-    const getTodayLocal = () => {
-        const d = new Date()
-        const offset = d.getTimezoneOffset()
-        const local = new Date(d.getTime() - (offset * 60 * 1000))
-        return local.toISOString().split('T')[0]
+    const getTodayLocal = () => formatLocalYMD(new Date())
+    const getMonthStartLocal = () => {
+        const now = new Date()
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
     }
 
     const [sales, setSales] = useState<Sale[]>([])
     const [loading, setLoading] = useState(true)
-    const [tab, setTab] = useState<'ALL' | 'PAID' | 'CREDIT' | 'QUOTATION'>('PAID')
-    const [date, setDate] = useState<string>(getTodayLocal())
-    const [startDate, setStartDate] = useState<string>('')
-    const [endDate, setEndDate] = useState<string>('')
+    const [tab, setTab] = useState<'ALL' | 'PAID' | 'CREDIT' | 'QUOTATION'>('ALL')
+    const [datePreset, setDatePreset] = useState<DatePreset>('THIS_MONTH')
+    const [date, setDate] = useState<string>('')
+    const [startDate, setStartDate] = useState<string>(getMonthStartLocal())
+    const [endDate, setEndDate] = useState<string>(getTodayLocal())
     const [customerFilter, setCustomerFilter] = useState<string>('')
     const [searchTerm, setSearchTerm] = useState<string>('')
 
-    // Branch Filter State
+    // Branch Filter State ('ALL' for Admin default, locked to staff branch for Cashier/Warehouse)
     const [branches, setBranches] = useState<any[]>([])
-    const [selectedBranchId, setSelectedBranchId] = useState<string>('')
+    const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL')
     const [currentUser, setCurrentUser] = useState<any>(null)
+    const [authReady, setAuthReady] = useState<boolean>(false)
 
     useEffect(() => {
-        // Fetch current user and branches
         Promise.all([
-            fetch('/api/auth/me').then(r => r.json()),
-            fetch('/api/branches').then(r => r.json())
+            fetch('/api/auth/me', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+            fetch('/api/branches', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
         ]).then(([userData, branchesData]) => {
-            if (!userData.error) setCurrentUser(userData)
+            if (userData && !userData.error) {
+                setCurrentUser(userData)
+                if (userData.role !== 'ADMIN' && userData.branchId) {
+                    setSelectedBranchId(String(userData.branchId))
+                } else {
+                    setSelectedBranchId('ALL')
+                }
+            }
             if (Array.isArray(branchesData)) setBranches(branchesData)
-        }).catch(console.error)
+            setAuthReady(true)
+        }).catch(() => setAuthReady(true))
 
         const params = new URLSearchParams(window.location.search)
         const cust = params.get('customer')
         if (cust) {
             setCustomerFilter(cust)
-            setDate('') // Clear date filter to show all invoices for the customer
-            setTab('ALL') // Switch to ALL tab to show all their invoices regardless of status
+            setDatePreset('ALL')
+            setDate('')
+            setStartDate('')
+            setEndDate('')
+            setTab('ALL')
         }
     }, [])
-    
+
     // Quick Payment State
     const [paymentModalOpen, setPaymentModalOpen] = useState(false)
     const [selectedSale, setSelectedSale] = useState<Sale | null>(null)
@@ -83,80 +119,123 @@ export default function SalesList() {
     const [selectedDeliverySale, setSelectedDeliverySale] = useState<Sale | null>(null)
 
     const changeDateByDays = (days: number) => {
-        const base = date || getTodayLocal()
-        const currentDate = new Date(base)
-        currentDate.setDate(currentDate.getDate() + days)
-        const newDateStr = currentDate.toISOString().split('T')[0]
+        const base = date || endDate || getTodayLocal()
+        const newDateStr = shiftLocalYMD(base, days)
+        const todayStr = getTodayLocal()
+        const yesterdayStr = shiftLocalYMD(todayStr, -1)
         setDate(newDateStr)
-        setStartDate('')
-        setEndDate('')
+        setStartDate(newDateStr)
+        setEndDate(newDateStr)
+        if (newDateStr === todayStr) setDatePreset('TODAY')
+        else if (newDateStr === yesterdayStr) setDatePreset('YESTERDAY')
+        else setDatePreset('SINGLE_DAY')
     }
 
-    // Date Presets
+    // Date Presets (timezone-safe local YYYY-MM-DD)
     const setTodayPreset = () => {
-        setDate(getTodayLocal())
-        setStartDate('')
-        setEndDate('')
+        const todayStr = getTodayLocal()
+        setDatePreset('TODAY')
+        setDate(todayStr)
+        setStartDate(todayStr)
+        setEndDate(todayStr)
     }
 
     const setYesterdayPreset = () => {
-        const y = new Date()
-        y.setDate(y.getDate() - 1)
-        const offset = y.getTimezoneOffset()
-        const localY = new Date(y.getTime() - (offset * 60 * 1000)).toISOString().split('T')[0]
-        setDate(localY)
-        setStartDate('')
-        setEndDate('')
+        const yStr = shiftLocalYMD(getTodayLocal(), -1)
+        setDatePreset('YESTERDAY')
+        setDate(yStr)
+        setStartDate(yStr)
+        setEndDate(yStr)
     }
 
     const setThisWeekPreset = () => {
         const now = new Date()
         const day = now.getDay() // 0 = Sunday
         const diff = (day + 1) % 7 // Saturday as week start in Sudan
-        const start = new Date(now)
-        start.setDate(now.getDate() - diff)
-        const offset = now.getTimezoneOffset()
-        const startStr = new Date(start.getTime() - (offset * 60 * 1000)).toISOString().split('T')[0]
-        const endStr = new Date(now.getTime() - (offset * 60 * 1000)).toISOString().split('T')[0]
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff)
+        setDatePreset('THIS_WEEK')
         setDate('')
-        setStartDate(startStr)
-        setEndDate(endStr)
+        setStartDate(formatLocalYMD(start))
+        setEndDate(getTodayLocal())
     }
 
     const setThisMonthPreset = () => {
-        const now = new Date()
-        const year = now.getFullYear()
-        const month = String(now.getMonth() + 1).padStart(2, '0')
-        const startStr = `${year}-${month}-01`
-        const offset = now.getTimezoneOffset()
-        const endStr = new Date(now.getTime() - (offset * 60 * 1000)).toISOString().split('T')[0]
+        setDatePreset('THIS_MONTH')
         setDate('')
-        setStartDate(startStr)
-        setEndDate(endStr)
+        setStartDate(getMonthStartLocal())
+        setEndDate(getTodayLocal())
     }
 
     const setAllTimePreset = () => {
+        setDatePreset('ALL')
         setDate('')
         setStartDate('')
         setEndDate('')
     }
 
+    const handleStartDateChange = (val: string) => {
+        setDate('')
+        setStartDate(val)
+        if (!val && !endDate) {
+            setDatePreset('ALL')
+        } else if (val && endDate && val === endDate) {
+            setDate(val)
+            setDatePreset('SINGLE_DAY')
+        } else {
+            setDatePreset('CUSTOM_RANGE')
+        }
+    }
+
+    const handleEndDateChange = (val: string) => {
+        setDate('')
+        setEndDate(val)
+        if (!startDate && !val) {
+            setDatePreset('ALL')
+        } else if (startDate && val && startDate === val) {
+            setDate(val)
+            setDatePreset('SINGLE_DAY')
+        } else {
+            setDatePreset('CUSTOM_RANGE')
+        }
+    }
+
+    const resetAllFilters = () => {
+        setSearchTerm('')
+        setTab('ALL')
+        setDeliveryTab('ALL')
+        setCustomerFilter('')
+        setThisMonthPreset()
+        if (currentUser?.role === 'ADMIN') {
+            setSelectedBranchId('ALL')
+        }
+    }
+
     const refreshSales = () => {
+        if (!authReady) return
         setLoading(true)
-        let queryParams = `status=${tab}`
-        if (startDate && endDate) {
-            queryParams += `&startDate=${startDate}&endDate=${endDate}`
-        } else if (date) {
-            queryParams += `&date=${date}`
+        // Always fetch ALL statuses for the selected period & branch so EVERY status tab shows accurate live counts!
+        const params = new URLSearchParams()
+        params.set('status', 'ALL')
+        if (datePreset !== 'ALL') {
+            if (startDate && endDate) {
+                params.set('startDate', startDate)
+                params.set('endDate', endDate)
+            } else if (startDate) {
+                params.set('startDate', startDate)
+            } else if (endDate) {
+                params.set('endDate', endDate)
+            } else if (date) {
+                params.set('date', date)
+            }
         }
         if (customerFilter) {
-            queryParams += `&customer=${encodeURIComponent(customerFilter)}`
+            params.set('customer', customerFilter)
         }
         if (selectedBranchId) {
-            queryParams += `&branchId=${selectedBranchId}`
+            params.set('branchId', selectedBranchId)
         }
 
-        fetch(`/api/sales?${queryParams}`, { cache: 'no-store' })
+        fetch(`/api/sales?${params.toString()}`, { cache: 'no-store' })
             .then(res => res.json())
             .then(data => {
                 setSales(Array.isArray(data) ? data : [])
@@ -170,14 +249,77 @@ export default function SalesList() {
 
     useEffect(() => {
         refreshSales()
-    }, [tab, date, startDate, endDate, customerFilter, selectedBranchId])
+    }, [authReady, datePreset, date, startDate, endDate, customerFilter, selectedBranchId])
 
-    // Delivery KPI Metrics across current active query
+    // Step 1: Client-side Instant Search Filter (Arabic digits normalized, searches invoice #, customer, branch, items, bankRef & bankTransfers JSON, cheque)
+    const searchMatchedSales = useMemo(() => {
+        const rawTerm = searchTerm.trim()
+        if (!rawTerm) return sales
+        const normalizedTerm = normalizeSearchDigits(rawTerm).toLowerCase()
+        const numericTerm = normalizedTerm.replace(/^#/, '').trim()
+
+        return sales.filter(s => {
+            const invStr = (s.invoiceNumber?.toString() || '').toLowerCase()
+            const idStr = s.id.toString()
+            const invMatch =
+                invStr.includes(numericTerm) ||
+                idStr.includes(numericTerm) ||
+                `#${invStr}`.includes(normalizedTerm)
+            const custMatch = (s.customer || '').toLowerCase().includes(normalizedTerm)
+            const branchMatch =
+                ((s as any).branch?.name || '').toLowerCase().includes(normalizedTerm) ||
+                ((s as any).dispatchBranch?.name || '').toLowerCase().includes(normalizedTerm)
+            const itemMatch = s.items?.some((it: any) =>
+                (it.product?.name || '').toLowerCase().includes(normalizedTerm) ||
+                (it.dispatchBranch?.name || '').toLowerCase().includes(normalizedTerm)
+            )
+            const bankRefStr = normalizeSearchDigits((s as any).bankRef || '').toLowerCase()
+            const bankNameStr = ((s as any).bankName || '').toLowerCase()
+            const bankTransfersStr = normalizeSearchDigits((s as any).bankTransfers || '').toLowerCase()
+            const chequeStr = normalizeSearchDigits((s as any).chequeNumber || '').toLowerCase()
+            const totalStr = String(s.total || '')
+            const deliveryByMatch = (s.deliveredBy || '').toLowerCase().includes(normalizedTerm)
+
+            return (
+                invMatch ||
+                custMatch ||
+                branchMatch ||
+                itemMatch ||
+                bankRefStr.includes(numericTerm) ||
+                bankNameStr.includes(normalizedTerm) ||
+                bankTransfersStr.includes(numericTerm) ||
+                chequeStr.includes(numericTerm) ||
+                totalStr.includes(numericTerm) ||
+                deliveryByMatch
+            )
+        })
+    }, [sales, searchTerm])
+
+    // Accurate Status Tab Counts (reflects ALL statuses in current period + search simultaneously!)
+    const tabCounts = useMemo(() => {
+        let paid = 0
+        let credit = 0
+        let quotation = 0
+        searchMatchedSales.forEach(s => {
+            if (s.status === 'PAID') paid++
+            else if (s.status === 'CREDIT') credit++
+            else if (s.status === 'QUOTATION') quotation++
+        })
+        return { all: searchMatchedSales.length, paid, credit, quotation }
+    }, [searchMatchedSales])
+
+    // Step 2: Filter by Financial Status Tab
+    const statusFilteredSales = useMemo(() => {
+        if (tab === 'ALL') return searchMatchedSales
+        return searchMatchedSales.filter(s => s.status === tab)
+    }, [searchMatchedSales, tab])
+
+    // Delivery KPI Metrics across current active status & search
     const deliveryKPI = useMemo(() => {
         let pending = 0
         let partial = 0
         let delivered = 0
-        sales.forEach(s => {
+        statusFilteredSales.forEach(s => {
             if (s.status !== 'QUOTATION') {
                 if (s.deliveryStatus === 'DELIVERED') delivered++
                 else if (s.deliveryStatus === 'PARTIAL') partial++
@@ -185,12 +327,11 @@ export default function SalesList() {
             }
         })
         return { pending, partial, delivered }
-    }, [sales])
+    }, [statusFilteredSales])
 
-    // Client-side Instant Filter (by invoice #, customer name, item name, bank ref, delivery status)
+    // Step 3: Filter by Delivery Status Sub-Tab
     const filteredSales = useMemo(() => {
-        return sales.filter(s => {
-            // Delivery Tab Filter
+        return statusFilteredSales.filter(s => {
             if (deliveryTab === 'PENDING') {
                 if (s.status === 'QUOTATION' || s.deliveryStatus === 'DELIVERED' || s.deliveryStatus === 'PARTIAL') return false
             } else if (deliveryTab === 'PARTIAL') {
@@ -198,17 +339,9 @@ export default function SalesList() {
             } else if (deliveryTab === 'DELIVERED') {
                 if (s.deliveryStatus !== 'DELIVERED') return false
             }
-
-            if (!searchTerm.trim()) return true
-            const term = searchTerm.trim().toLowerCase()
-            const invMatch = (s.invoiceNumber?.toString() || '').includes(term) || s.id.toString().includes(term)
-            const custMatch = (s.customer || '').toLowerCase().includes(term)
-            const itemMatch = s.items?.some((it: any) => (it.product?.name || '').toLowerCase().includes(term))
-            const bankRefMatch = ((s as any).bankRef || '').toLowerCase().includes(term)
-            const deliveryByMatch = (s.deliveredBy || '').toLowerCase().includes(term)
-            return invMatch || custMatch || itemMatch || bankRefMatch || deliveryByMatch
+            return true
         })
-    }, [sales, searchTerm, deliveryTab])
+    }, [statusFilteredSales, deliveryTab])
 
     // Live KPI Metrics
     const kpi = useMemo(() => {
@@ -434,159 +567,266 @@ export default function SalesList() {
                     </div>
                 </div>
 
-                {/* 2. Comprehensive Filter & Search Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                    
-                    {/* Top Row: Live Search Input + Branch Selector + Date Presets */}
-                    <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
-                        
+                {/* 2. Comprehensive Filter, Search & Date Range Bar */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3.5">
+
+                    {/* Row 1: Wide Search Box + Branch Selector + Refresh */}
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
                         {/* Instant Search Box */}
                         <div className="relative flex-1">
-                            <Search size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input 
+                            <Search size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                            <input
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="🔍 بحث فوري برقم الفاتورة، اسم العميل، الصنف، أو مرجع بنكك..."
-                                className="w-full pr-10 pl-9 py-2.5 bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                placeholder="ابحث برقم الفاتورة، اسم العميل، الصنف، الفرع، أو آخر 5 أرقام من إشعار بنكك..."
+                                className="w-full h-11 pr-10 pl-28 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                             />
                             {searchTerm && (
-                                <button 
-                                    onClick={() => setSearchTerm('')}
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-                                >
-                                    <X size={14} />
-                                </button>
+                                <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                                    <span className="text-[11px] font-black font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded-md">
+                                        {filteredSales.length} نتيجة
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearchTerm('')}
+                                        className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-1 rounded-lg transition-colors"
+                                        title="مسح البحث"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                </div>
                             )}
                         </div>
 
-                        {/* Branch Selector (if multiple branches exist) */}
-                        {branches.length > 1 && (
-                            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
-                                <Building2 size={15} className="text-slate-500" />
+                        {/* Branch Filter (Admin chooses ALL or any branch; Staff sees their branch badge) */}
+                        {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
+                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-300 rounded-xl px-3 shrink-0">
+                                <Building2 size={16} className="text-indigo-600 shrink-0" />
                                 <select
                                     value={selectedBranchId}
                                     onChange={(e) => setSelectedBranchId(e.target.value)}
-                                    className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                                    className="bg-transparent text-xs sm:text-sm font-black text-slate-800 outline-none cursor-pointer min-w-[130px]"
                                 >
-                                    <option value="">🏢 كل الفروع</option>
+                                    <option value="ALL">🏢 كل الفروع</option>
                                     {branches.map(b => (
-                                        <option key={b.id} value={b.id}>{b.name}</option>
+                                        <option key={b.id} value={String(b.id)}>{b.name}</option>
                                     ))}
                                 </select>
                             </div>
-                        )}
+                        ) : currentUser?.branch?.name ? (
+                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-200 rounded-xl px-3 shrink-0 text-xs font-black text-slate-700">
+                                <Building2 size={15} className="text-indigo-600 shrink-0" />
+                                <span>{currentUser.branch.name}</span>
+                            </div>
+                        ) : null}
 
-                        {/* Date Navigation & Presets */}
-                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                            <div className="flex items-center bg-slate-50 rounded-xl border border-slate-200 p-1 gap-1">
+                        <button
+                            type="button"
+                            onClick={refreshSales}
+                            disabled={loading}
+                            className="h-11 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                            title="تحديث قائمة المبيعات"
+                        >
+                            <RefreshCw size={15} className={loading ? 'animate-spin text-blue-600' : ''} />
+                            <span className="hidden sm:inline">تحديث</span>
+                        </button>
+                    </div>
+
+                    {/* Row 2: Dedicated Spacious Date Range Bar (شريط المدة) */}
+                    <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                        {/* Quick Period Presets */}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-black text-slate-700 flex items-center gap-1 ml-1 shrink-0">
+                                <Calendar size={15} className="text-blue-600" />
+                                <span>المدة:</span>
+                            </span>
+                            <div className="flex items-center bg-white rounded-xl border border-slate-200 p-1 gap-1 flex-wrap shadow-2xs">
                                 <button
+                                    type="button"
                                     onClick={setTodayPreset}
-                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${date === getTodayLocal() && !startDate ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'}`}
+                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                        datePreset === 'TODAY'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
                                 >
                                     اليوم
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={setYesterdayPreset}
-                                    className="px-2.5 py-1 text-xs font-bold rounded-lg text-slate-600 hover:bg-slate-200/60 transition-all"
+                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                        datePreset === 'YESTERDAY'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
                                 >
                                     أمس
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={setThisWeekPreset}
-                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${startDate && !date ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'}`}
+                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                        datePreset === 'THIS_WEEK'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
                                 >
                                     هذا الأسبوع
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={setThisMonthPreset}
-                                    className="px-2.5 py-1 text-xs font-bold rounded-lg text-slate-600 hover:bg-slate-200/60 transition-all"
+                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                        datePreset === 'THIS_MONTH'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
                                 >
                                     هذا الشهر
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={setAllTimePreset}
-                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${!date && !startDate ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'}`}
+                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
+                                        datePreset === 'ALL'
+                                            ? 'bg-slate-900 text-white shadow-xs'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
                                 >
-                                    الكل
+                                    كل التواريخ
                                 </button>
                             </div>
+                        </div>
 
-                            {/* Specific Date Picker with Prev/Next */}
-                            <div className="flex items-center bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                        {/* Custom From/To Date Pickers + Day Stepper */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5">
+                                <label className="text-[11px] font-black text-slate-600 shrink-0">من:</label>
+                                <input
+                                    type="date"
+                                    value={startDate}
+                                    onChange={(e) => handleStartDateChange(e.target.value)}
+                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
+                                />
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <label className="text-[11px] font-black text-slate-600 shrink-0">إلى:</label>
+                                <input
+                                    type="date"
+                                    value={endDate}
+                                    onChange={(e) => handleEndDateChange(e.target.value)}
+                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
+                                />
+                            </div>
+
+                            {/* Quick +/- 1 Day Stepper */}
+                            <div className="flex items-center bg-white rounded-lg border border-slate-300 overflow-hidden shadow-2xs">
                                 <button
+                                    type="button"
                                     onClick={() => changeDateByDays(1)}
-                                    className="p-2 text-slate-500 hover:bg-slate-200/60 transition-colors border-l border-slate-200"
+                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors border-l border-slate-200"
                                     title="اليوم التالي"
                                 >
                                     <ChevronRight size={15} />
                                 </button>
-                                <input
-                                    type="date"
-                                    value={date}
-                                    onChange={(e) => {
-                                        setDate(e.target.value)
-                                        setStartDate('')
-                                        setEndDate('')
-                                    }}
-                                    className="border-none px-2 py-1 text-xs font-bold text-slate-800 outline-none w-28 bg-transparent"
-                                />
                                 <button
+                                    type="button"
                                     onClick={() => changeDateByDays(-1)}
-                                    className="p-2 text-slate-500 hover:bg-slate-200/60 transition-colors border-r border-slate-200"
+                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors"
                                     title="اليوم السابق"
                                 >
                                     <ChevronLeft size={15} />
                                 </button>
                             </div>
+
+                            {searchTerm.trim() && datePreset !== 'ALL' && (
+                                <button
+                                    type="button"
+                                    onClick={setAllTimePreset}
+                                    className="h-9 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black transition-colors shadow-2xs"
+                                >
+                                    بحث في كل التواريخ
+                                </button>
+                            )}
                         </div>
                     </div>
 
-                    {/* Bottom Row: Status Tabs */}
-                    <div className="flex gap-1.5 border-t border-slate-100 pt-3 overflow-x-auto">
-                        <button
-                            onClick={() => setTab('PAID')}
-                            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${tab === 'PAID'
-                                ? 'bg-emerald-600 text-white shadow-sm'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    {/* Row 3: Financial Status Tabs (With Real Live Counts on ALL Tabs) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <div className="flex gap-1.5 overflow-x-auto">
+                            <button
+                                type="button"
+                                onClick={() => setTab('ALL')}
+                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                                    tab === 'ALL'
+                                        ? 'bg-slate-900 text-white shadow-sm'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
-                        >
-                            <CheckCircle size={14} />
-                            <span>الفواتير المسددة</span>
-                            <span className="bg-white/20 px-1.5 py-0.2 rounded-full text-[10px]">{kpi.paidCount}</span>
-                        </button>
-                        <button
-                            onClick={() => setTab('CREDIT')}
-                            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${tab === 'CREDIT'
-                                ? 'bg-amber-600 text-white shadow-sm'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            >
+                                <span>الكل</span>
+                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                                    {tabCounts.all}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTab('PAID')}
+                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                                    tab === 'PAID'
+                                        ? 'bg-emerald-600 text-white shadow-sm'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
-                        >
-                            <Clock size={14} />
-                            <span>المبيعات الآجلة</span>
-                            <span className="bg-white/20 px-1.5 py-0.2 rounded-full text-[10px]">{kpi.creditCount}</span>
-                        </button>
-                        <button
-                            onClick={() => setTab('QUOTATION')}
-                            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${tab === 'QUOTATION'
-                                ? 'bg-blue-600 text-white shadow-sm'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            >
+                                <CheckCircle size={14} />
+                                <span>الفواتير المسددة</span>
+                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'PAID' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                                    {tabCounts.paid}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTab('CREDIT')}
+                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                                    tab === 'CREDIT'
+                                        ? 'bg-amber-600 text-white shadow-sm'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
-                        >
-                            <FileText size={14} />
-                            <span>عروض الأسعار</span>
-                            <span className="bg-white/20 px-1.5 py-0.2 rounded-full text-[10px]">{kpi.quotationCount}</span>
-                        </button>
-                        <button
-                            onClick={() => setTab('ALL')}
-                            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${tab === 'ALL'
-                                ? 'bg-slate-800 text-white shadow-sm'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            >
+                                <Clock size={14} />
+                                <span>المبيعات الآجلة</span>
+                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'CREDIT' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}`}>
+                                    {tabCounts.credit}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTab('QUOTATION')}
+                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                                    tab === 'QUOTATION'
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
-                        >
-                            <span>الكل</span>
-                            <span className="bg-white/20 px-1.5 py-0.2 rounded-full text-[10px]">{kpi.totalCount}</span>
-                        </button>
+                            >
+                                <FileText size={14} />
+                                <span>عروض الأسعار</span>
+                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'QUOTATION' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'}`}>
+                                    {tabCounts.quotation}
+                                </span>
+                            </button>
+                        </div>
+
+                        {(searchTerm || tab !== 'ALL' || deliveryTab !== 'ALL' || datePreset !== 'THIS_MONTH' || (currentUser?.role === 'ADMIN' && selectedBranchId !== 'ALL')) && (
+                            <button
+                                type="button"
+                                onClick={resetAllFilters}
+                                className="text-[11px] font-black text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
+                            >
+                                <RotateCcw size={12} />
+                                <span>إعادة ضبط الفلاتر</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Delivery Status Sub-Tabs */}
@@ -675,7 +915,7 @@ export default function SalesList() {
                         <button 
                             onClick={() => {
                                 setCustomerFilter('')
-                                setDate(getTodayLocal())
+                                setThisMonthPreset()
                                 window.history.replaceState({}, '', '/sales')
                             }} 
                             className="text-emerald-600 hover:bg-emerald-100 p-1.5 rounded-full transition-colors"
@@ -715,10 +955,38 @@ export default function SalesList() {
                                 ) : filteredSales.length === 0 ? (
                                     <tr>
                                         <td colSpan={9} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-2">
+                                            <div className="flex flex-col items-center justify-center gap-3">
                                                 <FileText size={42} className="opacity-40" />
-                                                <span className="font-bold text-sm text-slate-600">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
-                                                <span className="text-xs text-slate-400">جرّب تغيير التاريخ أو تفريغ شريط البحث</span>
+                                                <span className="font-black text-sm text-slate-700">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
+                                                <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                                                    {datePreset !== 'ALL' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={setAllTimePreset}
+                                                            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
+                                                        >
+                                                            📅 عرض كل التواريخ
+                                                        </button>
+                                                    )}
+                                                    {tab !== 'ALL' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setTab('ALL')}
+                                                            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
+                                                        >
+                                                            عرض كل الحالات (المسدد والآجل)
+                                                        </button>
+                                                    )}
+                                                    {searchTerm && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSearchTerm('')}
+                                                            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-black transition-colors"
+                                                        >
+                                                            مسح نص البحث
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
                                         </td>
                                     </tr>

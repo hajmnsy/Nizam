@@ -585,6 +585,14 @@ export async function GET(request: Request) {
                 gte: new Date(`${startDateParam}T00:00:00.000+02:00`),
                 lte: new Date(`${endDateParam}T23:59:59.999+02:00`)
             }
+        } else if (startDateParam) {
+            whereClause.createdAt = {
+                gte: new Date(`${startDateParam}T00:00:00.000+02:00`)
+            }
+        } else if (endDateParam) {
+            whereClause.createdAt = {
+                lte: new Date(`${endDateParam}T23:59:59.999+02:00`)
+            }
         } else if (dateParam) {
             whereClause.createdAt = {
                 gte: new Date(`${dateParam}T00:00:00.000+02:00`),
