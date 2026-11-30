@@ -103,6 +103,43 @@ export async function POST(
                 })
             }
 
+            const nextCash = (sale.cashAmount || 0) + (paymentMethod === 'CASH' ? amount : 0)
+            const nextBank = (sale.bankAmount || 0) + (paymentMethod === 'BANK' ? amount : 0)
+            const nextCheque = (sale.chequeAmount || 0) + (paymentMethod === 'CHEQUE' ? amount : 0)
+            const activeChannels =
+                (nextCash > 0 ? 1 : 0) +
+                (nextBank > 0 ? 1 : 0) +
+                (nextCheque > 0 ? 1 : 0)
+            const nextPaymentMethod =
+                activeChannels >= 2
+                    ? 'MULTIPLE'
+                    : nextBank > 0
+                    ? 'BANK'
+                    : nextCheque > 0
+                    ? 'CHEQUE'
+                    : nextCash > 0
+                    ? 'CASH'
+                    : sale.paymentMethod
+
+            let updatedBankTransfersJson: string | undefined = undefined
+            if (paymentMethod === 'BANK') {
+                let existingTransfers: any[] = []
+                if (sale.bankTransfers) {
+                    try {
+                        const parsed = JSON.parse(sale.bankTransfers)
+                        if (Array.isArray(parsed)) existingTransfers = parsed
+                    } catch {}
+                }
+                existingTransfers.push({
+                    bank: bankName || 'تحويل بنكي',
+                    ref: rawRef || '',
+                    amount,
+                    sender: '',
+                    recipient: ''
+                })
+                updatedBankTransfersJson = JSON.stringify(existingTransfers)
+            }
+
             return tx.sale.update({
                 where: { id },
                 data: {
@@ -110,10 +147,13 @@ export async function POST(
                     remainingAmount: newRemainingAmount,
                     surplusAmount: (sale.surplusAmount || 0) + surplusAdded,
                     status: newStatus,
+                    paymentMethod: nextPaymentMethod,
+                    cashAmount: nextCash,
+                    bankAmount: nextBank,
+                    chequeAmount: nextCheque,
+                    ...(updatedBankTransfersJson !== undefined && { bankTransfers: updatedBankTransfersJson }),
                     updatedById: auth?.userId ?? null,
-                    updatedByName: auth?.displayName ?? null,
-                    ...(paymentMethod === 'CASH' && { cashAmount: (sale.cashAmount || 0) + amount }),
-                    ...(paymentMethod === 'BANK' && { bankAmount: (sale.bankAmount || 0) + amount })
+                    updatedByName: auth?.displayName ?? null
                 }
             })
         })

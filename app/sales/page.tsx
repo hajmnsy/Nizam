@@ -249,7 +249,7 @@ export default function SalesList() {
             const dateStr = new Date(sale.createdAt).toLocaleDateString('ar-SD')
             const timeStr = new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })
             const branchName = (sale as any).branch?.name || 'فرع الشركة'
-            const paymentMethodStr = (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : 'نقدي'
+            const paymentMethodStr = (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : (sale as any).paymentMethod === 'CREDIT' ? 'آجل' : 'نقدي'
             const financialStatusStr = sale.status === 'PAID' ? 'مسددة' : sale.status === 'CREDIT' ? 'آجلة' : 'عرض سعر'
             const deliveryStatusStr = sale.status === 'QUOTATION' ? '-' : (sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام والصرف' : 'بانتظار الاستلام')
             const deliveredByStr = sale.deliveredBy || '-'
@@ -790,6 +790,10 @@ export default function SalesList() {
                                                     ) : (sale as any).paymentMethod === 'MULTIPLE' ? (
                                                         <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
                                                             دفع مجزأ
+                                                        </span>
+                                                    ) : (sale as any).paymentMethod === 'CREDIT' ? (
+                                                        <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded font-bold border border-rose-200">
+                                                            بيع آجل
                                                         </span>
                                                     ) : (
                                                         <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-bold border border-emerald-200">

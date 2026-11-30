@@ -123,13 +123,14 @@ export default function EditSale() {
     const [isEditableSameDay, setIsEditableSameDay] = useState(true)
 
     useEffect(() => {
-        // Fetch products, categories, sale, AND exchange rate
+        // Fetch products, categories, sale, exchange rate, AND current user role
         Promise.all([
             fetch('/api/products', { cache: 'no-store' }).then(res => res.json()),
             fetch('/api/categories', { cache: 'no-store' }).then(res => res.json()),
             fetch(`/api/sales/${saleId}`, { cache: 'no-store' }).then(res => res.json()),
-            fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json())
-        ]).then(([productsData, categoriesData, saleData, exchangeRateData]) => {
+            fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json()),
+            fetch('/api/auth/me', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
+        ]).then(([productsData, categoriesData, saleData, exchangeRateData, authUser]) => {
             setProducts(productsData)
 
             if (exchangeRateData && exchangeRateData.rate > 0) {
@@ -155,7 +156,7 @@ export default function EditSale() {
                     const sameDay = saleDate.getFullYear() === today.getFullYear() &&
                                     saleDate.getMonth() === today.getMonth() &&
                                     saleDate.getDate() === today.getDate()
-                    setIsEditableSameDay(sameDay)
+                    setIsEditableSameDay(sameDay || authUser?.role === 'ADMIN')
                     setCreatedAt(saleDate.toISOString().split('T')[0])
                 }
 
@@ -314,68 +315,84 @@ export default function EditSale() {
         if (cart.length === 0) return alert('الرجاء إضافة منتجات للفاتورة')
         setLoading(true)
 
-        let finalStatus = status;
-        let finalPaid = finalTotal;
+        const hasExplicitTransferAmounts = bankTransfers.some(
+            t => t.amount.trim() !== '' && !isNaN(parseFloat(t.amount))
+        )
+        const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0)
+
+        let calcCash = 0
+        let calcBank = 0
+        let calcCheque = 0
+        let savedMethod: string = paymentMethod
 
         if (status === 'CREDIT') {
-            finalPaid = parseFloat(paidAmountInput) || 0;
-            if (finalPaid >= finalTotal) {
-                finalStatus = 'PAID';
-            }
+            calcCash = Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
+            savedMethod = 'CREDIT'
+        } else if (paymentMethod === 'CASH') {
+            calcCash = Math.round(finalTotal)
+        } else if (paymentMethod === 'CHEQUE') {
+            calcCheque = Math.round(finalTotal)
+        } else if (paymentMethod === 'BANK') {
+            calcBank = hasExplicitTransferAmounts
+                ? Math.round(sumTransfers)
+                : bankTransfers.length === 1
+                ? Math.round(finalTotal)
+                : 0
         } else if (paymentMethod === 'MULTIPLE') {
-            const sumSplit = (parseFloat(splitCash) || 0) + (parseFloat(splitBank) || 0) + (parseFloat(splitCheque) || 0);
-            finalPaid = sumSplit;
-            if (finalPaid < finalTotal) {
-                finalStatus = 'CREDIT';
+            calcCash = Math.max(0, Math.round(parseFloat(splitCash) || 0))
+            const splitBankVal = Math.max(0, Math.round(parseFloat(splitBank) || 0))
+            if (splitBankVal > 0 && hasExplicitTransferAmounts && Math.round(sumTransfers) !== splitBankVal) {
+                setLoading(false)
+                return alert(
+                    `⛔ مجموع مبالغ الإشعارات (${sumTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankVal.toLocaleString()} ج.س). يرجى مطابقة المبلغ قبل الحفظ.`
+                )
+            }
+            calcBank = hasExplicitTransferAmounts
+                ? Math.round(sumTransfers)
+                : bankTransfers.length === 1
+                ? splitBankVal
+                : 0
+            calcCheque = Math.max(0, Math.round(parseFloat(splitCheque) || 0))
+
+            const activeCount = (calcCash > 0 ? 1 : 0) + (calcBank > 0 ? 1 : 0) + (calcCheque > 0 ? 1 : 0)
+            if (activeCount === 1) {
+                savedMethod = calcBank > 0 ? 'BANK' : calcCash > 0 ? 'CASH' : 'CHEQUE'
+            } else if (activeCount === 0) {
+                savedMethod = 'CREDIT'
             }
         }
 
-        let calcCash = 0;
-        let calcBank = 0;
-        let calcCheque = 0;
+        const finalPaid = Math.round(calcCash + calcBank + calcCheque)
+        const finalStatus: 'PAID' | 'CREDIT' = finalPaid >= finalTotal && finalTotal > 0 ? 'PAID' : 'CREDIT'
+        const isBankActive = savedMethod === 'BANK' || (savedMethod === 'MULTIPLE' && calcBank > 0)
 
-        if (paymentMethod === 'CASH') calcCash = finalPaid;
-        else if (paymentMethod === 'BANK') {
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-            if (sumTransfers > 0) {
-                calcBank = sumTransfers;
-                if (calcBank < finalTotal) {
-                    finalPaid = calcBank;
-                    finalStatus = 'CREDIT';
+        const activeTransfers = isBankActive
+            ? bankTransfers.map(t => {
+                const parsedAmt = parseFloat(t.amount)
+                const hasAmt = t.amount.trim() !== '' && !isNaN(parsedAmt)
+                return {
+                    bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
+                    ref: t.bankRef?.trim() || '',
+                    amount: hasAmt ? Math.max(0, Math.round(parsedAmt)) : (!hasExplicitTransferAmounts && bankTransfers.length === 1 ? calcBank : 0),
+                    sender: t.sender?.trim() || '',
+                    recipient: t.recipient?.trim() || ''
                 }
-            } else {
-                calcBank = finalPaid;
-            }
-        }
-        else if (paymentMethod === 'CHEQUE') calcCheque = finalPaid;
-        else if (paymentMethod === 'MULTIPLE') {
-            calcCash = parseFloat(splitCash) || 0;
-            const sumTransfers = bankTransfers.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-            calcBank = (parseFloat(splitBank) || 0) > 0 ? (parseFloat(splitBank) || 0) : sumTransfers;
-            calcCheque = parseFloat(splitCheque) || 0;
-        }
+            }).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
+            : []
 
-        const activeTransfers = bankTransfers.map(t => ({
-            bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
-            ref: t.bankRef?.trim() || '',
-            amount: (parseFloat(t.amount) || 0) > 0 ? parseFloat(t.amount) : (bankTransfers.length === 1 ? calcBank : 0),
-            sender: t.sender?.trim() || '',
-            recipient: t.recipient?.trim() || ''
-        })).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1);
+        let finalBankName = null
+        let finalBankRef = null
+        let finalBankSender = activeTransfers.find(t => t.sender)?.sender || null
+        let finalBankRecipient = activeTransfers.find(t => t.recipient)?.recipient || null
 
-        let finalBankName = null;
-        let finalBankRef = null;
-        let finalBankSender = activeTransfers.find(t => t.sender)?.sender || null;
-        let finalBankRecipient = activeTransfers.find(t => t.recipient)?.recipient || null;
-
-        if (paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && calcBank > 0)) {
+        if (isBankActive) {
             if (activeTransfers.length === 1) {
-                finalBankName = activeTransfers[0].bank;
-                finalBankRef = activeTransfers[0].ref || null;
+                finalBankName = activeTransfers[0].bank
+                finalBankRef = activeTransfers[0].ref || null
             } else if (activeTransfers.length > 1) {
-                const names = Array.from(new Set(activeTransfers.map(t => t.bank.replace(/\s*\(.*?\)/g, ''))));
-                finalBankName = names.join(' + ') + ` (${activeTransfers.length} إشعارات)`;
-                finalBankRef = activeTransfers.map(t => `${t.bank}: ${t.ref || 'بدون إشعار'} [${t.amount.toLocaleString()} ج.س]`).join(' | ');
+                const names = Array.from(new Set(activeTransfers.map(t => t.bank.replace(/\s*\(.*?\)/g, ''))))
+                finalBankName = names.join(' + ') + ` (${activeTransfers.length} إشعارات)`
+                finalBankRef = activeTransfers.map(t => `${t.bank}: ${t.ref || 'بدون إشعار'} [${t.amount.toLocaleString()} ج.س]`).join(' | ')
             }
         }
 
@@ -393,7 +410,7 @@ export default function EditSale() {
                     createdAt: createdAt,
                     currency: currency,
                     currencyRate: parseFloat(currencyRate) || 1,
-                    paymentMethod: paymentMethod,
+                    paymentMethod: savedMethod,
                     cashAmount: calcCash,
                     bankAmount: calcBank,
                     chequeAmount: calcCheque,

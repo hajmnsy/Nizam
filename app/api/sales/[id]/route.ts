@@ -221,34 +221,104 @@ export async function PUT(
                 }
             }
 
-            const newSubtotal = items.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0)
-            const newTotal = Math.max(0, Math.round(newSubtotal - (discount || 0)))
+            const newSubtotal = items.reduce((sum: number, item: any) => sum + Math.round(parseFloat(item.price) * parseInt(item.quantity)), 0)
+            const newDiscount = parseFloat(discount || '0') || 0
+            const newTotal = Math.max(0, Math.round(newSubtotal - newDiscount))
 
             const targetStatus = status || originalSale.status
-            let newPaidAmount = newTotal
-            if (targetStatus === 'CREDIT' && json.paidAmount !== undefined) {
-                newPaidAmount = Math.min(parseFloat(json.paidAmount), newTotal)
-            } else if (targetStatus === 'QUOTATION') {
-                newPaidAmount = 0
+            let effectivePaymentMethod: string = json.paymentMethod || originalSale.paymentMethod || 'CASH'
+            let nextCashAmount = Math.max(0, parseFloat(json.cashAmount ?? String(originalSale.cashAmount || 0)) || 0)
+            let nextBankAmount = Math.max(0, parseFloat(json.bankAmount ?? String(originalSale.bankAmount || 0)) || 0)
+            let nextChequeAmount = Math.max(0, parseFloat(json.chequeAmount ?? String(originalSale.chequeAmount || 0)) || 0)
+
+            let rawPaidAmount = newTotal
+            if (targetStatus === 'QUOTATION') {
+                rawPaidAmount = 0
+                nextCashAmount = 0
+                nextBankAmount = 0
+                nextChequeAmount = 0
+            } else {
+                if (json.paidAmount !== undefined && json.paidAmount !== null) {
+                    rawPaidAmount = Math.max(0, Math.round(parseFloat(json.paidAmount) || 0))
+                } else if (targetStatus === 'CREDIT') {
+                    rawPaidAmount = Math.min(originalSale.paidAmount || 0, newTotal)
+                }
+
+                if (effectivePaymentMethod === 'CASH') {
+                    nextCashAmount = rawPaidAmount
+                    nextBankAmount = 0
+                    nextChequeAmount = 0
+                } else if (effectivePaymentMethod === 'BANK') {
+                    nextBankAmount = rawPaidAmount
+                    nextCashAmount = 0
+                    nextChequeAmount = 0
+                } else if (effectivePaymentMethod === 'CHEQUE') {
+                    nextChequeAmount = rawPaidAmount
+                    nextCashAmount = 0
+                    nextBankAmount = 0
+                } else if (effectivePaymentMethod === 'CREDIT') {
+                    nextCashAmount = rawPaidAmount
+                    nextBankAmount = 0
+                    nextChequeAmount = 0
+                }
+
+                // Reconcile bankAmount from explicit bankTransfers entries so partial receipts NEVER mark an invoice as PAID
+                const rawTransfersSource = json.bankTransfers !== undefined ? json.bankTransfers : originalSale.bankTransfers
+                if ((effectivePaymentMethod === 'BANK' || effectivePaymentMethod === 'MULTIPLE') && rawTransfersSource) {
+                    try {
+                        const parsed = typeof rawTransfersSource === 'string' ? JSON.parse(rawTransfersSource) : rawTransfersSource
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            const explicit = parsed.filter(
+                                (t: any) => t && t.amount !== '' && t.amount !== undefined && t.amount !== null && !isNaN(Number(t.amount))
+                            )
+                            const sumExplicit = explicit.reduce((acc: number, t: any) => acc + Math.max(0, Number(t.amount) || 0), 0)
+                            if (explicit.length > 0 && (sumExplicit > 0 || parsed.length > 1)) {
+                                nextBankAmount = Math.round(sumExplicit)
+                            }
+                        }
+                    } catch {}
+                }
+
+                if (effectivePaymentMethod === 'BANK') {
+                    rawPaidAmount = Math.round(nextBankAmount)
+                } else if (effectivePaymentMethod === 'MULTIPLE') {
+                    rawPaidAmount = Math.round(nextCashAmount + nextBankAmount + nextChequeAmount)
+                    const activeChannels =
+                        (nextCashAmount > 0 ? 1 : 0) +
+                        (nextBankAmount > 0 ? 1 : 0) +
+                        (nextChequeAmount > 0 ? 1 : 0)
+                    if (activeChannels === 1) {
+                        effectivePaymentMethod = nextBankAmount > 0 ? 'BANK' : nextCashAmount > 0 ? 'CASH' : 'CHEQUE'
+                    } else if (activeChannels === 0) {
+                        effectivePaymentMethod = 'CREDIT'
+                    }
+                }
             }
-            const newRemainingAmount = Math.max(0, newTotal - newPaidAmount)
-            const finalStatus = newRemainingAmount === 0 && targetStatus === 'CREDIT' ? 'PAID' : targetStatus
+
+            const newSurplusAmount = targetStatus !== 'QUOTATION' && rawPaidAmount > newTotal ? Math.round(rawPaidAmount - newTotal) : 0
+            const newPaidAmount = targetStatus === 'QUOTATION' ? 0 : Math.round(Math.min(rawPaidAmount, newTotal))
+            const newRemainingAmount = targetStatus === 'QUOTATION' ? 0 : Math.max(0, newTotal - newPaidAmount)
+            const finalStatus =
+                targetStatus === 'QUOTATION'
+                    ? 'QUOTATION'
+                    : newRemainingAmount > 0
+                    ? 'CREDIT'
+                    : 'PAID'
 
             // Validate bank receipts on edit (excluding current saleId!)
-            const effectivePaymentMethod = json.paymentMethod || originalSale.paymentMethod
             const effectiveReceiptDate = getSudanDateStr(createdAt || originalSale.createdAt)
             let validatedEditTransfers: ReturnType<typeof extractAndValidateTransfers>['transfers'] = []
 
             if (
                 finalStatus !== 'QUOTATION' &&
-                (effectivePaymentMethod === 'BANK' || effectivePaymentMethod === 'MULTIPLE') &&
+                (effectivePaymentMethod === 'BANK' || (effectivePaymentMethod === 'MULTIPLE' && nextBankAmount > 0)) &&
                 (json.bankTransfers !== undefined || json.bankRef !== undefined)
             ) {
                 const extraction = extractAndValidateTransfers({
                     bankTransfersJson: json.bankTransfers,
                     fallbackBankName: json.bankName ?? originalSale.bankName,
                     fallbackBankRef: json.bankRef ?? originalSale.bankRef,
-                    fallbackAmount: parseFloat(json.bankAmount ?? String(originalSale.bankAmount || newPaidAmount)),
+                    fallbackAmount: nextBankAmount,
                     defaultReceiptDate: effectiveReceiptDate
                 })
 
@@ -340,16 +410,20 @@ export async function PUT(
                     newInvoiceNumber = (maxInvoice._max.invoiceNumber || 0) + 1
                 }
 
-                const paymentDiff = newPaidAmount - originalSale.paidAmount
+                const existingPayments = await tx.payment.findMany({
+                    where: { saleId: id },
+                    orderBy: { id: 'asc' }
+                })
 
                 const newSale = await tx.sale.update({
                     where: { id },
                     data: {
                         customer,
                         total: newTotal,
-                        discount: discount || 0,
+                        discount: newDiscount,
                         paidAmount: newPaidAmount,
                         remainingAmount: newRemainingAmount,
+                        surplusAmount: newSurplusAmount,
                         status: finalStatus,
                         invoiceNumber: newInvoiceNumber,
                         updatedById: auth?.userId ?? null,
@@ -364,29 +438,61 @@ export async function PUT(
                                     : JSON.stringify(json.bankTransfers)
                                 : null
                         }),
-                        ...(json.paymentMethod && { paymentMethod: json.paymentMethod }),
-                        ...(json.cashAmount !== undefined && { cashAmount: parseFloat(json.cashAmount || '0') }),
-                        ...(json.bankAmount !== undefined && { bankAmount: parseFloat(json.bankAmount || '0') }),
-                        ...(json.chequeAmount !== undefined && { chequeAmount: parseFloat(json.chequeAmount || '0') }),
+                        paymentMethod: effectivePaymentMethod,
+                        cashAmount: nextCashAmount,
+                        bankAmount: nextBankAmount,
+                        chequeAmount: nextChequeAmount,
                         ...(json.bankSender !== undefined && { bankSender: json.bankSender?.trim() || null }),
                         ...(json.bankRecipient !== undefined && { bankRecipient: json.bankRecipient?.trim() || null }),
                         ...(json.chequeNumber !== undefined && { chequeNumber: json.chequeNumber?.trim() || null }),
                         ...(json.chequeBank !== undefined && { chequeBank: json.chequeBank?.trim() || null }),
                         ...(json.currency && { currency: json.currency }),
                         ...(json.currencyRate !== undefined && { currencyRate: parseFloat(json.currencyRate) || 1 }),
-                        items: { create: newItemsData },
-                        payments:
-                            paymentDiff > 0
-                                ? {
-                                      create: {
-                                          amount: paymentDiff,
-                                          createdById: auth?.userId ?? null
-                                      }
-                                  }
-                                : undefined
+                        items: { create: newItemsData }
                     },
                     include: { items: true, payments: true }
                 })
+
+                // Keep Payment table synchronized with edited paidAmount & method
+                const existingPaidTotal = existingPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+                if (newPaidAmount === 0 && existingPayments.length > 0) {
+                    await tx.payment.deleteMany({ where: { saleId: id } })
+                } else if (existingPayments.length === 1 && newPaidAmount > 0) {
+                    await tx.payment.update({
+                        where: { id: existingPayments[0].id },
+                        data: {
+                            amount: newPaidAmount,
+                            paymentMethod: effectivePaymentMethod,
+                            bankName: json.bankName?.trim() ?? existingPayments[0].bankName,
+                            bankRef: json.bankRef?.trim() ?? existingPayments[0].bankRef
+                        }
+                    })
+                } else if (newPaidAmount > existingPaidTotal) {
+                    await tx.payment.create({
+                        data: {
+                            saleId: id,
+                            amount: newPaidAmount - existingPaidTotal,
+                            paymentMethod: effectivePaymentMethod,
+                            bankName: json.bankName?.trim() || null,
+                            bankRef: json.bankRef?.trim() || null,
+                            createdById: auth?.userId ?? null
+                        }
+                    })
+                } else if (newPaidAmount < existingPaidTotal && existingPayments.length > 1) {
+                    await tx.payment.deleteMany({ where: { saleId: id } })
+                    if (newPaidAmount > 0) {
+                        await tx.payment.create({
+                            data: {
+                                saleId: id,
+                                amount: newPaidAmount,
+                                paymentMethod: effectivePaymentMethod,
+                                bankName: json.bankName?.trim() || null,
+                                bankRef: json.bankRef?.trim() || null,
+                                createdById: auth?.userId ?? null
+                            }
+                        })
+                    }
+                }
 
                 if (json.bankTransfers !== undefined || json.bankRef !== undefined) {
                     await tx.bankReceiptRegistry.deleteMany({ where: { saleId: id, sourceType: 'SALE' } })
@@ -469,6 +575,8 @@ export async function DELETE(
                 }
             }
 
+            await tx.bankReceiptRegistry.deleteMany({ where: { saleId: id } })
+            await tx.payment.deleteMany({ where: { saleId: id } })
             await tx.saleItem.deleteMany({ where: { saleId: id } })
             await tx.sale.delete({ where: { id } })
         })
