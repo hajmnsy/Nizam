@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
+import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 
 export async function POST(request: Request) {
     try {
@@ -274,8 +275,27 @@ export async function POST(request: Request) {
                 }
             })
         ])
-        const activeRate = setting?.exchangeRate || parseFloat(json.currencyRate) || 1
+        const activeRate =
+            (parseFloat(json.saleExchangeRate) > 0 ? parseFloat(json.saleExchangeRate) : 0) ||
+            setting?.exchangeRate ||
+            parseFloat(json.currencyRate) ||
+            1
         const productMap = new Map(productRecords.map(p => [p.id, p]))
+
+        // Floating Credit Pricing Fields (FIXED | FLOATING_USD | FLOATING_ITEM_PRICE)
+        const creditPricingMode =
+            finalStatus === 'CREDIT' ? normalizeCreditPricingMode(json.creditPricingMode) : 'FIXED'
+        const saleExchangeRate = activeRate > 0 ? activeRate : 1
+        const totalUSD = saleExchangeRate > 0 ? Number((total / saleExchangeRate).toFixed(4)) : 0
+        const paidUSD = saleExchangeRate > 0 ? Number((adjustedPaidAmount / saleExchangeRate).toFixed(4)) : 0
+        const remainingUSD =
+            finalStatus === 'CREDIT' && saleExchangeRate > 0
+                ? Math.max(0, Number((totalUSD - paidUSD).toFixed(4)))
+                : 0
+        const remainingRatio =
+            finalStatus === 'CREDIT' && total > 0
+                ? Math.max(0, Math.min(1, Number((actualRemainingAmount / total).toFixed(6))))
+                : 0
 
         const initialDeliveryStatus = json.deliveryStatus || 'PENDING'
 
@@ -341,6 +361,10 @@ export async function POST(request: Request) {
                 finalItemsCreate.push({
                     productId: targetProductId,
                     quantity: plan.quantity,
+                    unpaidQuantity:
+                        finalStatus === 'CREDIT'
+                            ? Number((plan.quantity * remainingRatio).toFixed(4))
+                            : 0,
                     deliveredQuantity: plan.deliveredQuantity,
                     price: plan.price,
                     unitCostUSD: plan.unitCostUSD,
@@ -377,10 +401,17 @@ export async function POST(request: Request) {
                     customer: json.customer || 'عميل نقدي',
                     customerId,
                     total,
+                    originalTotal: total,
                     discount,
                     paidAmount: adjustedPaidAmount,
                     remainingAmount: actualRemainingAmount,
                     surplusAmount,
+                    creditPricingMode,
+                    saleExchangeRate,
+                    totalUSD,
+                    paidUSD,
+                    remainingUSD,
+                    remainingRatio,
                     status: finalStatus,
                     paymentMethod,
                     currency: json.currency || 'SDG',
@@ -424,9 +455,15 @@ export async function POST(request: Request) {
                             ? {
                                   create: {
                                       amount: adjustedPaidAmount,
+                                      amountUSD: paidUSD,
+                                      exchangeRateUsed: saleExchangeRate,
                                       paymentMethod,
                                       bankName: json.bankName?.trim() || null,
                                       bankRef: json.bankRef?.trim() || null,
+                                      notes:
+                                          finalStatus === 'CREDIT' && creditPricingMode !== 'FIXED'
+                                              ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : 'آجل متحرك بسعر الصنف'})`
+                                              : null,
                                       createdById: auth?.userId ?? null
                                   }
                               }
@@ -602,23 +639,36 @@ export async function GET(request: Request) {
 
         const take = limitParam ? Math.min(1000, Math.max(1, parseInt(limitParam))) : 500
 
-        const sales = await prisma.sale.findMany({
-            where: whereClause,
-            include: {
-                items: {
-                    include: {
-                        product: true,
-                        dispatchBranch: { select: { id: true, name: true, code: true } }
-                    }
+        const [sales, settingRate] = await Promise.all([
+            prisma.sale.findMany({
+                where: whereClause,
+                include: {
+                    items: {
+                        include: {
+                            product: true,
+                            dispatchBranch: { select: { id: true, name: true, code: true } }
+                        }
+                    },
+                    branch: true,
+                    dispatchBranch: true,
+                    createdBy: { select: { id: true, username: true, fullName: true, role: true } }
                 },
-                branch: true,
-                dispatchBranch: true,
-                createdBy: { select: { id: true, username: true, fullName: true, role: true } }
-            },
-            orderBy: { createdAt: 'desc' },
-            take
-        })
-        return NextResponse.json(sales)
+                orderBy: { createdAt: 'desc' },
+                take
+            }),
+            prisma.setting.findFirst({
+                where: { exchangeRate: { gt: 0 } },
+                select: { exchangeRate: true }
+            })
+        ])
+
+        const liveExchangeRate = settingRate?.exchangeRate || 0
+        const enrichedSales = sales.map(s => ({
+            ...s,
+            liveValuation: computeLiveCreditValuation(s, liveExchangeRate)
+        }))
+
+        return NextResponse.json(enrichedSales)
     } catch (error) {
         return NextResponse.json({ error: 'Error fetching sales' }, { status: 500 })
     }

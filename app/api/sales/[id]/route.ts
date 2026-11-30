@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
+import { computeLiveCreditValuation } from '@/lib/creditPricing'
 
 export async function GET(
     request: Request,
@@ -62,17 +63,31 @@ export async function GET(
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
         }
 
-        // Attach edit history (Cashier & Warehouse edits) from AuditLog
-        const editHistory = await prisma.auditLog.findMany({
-            where: {
-                entityType: 'SALE',
-                entityId: String(sale.id)
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 25
-        })
+        // Attach edit history (Cashier & Warehouse edits) + live payment-day valuation for floating credit sales
+        const [editHistory, branchSetting] = await Promise.all([
+            prisma.auditLog.findMany({
+                where: {
+                    entityType: 'SALE',
+                    entityId: String(sale.id)
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 25
+            }),
+            prisma.setting.findFirst({
+                where: { branchId: sale.branchId },
+                select: { exchangeRate: true }
+            })
+        ])
 
-        return NextResponse.json({ ...sale, editHistory })
+        const liveExchangeRate =
+            branchSetting?.exchangeRate ||
+            (await prisma.setting.findFirst({ where: { exchangeRate: { gt: 0 } }, select: { exchangeRate: true } }))
+                ?.exchangeRate ||
+            0
+
+        const liveValuation = computeLiveCreditValuation(sale, liveExchangeRate)
+
+        return NextResponse.json({ ...sale, editHistory, liveValuation })
     } catch (error) {
         console.error('Error fetching sale:', error)
         return NextResponse.json({ error: 'Error fetching sale' }, { status: 500 })

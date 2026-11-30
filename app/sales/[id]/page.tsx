@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
+import CreditPaymentModal from '@/components/CreditPaymentModal'
 
 function numberToArabicWords(number: number): string {
     if (number === 0) return 'صفر';
@@ -133,9 +134,39 @@ interface Sale {
         deposits?: Array<{ id: number; amount: number; currency: string; currencyRate?: number }>
     } | null
     total: number
+    originalTotal?: number | null
     discount: number
     paidAmount?: number
     remainingAmount?: number
+    creditPricingMode?: string
+    saleExchangeRate?: number
+    totalUSD?: number
+    paidUSD?: number
+    remainingUSD?: number
+    remainingRatio?: number
+    liveValuation?: {
+        mode: string
+        isFloating: boolean
+        currentExchangeRate: number
+        saleExchangeRate: number
+        remainingUSD: number
+        remainingRatio: number
+        liveRemainingSDG: number
+        revaluationDiffSDG: number
+        liveTotalSDG: number
+    }
+    payments?: Array<{
+        id: number
+        amount: number
+        amountUSD?: number | null
+        exchangeRateUsed?: number | null
+        settledFraction?: number | null
+        paymentMethod: string
+        bankName?: string | null
+        bankRef?: string | null
+        notes?: string | null
+        createdAt: string
+    }>
     currency?: string
     currencyRate?: number
     paymentMethod?: string
@@ -522,6 +553,8 @@ export default function InvoiceDetails() {
 
     const remainingSDG = sale.status === 'QUOTATION'
         ? 0
+        : sale.status === 'CREDIT' && sale.liveValuation?.isFloating
+        ? sale.liveValuation.liveRemainingSDG
         : Math.max(0, finalTotalSDG - paidSDG)
 
     const overpaidSDG = sale.status === 'QUOTATION'
@@ -855,16 +888,35 @@ ${invoiceUrl}
 
                 {/* Status Notice Banners (Screen Only) */}
                 {sale.status === 'CREDIT' && (
-                    <div className="mb-4 bg-red-50 border-r-4 border-red-500 text-red-800 p-3 rounded-lg flex items-center justify-between print:hidden shadow-sm">
+                    <div className="mb-4 bg-red-50 border-r-4 border-red-500 text-red-800 p-3 rounded-lg flex flex-wrap items-center justify-between gap-2 print:hidden shadow-sm">
                         <div className="flex items-center gap-2">
                             <AlertCircle size={20} className="text-red-600 flex-shrink-0" />
-                            <div className="text-xs">
-                                <span className="font-black text-sm block">فاتورة غير مسددة بالكامل (آجلة)</span>
-                                <span>إجمالي الفاتورة: {sale.total.toLocaleString()} ج.س | المدفوع: {(sale.paidAmount || 0).toLocaleString()} ج.س | المتبقي: {(sale.remainingAmount || 0).toLocaleString()} ج.س</span>
+                            <div className="text-xs space-y-0.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-black text-sm">فاتورة غير مسددة بالكامل (آجلة)</span>
+                                    {sale.creditPricingMode === 'FLOATING_USD' && (
+                                        <span className="bg-blue-600 text-white px-2 py-0.5 rounded-md text-[10px] font-black">
+                                            💵 سعر متحرك — بالدولار يوم السداد
+                                        </span>
+                                    )}
+                                    {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
+                                        <span className="bg-purple-600 text-white px-2 py-0.5 rounded-md text-[10px] font-black">
+                                            📈 سعر متحرك — بسعر الصنف يوم السداد
+                                        </span>
+                                    )}
+                                </div>
+                                <div>
+                                    المدفوع حتى الآن: <strong>{paidSDG.toLocaleString()} ج.س</strong> | {sale.liveValuation?.isFloating ? 'المستحق اليوم بسعر السداد' : 'المتبقي'}: <strong className="font-mono text-red-900">{remainingSDG.toLocaleString()} ج.س</strong>
+                                    {sale.creditPricingMode === 'FLOATING_USD' && (sale.liveValuation?.remainingUSD || sale.remainingUSD || 0) > 0 && (
+                                        <span className="font-mono font-black text-blue-800 mr-1.5">
+                                            (${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()} × {sale.liveValuation?.currentExchangeRate?.toLocaleString()})
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                        <Button size="sm" onClick={() => setShowPaymentModal(true)} className="bg-red-600 hover:bg-red-700 text-white text-xs">
-                            تسجيل دفعة الآن
+                        <Button size="sm" onClick={() => setShowPaymentModal(true)} className="bg-red-600 hover:bg-red-700 text-white text-xs font-black">
+                            {sale.liveValuation?.isFloating ? 'تسجيل دفعة بسعر اليوم' : 'تسجيل دفعة الآن'}
                         </Button>
                     </div>
                 )}
@@ -1414,6 +1466,72 @@ ${invoiceUrl}
                                     </tfoot>
                                 </table>
                             </div>
+
+                            {/* Floating Credit Pricing Clause & Installment History (Print & Screen) */}
+                            {sale.creditPricingMode && sale.creditPricingMode !== 'FIXED' && (
+                                <div className="mt-2.5 p-2.5 bg-indigo-50/80 border border-indigo-300 rounded-lg text-[11px] text-indigo-950 space-y-1 print:mt-1 print:p-1.5 print:text-[8.5px]">
+                                    <div className="font-black flex flex-wrap items-center justify-between gap-1">
+                                        <span>
+                                            {sale.creditPricingMode === 'FLOATING_USD'
+                                                ? '💵 شرط السداد الآجل (سعر متحرك — بالدولار يوم السداد): تُحتسب كل دفعة بسعر صرف الدولار يوم سدادها.'
+                                                : '📈 شرط السداد الآجل (سعر متحرك — بسعر الصنف يوم السداد): يُعاد تسعير المتبقي من الأصناف بسعر البيع الساري يوم السداد.'}
+                                        </span>
+                                        {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_USD' && (
+                                            <span className="font-mono font-black bg-indigo-700 text-white px-2 py-0.5 rounded">
+                                                المتبقي: ${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {sale.creditPricingMode === 'FLOATING_USD' && (sale.saleExchangeRate || 0) > 0 && (
+                                        <div className="text-[10px] font-bold text-indigo-900 flex flex-wrap gap-3">
+                                            <span>سعر الصرف يوم البيع: <strong className="font-mono">{sale.saleExchangeRate?.toLocaleString()} ج.س</strong></span>
+                                            {sale.status === 'CREDIT' && sale.liveValuation?.currentExchangeRate && (
+                                                <span>سعر الصرف اليوم: <strong className="font-mono">{sale.liveValuation.currentExchangeRate.toLocaleString()} ج.س</strong></span>
+                                            )}
+                                            {sale.status === 'CREDIT' && (
+                                                <span>المستحق اليوم: <strong className="font-mono text-rose-700">{remainingSDG.toLocaleString()} ج.س</strong></span>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {sale.payments && sale.payments.length > 1 && (
+                                <div className="mt-2.5 border-t border-slate-200 pt-2 print:mt-1 print:pt-1">
+                                    <span className="text-[11px] font-black text-slate-700 block mb-1 print:text-[9px]">
+                                        📋 سجل دفعات التحصيل والأقساط ({sale.payments.length} دفعات):
+                                    </span>
+                                    <table className="w-full text-right border-collapse border border-slate-300 bg-white text-[10px] print:text-[8px]">
+                                        <thead>
+                                            <tr className="bg-slate-100 text-slate-700 font-black">
+                                                <th className="p-1 border border-slate-300 text-center w-6">#</th>
+                                                <th className="p-1 border border-slate-300">التاريخ</th>
+                                                <th className="p-1 border border-slate-300 text-center">الوسيلة</th>
+                                                <th className="p-1 border border-slate-300 text-center">المبلغ (ج.س)</th>
+                                                <th className="p-1 border border-slate-300 text-center">سعر الصرف / الدولار</th>
+                                                <th className="p-1 border border-slate-300">ملاحظة التسعير</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {sale.payments.map((p, pIdx) => (
+                                                <tr key={p.id}>
+                                                    <td className="p-1 border border-slate-300 text-center font-mono">{pIdx + 1}</td>
+                                                    <td className="p-1 border border-slate-300 font-mono">{new Date(p.createdAt).toLocaleDateString('ar-SD')}</td>
+                                                    <td className="p-1 border border-slate-300 text-center font-bold">
+                                                        {p.paymentMethod === 'BANK' ? `بنكك ${p.bankRef ? `#${p.bankRef}` : ''}` : 'كاش'}
+                                                    </td>
+                                                    <td className="p-1 border border-slate-300 text-center font-mono font-black">{p.amount.toLocaleString()}</td>
+                                                    <td className="p-1 border border-slate-300 text-center font-mono">
+                                                        {p.amountUSD ? `$${Number(p.amountUSD).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '-'}
+                                                        {p.exchangeRateUsed ? ` @ ${Number(p.exchangeRateUsed).toLocaleString()}` : ''}
+                                                    </td>
+                                                    <td className="p-1 border border-slate-300 text-slate-600">{p.notes || '-'}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -1771,59 +1889,15 @@ ${invoiceUrl}
                 </div>
             </div>
 
-            {/* Payment Modal */}
-            {showPaymentModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 print:hidden p-4">
-                    <Card className="w-full max-w-md p-6 bg-white shadow-2xl animate-in zoom-in-95 rounded-2xl">
-                        <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-lg font-black flex items-center gap-2 text-slate-900">
-                                <AlertCircle size={22} className="text-amber-500" />
-                                تسجيل دفعة نقدية جديدة
-                            </h2>
-                            <button onClick={() => setShowPaymentModal(false)} className="text-slate-400 hover:text-slate-600">
-                                <X size={22} />
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex justify-between items-center">
-                                <span className="font-bold text-slate-600 text-xs">المبلغ المتبقي على العميل:</span>
-                                <span className="font-mono text-lg text-red-600 font-black">
-                                    {sale?.remainingAmount?.toLocaleString()} <span className="text-xs font-normal">ج.س</span>
-                                </span>
-                            </div>
-
-                            <Input
-                                label="قيمة الدفعة المسددة الآن"
-                                type="number"
-                                placeholder="أدخل المبلغ المسدد..."
-                                value={paymentAmount}
-                                onChange={e => setPaymentAmount(e.target.value)}
-                                min="1"
-                                max={sale?.remainingAmount}
-                            />
-
-                            <div className="flex gap-2 pt-3">
-                                <Button
-                                    onClick={() => setShowPaymentModal(false)}
-                                    variant="outline"
-                                    className="flex-1 font-bold text-xs"
-                                    disabled={paying}
-                                >
-                                    إلغاء
-                                </Button>
-                                <Button
-                                    onClick={handlePayment}
-                                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-                                    disabled={paying || !paymentAmount}
-                                >
-                                    {paying ? 'جاري الحفظ...' : 'حفظ الدفعة'}
-                                </Button>
-                            </div>
-                        </div>
-                    </Card>
-                </div>
-            )}
+            {/* Smart Credit Payment Modal (Supports Fixed, Floating USD, and Floating Item-Price) */}
+            <CreditPaymentModal
+                isOpen={showPaymentModal}
+                saleId={sale?.id ?? null}
+                onClose={() => setShowPaymentModal(false)}
+                onSuccess={() => {
+                    window.location.reload()
+                }}
+            />
 
             {/* Delivery Correction Modal */}
             <DeliveryCorrectionModal

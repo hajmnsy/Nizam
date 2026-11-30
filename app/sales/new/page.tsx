@@ -378,6 +378,7 @@ export default function NewSale() {
 
     const [currency, setCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [currencyRate, setCurrencyRate] = useState<string>('1')
+    const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_ITEM_PRICE'>('FIXED')
 
     const [bankTransfers, setBankTransfers] = useState<BankTransferRow[]>([
         { id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }
@@ -780,6 +781,8 @@ export default function NewSale() {
             chequeAmount: calcCheque,
             currency: currency,
             currencyRate: parseFloat(currencyRate) || 1,
+            creditPricingMode: finalStatus === 'CREDIT' ? creditPricingMode : 'FIXED',
+            saleExchangeRate: exchangeRate > 0 ? exchangeRate : parseFloat(currencyRate) || 1,
             bankName: finalBankName,
             bankRef: finalBankRef,
             bankTransfers: JSON.stringify(activeTransfers),
@@ -1922,6 +1925,67 @@ export default function NewSale() {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* 2.5. Floating Credit Pricing Selector (Shown whenever there is a remaining credit balance!) */}
+                                {(remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT') && (
+                                    <div className="bg-amber-50/90 border-2 border-amber-300 p-3 rounded-xl space-y-2 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-1">
+                                            <span className="font-black text-amber-950">⚙️ نظام تسعير المبلغ الآجل (عند السداد لاحقاً):</span>
+                                            {creditPricingMode === 'FLOATING_USD' && exchangeRate > 0 && remainingAmount > 0 && (
+                                                <span className="font-mono font-black text-[11px] bg-blue-600 text-white px-2 py-0.5 rounded-md">
+                                                    المتبقي بالدولار: ${(remainingAmount / exchangeRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setCreditPricingMode('FIXED')}
+                                                className={`p-2 rounded-xl border text-right transition-all ${
+                                                    creditPricingMode === 'FIXED'
+                                                        ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                                        : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100/50'
+                                                }`}
+                                            >
+                                                <div className="font-black text-[11px]">📌 سعر ثابت (بالجنيه)</div>
+                                                <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FIXED' ? 'text-slate-300' : 'text-slate-500'}`}>
+                                                    ثابت بسعر يوم البيع
+                                                </div>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setCreditPricingMode('FLOATING_USD')}
+                                                className={`p-2 rounded-xl border text-right transition-all ${
+                                                    creditPricingMode === 'FLOATING_USD'
+                                                        ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
+                                                        : 'bg-white text-slate-700 border-amber-200 hover:bg-blue-50'
+                                                }`}
+                                            >
+                                                <div className="font-black text-[11px]">💵 متحرك (بالدولار)</div>
+                                                <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_USD' ? 'text-blue-100' : 'text-slate-500'}`}>
+                                                    بسعر صرف يوم السداد
+                                                </div>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setCreditPricingMode('FLOATING_ITEM_PRICE')}
+                                                className={`p-2 rounded-xl border text-right transition-all ${
+                                                    creditPricingMode === 'FLOATING_ITEM_PRICE'
+                                                        ? 'bg-purple-600 text-white border-purple-700 shadow-xs'
+                                                        : 'bg-white text-slate-700 border-amber-200 hover:bg-purple-50'
+                                                }`}
+                                            >
+                                                <div className="font-black text-[11px]">📈 متحرك (بسعر الصنف)</div>
+                                                <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_ITEM_PRICE' ? 'text-purple-100' : 'text-slate-500'}`}>
+                                                    بسعر الأصناف يوم السداد
+                                                </div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* 3. Currency & Exchange Rate Bar */}
                                 <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">

@@ -5,35 +5,104 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
+import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 
+async function getCurrentExchangeRate(branchId: number): Promise<number> {
+    const branchSetting = await prisma.setting.findFirst({
+        where: { branchId },
+        select: { exchangeRate: true }
+    })
+    if (branchSetting?.exchangeRate && branchSetting.exchangeRate > 0) {
+        return branchSetting.exchangeRate
+    }
+    const anySetting = await prisma.setting.findFirst({
+        where: { exchangeRate: { gt: 0 } },
+        select: { exchangeRate: true }
+    })
+    return anySetting?.exchangeRate || 0
+}
+
+/**
+ * GET /api/sales/[id]/pay
+ * Returns fresh payment-day valuation (live USD exchange rate & live catalog item prices)
+ * so the cashier sees exact due amount today before settling full or partial credit.
+ */
+export async function GET(
+    request: Request,
+    { params }: { params: { id: string } }
+) {
+    try {
+        const id = parseInt(params.id, 10)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const sale = await prisma.sale.findUnique({
+            where: { id },
+            include: {
+                branch: { select: { id: true, name: true } },
+                items: { include: { product: { select: { id: true, name: true, price: true, thickness: true } } } },
+                payments: { orderBy: { createdAt: 'asc' } }
+            }
+        })
+
+        if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
+
+        const currentExchangeRate = await getCurrentExchangeRate(sale.branchId)
+        const valuation = computeLiveCreditValuation(sale, currentExchangeRate)
+
+        return NextResponse.json({
+            sale,
+            currentExchangeRate,
+            valuation
+        })
+    } catch (error) {
+        console.error('Error loading payment-day valuation:', error)
+        return NextResponse.json({ error: 'تعذر تحميل تقييم السداد بسعر اليوم' }, { status: 500 })
+    }
+}
+
+/**
+ * POST /api/sales/[id]/pay
+ * Records a full or partial credit installment across all 3 pricing modes:
+ *  - FIXED: fixed SDG remaining balance
+ *  - FLOATING_USD: revalued at payment-day USD exchange rate (deducts settled USD)
+ *  - FLOATING_ITEM_PRICE: revalued at payment-day catalog/confirmed unit prices (deducts proportional unpaid quantities)
+ */
 export async function POST(
     request: Request,
     { params }: { params: { id: string } }
 ) {
     try {
         const auth = await getAuthContext()
-        const id = parseInt(params.id)
+        const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
         const json = await request.json()
-        const amount = parseFloat(json.amount)
-        const paymentMethod = json.paymentMethod || 'CASH'
+        const rawInputAmount = parseFloat(json.amount)
+        const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
+        const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
         const bankName = json.bankName?.trim() || null
         const rawRef = json.bankRef?.trim() || ''
         const normalizedRef = rawRef ? normalizeBankRef(rawRef) : ''
         const receiptDate = getSudanDateStr(json.date)
+        const userNotes = json.notes ? String(json.notes).trim() : ''
 
-        if (isNaN(amount) || amount <= 0) {
+        if (isNaN(rawInputAmount) || rawInputAmount <= 0) {
             return NextResponse.json({ error: 'يرجى إدخال مبلغ سداد صحيح أكبر من صفر' }, { status: 400 })
         }
 
-        const sale = await prisma.sale.findUnique({ where: { id } })
+        const sale = await prisma.sale.findUnique({
+            where: { id },
+            include: {
+                items: { include: { product: { select: { id: true, name: true, price: true } } } }
+            }
+        })
         if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
 
-        if (sale.remainingAmount <= 0) {
-            return NextResponse.json({ error: 'هذه الفاتورة مسددة بالكامل مسبقاً' }, { status: 400 })
+        if (sale.status !== 'CREDIT') {
+            return NextResponse.json({ error: 'هذه الفاتورة مسددة بالكامل مسبقاً أو عرض سعر' }, { status: 400 })
         }
 
+        // Same-day last-5-digits bank receipt duplicate check
         if (paymentMethod === 'BANK' && normalizedRef.length >= 3) {
             const existing = await prisma.bankReceiptRegistry.findFirst({
                 where: { receiptDate, normalizedRef },
@@ -51,23 +120,170 @@ export async function POST(
             }
         }
 
-        const rawNewPaid = sale.paidAmount + amount
-        const surplusAdded = rawNewPaid > sale.total ? Math.round(rawNewPaid - sale.total) : 0
-        const newPaidAmount = Math.min(sale.total, rawNewPaid)
-        const newRemainingAmount = Math.max(0, sale.total - newPaidAmount)
-        const newStatus = newRemainingAmount === 0 ? 'PAID' : sale.status
+        const mode = normalizeCreditPricingMode(sale.creditPricingMode)
+        const currentSettingRate = await getCurrentExchangeRate(sale.branchId)
+        const overrideRate =
+            json.paymentExchangeRate && parseFloat(json.paymentExchangeRate) > 0
+                ? parseFloat(json.paymentExchangeRate)
+                : undefined
+
+        // Parse optional per-item price overrides for FLOATING_ITEM_PRICE
+        const overrideItemPrices: Record<number, number> = {}
+        if (json.itemPrices && typeof json.itemPrices === 'object') {
+            for (const [k, v] of Object.entries(json.itemPrices)) {
+                const itemId = parseInt(k, 10)
+                const priceNum = Number(v)
+                if (!isNaN(itemId) && !isNaN(priceNum) && priceNum >= 0) {
+                    overrideItemPrices[itemId] = priceNum
+                }
+            }
+        }
+
+        const valuation = computeLiveCreditValuation(sale, currentSettingRate, {
+            overrideExchangeRate: overrideRate,
+            overrideItemPrices
+        })
+
+        const liveDueTodaySDG = valuation.liveRemainingSDG
+        if (liveDueTodaySDG <= 0) {
+            return NextResponse.json({ error: 'هذه الفاتورة مسددة بالكامل مسبقاً' }, { status: 400 })
+        }
+
+        const appliedRate = valuation.currentExchangeRate > 0 ? valuation.currentExchangeRate : 1
+        const amountSDG =
+            inputCurrency === 'USD'
+                ? Math.round(rawInputAmount * appliedRate)
+                : Math.round(rawInputAmount)
+
+        const isFullSettlement = amountSDG >= liveDueTodaySDG - 1
+        const surplusAdded = isFullSettlement ? Math.max(0, Math.round(amountSDG - liveDueTodaySDG)) : 0
+        const effectiveAppliedSDG = isFullSettlement ? liveDueTodaySDG : amountSDG
+
+        let nextPaidAmount = Math.round((sale.paidAmount || 0) + effectiveAppliedSDG)
+        let nextRemainingSDG = 0
+        let nextTotalSDG = Math.round(sale.total)
+        let nextStatus = sale.status
+        let nextPaidUSD = Number(sale.paidUSD || 0)
+        let nextRemainingUSD = Number(sale.remainingUSD || 0)
+        let nextRemainingRatio = Number(sale.remainingRatio ?? 1)
+        let paymentAmountUSD: number | null = appliedRate > 0 ? Number((effectiveAppliedSDG / appliedRate).toFixed(4)) : null
+        let settledFraction: number | null = null
+        let pricingSnapshotObj: any = null
+        const itemUnpaidUpdates: Array<{ id: number; unpaidQuantity: number }> = []
+
+        if (mode === 'FIXED') {
+            nextRemainingSDG = isFullSettlement ? 0 : Math.max(0, liveDueTodaySDG - effectiveAppliedSDG)
+            nextStatus = nextRemainingSDG <= 0 ? 'PAID' : 'CREDIT'
+            nextTotalSDG = Math.round(sale.total)
+            nextRemainingRatio = nextTotalSDG > 0 ? Number((nextRemainingSDG / nextTotalSDG).toFixed(6)) : 0
+        } else if (mode === 'FLOATING_USD') {
+            const settledUSD =
+                inputCurrency === 'USD'
+                    ? Number(rawInputAmount.toFixed(4))
+                    : Number((effectiveAppliedSDG / appliedRate).toFixed(4))
+
+            if (isFullSettlement) {
+                paymentAmountUSD = Number(valuation.remainingUSD.toFixed(4))
+                nextRemainingUSD = 0
+                nextRemainingSDG = 0
+                nextPaidUSD = Number((sale.totalUSD || nextPaidUSD + valuation.remainingUSD).toFixed(4))
+                nextRemainingRatio = 0
+                nextStatus = 'PAID'
+            } else {
+                paymentAmountUSD = settledUSD
+                nextRemainingUSD = Math.max(0, Number((valuation.remainingUSD - settledUSD).toFixed(4)))
+                nextRemainingSDG = Math.round(nextRemainingUSD * appliedRate)
+                nextPaidUSD = Number((nextPaidUSD + settledUSD).toFixed(4))
+                nextRemainingRatio =
+                    Number(sale.totalUSD || 0) > 0
+                        ? Number((nextRemainingUSD / Number(sale.totalUSD)).toFixed(6))
+                        : 0
+                nextStatus = nextRemainingUSD <= 0.01 ? 'PAID' : 'CREDIT'
+                if (nextStatus === 'PAID') {
+                    nextRemainingUSD = 0
+                    nextRemainingSDG = 0
+                }
+            }
+            nextTotalSDG = Math.round(nextPaidAmount + nextRemainingSDG)
+            pricingSnapshotObj = {
+                mode: 'FLOATING_USD',
+                paymentDate: receiptDate,
+                saleExchangeRate: valuation.saleExchangeRate,
+                paymentExchangeRate: appliedRate,
+                dueTodayBeforeSDG: liveDueTodaySDG,
+                remainingUSDBefore: valuation.remainingUSD,
+                settledUSD: paymentAmountUSD,
+                remainingUSDAfter: nextRemainingUSD
+            }
+        } else if (mode === 'FLOATING_ITEM_PRICE') {
+            if (isFullSettlement) {
+                settledFraction = 1
+                nextRemainingSDG = 0
+                nextRemainingRatio = 0
+                nextStatus = 'PAID'
+                for (const iv of valuation.itemsValuation) {
+                    itemUnpaidUpdates.push({ id: iv.saleItemId, unpaidQuantity: 0 })
+                }
+            } else {
+                settledFraction = Math.min(1, Number((effectiveAppliedSDG / liveDueTodaySDG).toFixed(6)))
+                const keepFactor = Math.max(0, 1 - settledFraction)
+                nextRemainingSDG = Math.max(0, Math.round(liveDueTodaySDG - effectiveAppliedSDG))
+                nextRemainingRatio = Number((valuation.remainingRatio * keepFactor).toFixed(6))
+                nextStatus = nextRemainingSDG <= 0 ? 'PAID' : 'CREDIT'
+                for (const iv of valuation.itemsValuation) {
+                    const nextQty = Number((iv.unpaidQuantity * keepFactor).toFixed(4))
+                    itemUnpaidUpdates.push({ id: iv.saleItemId, unpaidQuantity: nextStatus === 'PAID' ? 0 : nextQty })
+                }
+            }
+            nextTotalSDG = Math.round(nextPaidAmount + nextRemainingSDG)
+            pricingSnapshotObj = {
+                mode: 'FLOATING_ITEM_PRICE',
+                paymentDate: receiptDate,
+                dueTodayBeforeSDG: liveDueTodaySDG,
+                settledFractionOfRemaining: settledFraction,
+                remainingRatioAfter: nextRemainingRatio,
+                items: valuation.itemsValuation.map(iv => ({
+                    saleItemId: iv.saleItemId,
+                    name: iv.productName,
+                    unpaidBefore: iv.unpaidQuantity,
+                    saleDayPrice: iv.saleDayPrice,
+                    todayPrice: iv.effectiveTodayPrice
+                }))
+            }
+        }
+
+        const autoNote =
+            mode === 'FLOATING_USD'
+                ? `سداد بسعر صرف اليوم (${appliedRate.toLocaleString()} ج.س/دولار — يعادل $${paymentAmountUSD?.toLocaleString(undefined, { maximumFractionDigits: 2 })})`
+                : mode === 'FLOATING_ITEM_PRICE'
+                ? `سداد بسعر الصنف يوم السداد (تغطية ${Math.round((settledFraction || 0) * 100)}% من المتبقي)`
+                : ''
+        const finalNote = [userNotes, autoNote].filter(Boolean).join(' — ') || null
 
         const updatedSale = await prisma.$transaction(async tx => {
             const payment = await tx.payment.create({
                 data: {
                     saleId: id,
-                    amount,
+                    amount: amountSDG,
+                    amountUSD: paymentAmountUSD,
+                    exchangeRateUsed: appliedRate,
+                    settledFraction,
+                    pricingSnapshot: pricingSnapshotObj ? JSON.stringify(pricingSnapshotObj) : null,
                     paymentMethod,
                     bankName,
                     bankRef: rawRef || null,
+                    notes: finalNote,
                     createdById: auth?.userId ?? null
                 }
             })
+
+            // Update unpaidQuantity per item for FLOATING_ITEM_PRICE
+            for (const u of itemUnpaidUpdates) {
+                await tx.saleItem.update({
+                    where: { id: u.id },
+                    data: { unpaidQuantity: u.unpaidQuantity }
+                })
+            }
 
             if (paymentMethod === 'BANK' && normalizedRef.length >= 3) {
                 const bName = bankName || 'تحويل بنكي'
@@ -78,7 +294,7 @@ export async function POST(
                         rawRef,
                         bankName: bName,
                         bankKey: normalizeBankKey(bName),
-                        amount,
+                        amount: amountSDG,
                         sourceType: 'INSTALLMENT',
                         saleId: id,
                         paymentId: payment.id,
@@ -103,9 +319,9 @@ export async function POST(
                 })
             }
 
-            const nextCash = (sale.cashAmount || 0) + (paymentMethod === 'CASH' ? amount : 0)
-            const nextBank = (sale.bankAmount || 0) + (paymentMethod === 'BANK' ? amount : 0)
-            const nextCheque = (sale.chequeAmount || 0) + (paymentMethod === 'CHEQUE' ? amount : 0)
+            const nextCash = (sale.cashAmount || 0) + (paymentMethod === 'CASH' ? amountSDG : 0)
+            const nextBank = (sale.bankAmount || 0) + (paymentMethod === 'BANK' ? amountSDG : 0)
+            const nextCheque = sale.chequeAmount || 0
             const activeChannels =
                 (nextCash > 0 ? 1 : 0) +
                 (nextBank > 0 ? 1 : 0) +
@@ -133,7 +349,7 @@ export async function POST(
                 existingTransfers.push({
                     bank: bankName || 'تحويل بنكي',
                     ref: rawRef || '',
-                    amount,
+                    amount: amountSDG,
                     sender: '',
                     recipient: ''
                 })
@@ -143,10 +359,15 @@ export async function POST(
             return tx.sale.update({
                 where: { id },
                 data: {
-                    paidAmount: newPaidAmount,
-                    remainingAmount: newRemainingAmount,
+                    total: nextTotalSDG,
+                    originalTotal: sale.originalTotal ?? sale.total,
+                    paidAmount: nextPaidAmount,
+                    remainingAmount: nextRemainingSDG,
                     surplusAmount: (sale.surplusAmount || 0) + surplusAdded,
-                    status: newStatus,
+                    paidUSD: nextPaidUSD,
+                    remainingUSD: nextRemainingUSD,
+                    remainingRatio: nextRemainingRatio,
+                    status: nextStatus,
                     paymentMethod: nextPaymentMethod,
                     cashAmount: nextCash,
                     bankAmount: nextBank,
@@ -154,6 +375,12 @@ export async function POST(
                     ...(updatedBankTransfersJson !== undefined && { bankTransfers: updatedBankTransfersJson }),
                     updatedById: auth?.userId ?? null,
                     updatedByName: auth?.displayName ?? null
+                },
+                include: {
+                    items: { include: { product: true, dispatchBranch: true } },
+                    payments: { orderBy: { createdAt: 'asc' } },
+                    branch: true,
+                    dispatchBranch: true
                 }
             })
         })
@@ -163,14 +390,20 @@ export async function POST(
             severity: 'INFO',
             entityType: 'SALE',
             entityId: sale.id,
-            summary: `تحصيل دفعة مديونية لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amount.toLocaleString()} ج.س بواسطة (${auth?.displayName || 'الكاشير'})`,
+            summary: `تحصيل دفعة (${mode === 'FLOATING_USD' ? 'سعر متحرك دولار' : mode === 'FLOATING_ITEM_PRICE' ? 'سعر متحرك أصناف' : 'سعر ثابت'}) لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amountSDG.toLocaleString()} ج.س${finalNote ? ` (${finalNote})` : ''} بواسطة (${auth?.displayName || 'الكاشير'})`,
+            details: { mode, amountSDG, appliedRate, paymentAmountUSD, settledFraction, nextRemainingSDG, nextStatus },
             auth,
             branchId: sale.branchId
         })
 
-        return NextResponse.json(updatedSale)
+        const refreshedValuation = computeLiveCreditValuation(updatedSale, currentSettingRate)
+
+        return NextResponse.json({
+            ...updatedSale,
+            liveValuation: refreshedValuation
+        })
     } catch (error: any) {
         console.error('Payment error:', error)
-        return NextResponse.json({ error: 'Error recording payment', details: error.message }, { status: 500 })
+        return NextResponse.json({ error: 'حدث خطأ أثناء تسجيل الدفعة', details: error.message }, { status: 500 })
     }
 }

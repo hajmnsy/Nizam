@@ -7,6 +7,7 @@ import { Plus, Eye, FileText, CheckCircle, Clock, ChevronRight, ChevronLeft, Cre
 import Link from 'next/link'
 import { useEffect, useState, useMemo } from 'react'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
+import CreditPaymentModal from '@/components/CreditPaymentModal'
 
 interface Sale {
     id: number
@@ -15,6 +16,15 @@ interface Sale {
     total: number
     paidAmount?: number
     remainingAmount?: number
+    creditPricingMode?: string
+    remainingUSD?: number
+    liveValuation?: {
+        mode: string
+        isFloating: boolean
+        liveRemainingSDG: number
+        revaluationDiffSDG: number
+        remainingUSD: number
+    }
     status: string
     deliveryStatus?: string
     deliveredAt?: string
@@ -359,7 +369,7 @@ export default function SalesList() {
                 paidCount++
             } else if (s.status === 'CREDIT') {
                 totalPaid += (s.paidAmount || 0)
-                totalRemaining += (s.remainingAmount || 0)
+                totalRemaining += (s.liveValuation?.liveRemainingSDG ?? s.remainingAmount ?? 0)
                 creditCount++
             } else if (s.status === 'QUOTATION') {
                 quotationCount++
@@ -1089,13 +1099,31 @@ export default function SalesList() {
                                                     </span>
                                                 ) : sale.status === 'CREDIT' ? (
                                                     <div className="flex flex-col gap-1">
-                                                        <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                            <Clock size={13} className="text-amber-600" />
-                                                            <span>آجلة</span>
-                                                        </span>
+                                                        <div className="flex items-center gap-1 flex-wrap">
+                                                            <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
+                                                                <Clock size={12} className="text-amber-600" />
+                                                                <span>آجلة</span>
+                                                            </span>
+                                                            {sale.creditPricingMode === 'FLOATING_USD' && (
+                                                                <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded text-[10px] font-black">
+                                                                    💵 متحرك (دولار)
+                                                                </span>
+                                                            )}
+                                                            {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
+                                                                <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-black">
+                                                                    📈 متحرك (صنف)
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <span className="text-[11px] text-rose-600 font-black font-mono whitespace-nowrap">
-                                                            المتبقي: {sale.remainingAmount?.toLocaleString() || 0} ج.س
+                                                            {sale.liveValuation?.isFloating ? 'المستحق اليوم: ' : 'المتبقي: '}
+                                                            {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()} ج.س
                                                         </span>
+                                                        {sale.creditPricingMode === 'FLOATING_USD' && (sale.liveValuation?.remainingUSD || sale.remainingUSD || 0) > 0 && (
+                                                            <span className="text-[10px] text-blue-700 font-mono font-bold">
+                                                                (${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()})
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 ) : (
                                                     <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
@@ -1245,93 +1273,18 @@ export default function SalesList() {
                 </Card>
             </div>
 
-            {/* Quick Payment Modal */}
-            {paymentModalOpen && selectedSale && (
-                <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col animate-slide-up">
-                        <div className="flex justify-between items-center p-4 sm:p-6 border-b border-slate-100 bg-slate-50/50">
-                            <h3 className="font-black text-slate-800 text-lg sm:text-xl flex items-center gap-2">
-                                <CreditCard className="text-amber-500" size={24} />
-                                تسديد دفعة جديدة
-                            </h3>
-                            <button
-                                onClick={() => setPaymentModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-600 transition-colors p-2 hover:bg-slate-100 rounded-full"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div className="p-4 sm:p-6 flex-1 overflow-y-auto">
-                            <div className="bg-slate-50 rounded-xl p-4 mb-6 border border-slate-100">
-                                <div className="text-sm font-bold text-slate-700 flex justify-between mb-2">
-                                    <span>الفاتورة:</span>
-                                    <span>#{selectedSale.invoiceNumber || selectedSale.id}</span>
-                                </div>
-                                <div className="text-sm font-bold text-slate-700 flex justify-between mb-2">
-                                    <span>العميل:</span>
-                                    <span>{selectedSale.customer || 'عميل نقدي'}</span>
-                                </div>
-                                <div className="text-sm font-bold text-slate-700 flex justify-between mb-2">
-                                    <span>الإجمالي:</span>
-                                    <span className="text-blue-600">{selectedSale.total.toLocaleString()} ج.س</span>
-                                </div>
-                                <div className="text-sm font-black text-rose-600 flex justify-between pt-2 border-t border-slate-200 mt-2">
-                                    <span>الباقي للمطلبة:</span>
-                                    <span>{selectedSale.remainingAmount?.toLocaleString()} ج.س</span>
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 mb-2">
-                                        المبلغ المدفوع (ج.س) <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="number"
-                                        value={paymentAmount}
-                                        onChange={(e) => setPaymentAmount(e.target.value)}
-                                        className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 font-bold text-slate-800 text-lg outline-none focus:border-amber-500 transition-all bg-white"
-                                        placeholder="0"
-                                        min="1"
-                                        max={selectedSale.remainingAmount}
-                                        autoFocus
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') handleQuickPayment()
-                                        }}
-                                    />
-                                    {parseFloat(paymentAmount) > (selectedSale.remainingAmount || 0) && (
-                                        <p className="text-xs text-red-500 font-bold mt-2 flex items-center gap-1">
-                                            المبلغ المدفوع أكبر من الباقي!
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="p-4 sm:p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
-                            <Button
-                                variant="outline"
-                                onClick={() => setPaymentModalOpen(false)}
-                                className="flex-1 py-3 text-slate-600 font-bold hover:bg-slate-200 hover:text-slate-800"
-                            >
-                                إلغاء
-                            </Button>
-                            <Button
-                                onClick={handleQuickPayment}
-                                disabled={submittingPayment || !paymentAmount || isNaN(parseFloat(paymentAmount)) || parseFloat(paymentAmount) <= 0 || parseFloat(paymentAmount) > (selectedSale.remainingAmount || 0)}
-                                className="flex-1 py-3 border-transparent"
-                            >
-                                {submittingPayment ? (
-                                    <><Loader2 className="animate-spin ml-2" size={18} /> جاري الحفظ...</>
-                                ) : (
-                                    <>حفظ الدفعة</>
-                                )}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* Smart Credit Payment Modal (Supports Fixed, Floating USD, and Floating Item-Price) */}
+            <CreditPaymentModal
+                isOpen={paymentModalOpen}
+                saleId={selectedSale?.id ?? null}
+                onClose={() => {
+                    setPaymentModalOpen(false)
+                    setSelectedSale(null)
+                }}
+                onSuccess={() => {
+                    refreshSales()
+                }}
+            />
 
             {/* Delivery Correction Modal */}
             <DeliveryCorrectionModal
