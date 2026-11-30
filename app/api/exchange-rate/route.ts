@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
+import { getSudanDateStr } from '@/lib/bankReceipt'
 
 export async function GET() {
     try {
@@ -60,6 +61,33 @@ export async function POST(request: Request) {
                 updatedBy: auth?.username ?? 'النظام'
             }
         })
+
+        // If USD exchange rate is updated ON the 1st day of the month (Sudan time), auto-capture that month's payroll rate!
+        const todaySudan = getSudanDateStr()
+        if (currency === 'USD' && todaySudan.endsWith('-01')) {
+            const monthKey = todaySudan.slice(0, 7)
+            const existingPayroll = await prisma.monthlyPayrollRate.findUnique({ where: { monthKey } })
+            if (!existingPayroll || existingPayroll.source !== 'MANUAL_LOCKED') {
+                await prisma.monthlyPayrollRate.upsert({
+                    where: { monthKey },
+                    create: {
+                        monthKey,
+                        rate,
+                        source: 'AUTO_FIRST_DAY',
+                        effectiveDate: todaySudan,
+                        notes: 'التقاط تلقائي من تحديث سعر الصرف في أول يوم من الشهر',
+                        setById: auth?.userId ?? null,
+                        setByName: auth?.displayName ?? auth?.username ?? 'النظام'
+                    },
+                    update: {
+                        rate,
+                        source: 'AUTO_FIRST_DAY',
+                        setById: auth?.userId ?? null,
+                        setByName: auth?.displayName ?? auth?.username ?? 'النظام'
+                    }
+                })
+            }
+        }
 
         await recordAuditLog({
             action: 'UPDATE_EXCHANGE_RATE',

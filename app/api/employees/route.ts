@@ -1,67 +1,209 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
+
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { getMonthDateBoundsSudan, normalizeMonthKey, resolveFirstOfMonthRate } from '@/lib/payroll'
+import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request) {
     try {
+        const auth = await getAuthContext()
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+
         const { searchParams } = new URL(request.url)
-        const dateParam = searchParams.get('date') // usually passing a YYYY-MM date
+        const monthParam = searchParams.get('month') || searchParams.get('date')
+        const branchParam = searchParams.get('branchId')
+        const includeInactive = searchParams.get('includeInactive') === 'true'
+        const detailed = searchParams.get('detailed') === 'true'
 
-        const dateObj = dateParam ? new Date(dateParam) : new Date()
-        const startOfMonth = new Date(dateObj.getFullYear(), dateObj.getMonth(), 1)
-        const endOfMonth = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0, 23, 59, 59, 999)
+        const monthKey = normalizeMonthKey(monthParam)
+        const { startOfMonth, endOfMonth } = getMonthDateBoundsSudan(monthKey)
 
-        const branchId = getActiveBranchId()
+        // Branch scoping: non-admin locked to active branch; admin can view ALL or a specific branch
+        const whereClause: any = {}
+        if (!includeInactive) {
+            whereClause.isActive = true
+        }
+        if (auth && auth.role !== 'ADMIN') {
+            whereClause.branchId = activeBranchId
+        } else if (branchParam && branchParam !== 'ALL') {
+            const parsedB = parseInt(branchParam, 10)
+            if (!isNaN(parsedB)) whereClause.branchId = parsedB
+        } else if (!branchParam && !detailed) {
+            // Default legacy callers (e.g. /expenses) to activeBranchId
+            whereClause.branchId = activeBranchId
+        }
 
-        // Fetch all employees with their specific expenses for the context month 
-        const employees = await prisma.employee.findMany({
-            where: { isActive: true, branchId },
-            include: {
-                expenses: {
-                    where: {
-                        date: {
-                            gte: startOfMonth,
-                            lte: endOfMonth
-                        }
+        const [payrollRate, employees] = await Promise.all([
+            resolveFirstOfMonthRate(monthKey, activeBranchId),
+            prisma.employee.findMany({
+                where: whereClause,
+                include: {
+                    branch: { select: { id: true, name: true, code: true } },
+                    expenses: {
+                        where: {
+                            OR: [
+                                { payrollMonth: monthKey },
+                                {
+                                    payrollMonth: null,
+                                    date: {
+                                        gte: startOfMonth,
+                                        lte: endOfMonth
+                                    }
+                                }
+                            ]
+                        },
+                        orderBy: { date: 'desc' }
                     }
-                }
-            },
-            orderBy: { createdAt: 'asc' }
-        })
+                },
+                orderBy: [{ isActive: 'desc' }, { branchId: 'asc' }, { createdAt: 'asc' }]
+            })
+        ])
 
-        // Serialize the data to include `withdrawnAmount` and `remainingBalance`
+        const rate = payrollRate.rate || 0
+
         const employeesWithBalance = employees.map(emp => {
-            const withdrawnAmount = emp.expenses.reduce((sum, exp) => sum + exp.amount, 0)
-            const remainingBalance = emp.monthlySalary - withdrawnAmount
+            // If legacy employee had only SDG monthlySalary and 0 USD, convert gracefully for display
+            const salaryUSD =
+                emp.monthlySalaryUSD > 0
+                    ? emp.monthlySalaryUSD
+                    : rate > 0 && emp.monthlySalary > 0
+                    ? Number((emp.monthlySalary / rate).toFixed(2))
+                    : 0
+
+            const salarySDG =
+                emp.monthlySalaryUSD > 0
+                    ? Math.round(emp.monthlySalaryUSD * rate)
+                    : Math.round(emp.monthlySalary)
+
+            const withdrawnSDG = Math.round(emp.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))
+            const withdrawnUSD = rate > 0 ? Number((withdrawnSDG / rate).toFixed(2)) : 0
+            const remainingSDG = Math.round(salarySDG - withdrawnSDG)
+            const remainingUSD =
+                rate > 0
+                    ? Number((remainingSDG / rate).toFixed(2))
+                    : Number((salaryUSD - withdrawnUSD).toFixed(2))
+
             return {
-                ...emp,
-                withdrawnAmount,
-                remainingBalance
+                id: emp.id,
+                name: emp.name,
+                jobTitle: emp.jobTitle,
+                phone: emp.phone,
+                branchId: emp.branchId,
+                branch: emp.branch,
+                isActive: emp.isActive,
+                monthlySalaryUSD: salaryUSD,
+                monthlySalary: salarySDG, // Backwards-compatible SDG value at 1st-of-month rate
+                salarySDG,
+                withdrawnAmount: withdrawnSDG,
+                withdrawnSDG,
+                withdrawnUSD,
+                remainingBalance: remainingSDG,
+                remainingSDG,
+                remainingUSD,
+                exchangeRateUsed: rate,
+                disbursements: emp.expenses.map(exp => ({
+                    id: exp.id,
+                    description: exp.description,
+                    amount: exp.amount,
+                    amountUSD:
+                        exp.amountUSD !== null && exp.amountUSD !== undefined
+                            ? exp.amountUSD
+                            : rate > 0
+                            ? Number((exp.amount / rate).toFixed(2))
+                            : 0,
+                    exchangeRateUsed: exp.exchangeRateUsed || rate,
+                    payrollMonth: exp.payrollMonth || monthKey,
+                    paymentMethod: exp.paymentMethod || 'CASH',
+                    date: exp.date
+                }))
             }
         })
 
-        return NextResponse.json(employeesWithBalance)
+        if (!detailed) {
+            return NextResponse.json(employeesWithBalance)
+        }
+
+        const activeOnly = employeesWithBalance.filter(e => e.isActive)
+        const summary = {
+            totalSalaryUSD: Number(activeOnly.reduce((s, e) => s + e.monthlySalaryUSD, 0).toFixed(2)),
+            totalSalarySDG: activeOnly.reduce((s, e) => s + e.salarySDG, 0),
+            totalWithdrawnSDG: activeOnly.reduce((s, e) => s + e.withdrawnSDG, 0),
+            totalWithdrawnUSD: Number(activeOnly.reduce((s, e) => s + e.withdrawnUSD, 0).toFixed(2)),
+            totalRemainingSDG: activeOnly.reduce((s, e) => s + Math.max(0, e.remainingSDG), 0),
+            totalRemainingUSD: Number(
+                activeOnly.reduce((s, e) => s + Math.max(0, e.remainingUSD), 0).toFixed(2)
+            ),
+            activeCount: activeOnly.length,
+            fullyPaidCount: activeOnly.filter(e => e.remainingSDG <= 0 && e.monthlySalaryUSD > 0).length,
+            pendingCount: activeOnly.filter(e => e.remainingSDG > 0).length
+        }
+
+        return NextResponse.json({
+            monthKey,
+            payrollRate,
+            summary,
+            employees: employeesWithBalance
+        })
     } catch (error) {
         console.error('Failed to fetch employees:', error)
-        return NextResponse.json({ error: 'Error fetching employees' }, { status: 500 })
+        return NextResponse.json({ error: 'تعذر تحميل بيانات الموظفين والمرتبات' }, { status: 500 })
     }
 }
 
 export async function POST(request: Request) {
     try {
+        const auth = await getAuthContext()
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
         const json = await request.json()
-        const branchId = getActiveBranchId()
+
+        const name = String(json.name || '').trim()
+        if (!name) {
+            return NextResponse.json({ error: 'اسم الموظف مطلوب' }, { status: 400 })
+        }
+
+        const salaryUSD = parseFloat(json.monthlySalaryUSD ?? json.monthlySalary ?? '0')
+        if (isNaN(salaryUSD) || salaryUSD < 0) {
+            return NextResponse.json({ error: 'يرجى إدخال راتب شهري صالح بالدولار' }, { status: 400 })
+        }
+
+        const targetBranchId =
+            auth?.role === 'ADMIN' && json.branchId && !isNaN(parseInt(json.branchId, 10))
+                ? parseInt(json.branchId, 10)
+                : activeBranchId
+
+        const currentRateInfo = await resolveFirstOfMonthRate(null, targetBranchId)
+        const salarySDG = Math.round(salaryUSD * (currentRateInfo.rate || 0))
+
         const employee = await prisma.employee.create({
             data: {
-                name: json.name,
-                monthlySalary: parseFloat(json.monthlySalary) || 0,
-                branchId
+                name,
+                jobTitle: json.jobTitle ? String(json.jobTitle).trim() : null,
+                phone: json.phone ? String(json.phone).trim() : null,
+                monthlySalaryUSD: salaryUSD,
+                monthlySalary: salarySDG,
+                branchId: targetBranchId
+            },
+            include: {
+                branch: { select: { id: true, name: true, code: true } }
             }
         })
+
+        await recordAuditLog({
+            action: 'CREATE_EMPLOYEE',
+            severity: 'INFO',
+            entityType: 'EMPLOYEE',
+            entityId: employee.id,
+            summary: `إضافة الموظف (${employee.name}) براتب شهري ${salaryUSD.toLocaleString()} دولار في (${employee.branch?.name || 'الفرع'})`,
+            auth,
+            branchId: targetBranchId
+        })
+
         return NextResponse.json(employee)
     } catch (error) {
         console.error('Failed to create employee:', error)
-        return NextResponse.json({ error: 'Error creating employee' }, { status: 500 })
+        return NextResponse.json({ error: 'حدث خطأ أثناء تسجيل الموظف' }, { status: 500 })
     }
 }

@@ -247,33 +247,56 @@ model ShiftClose {
   @@index([branchId, createdAt(sort: Desc)])
 }
 
+model MonthlyPayrollRate {
+  id            Int      @id @default(autoincrement())
+  monthKey      String   @unique
+  rate          Float
+  source        String   @default("MANUAL_LOCKED")
+  effectiveDate String?
+  notes         String?
+  setById       Int?
+  setByName     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([monthKey])
+}
+
 model Expense {
-  id          Int       @id @default(autoincrement())
-  description String
-  amount      Float
-  category    String    @default("تشغيلية")
-  date        DateTime  @default(now())
-  employeeId  Int?
-  employee    Employee? @relation(fields: [employeeId], references: [id])
-  supplierId  Int?
-  supplier    Supplier? @relation(fields: [supplierId], references: [id])
-  createdById Int?
-  branchId    Int       @default(1)
-  branch      Branch    @relation(fields: [branchId], references: [id])
+  id               Int       @id @default(autoincrement())
+  description      String
+  amount           Float
+  amountUSD        Float?
+  exchangeRateUsed Float?
+  payrollMonth     String?
+  paymentMethod    String    @default("CASH")
+  category         String    @default("تشغيلية")
+  date             DateTime  @default(now())
+  employeeId       Int?
+  employee         Employee? @relation(fields: [employeeId], references: [id])
+  supplierId       Int?
+  supplier         Supplier? @relation(fields: [supplierId], references: [id])
+  createdById      Int?
+  branchId         Int       @default(1)
+  branch           Branch    @relation(fields: [branchId], references: [id])
 
   @@index([branchId, date(sort: Desc)])
+  @@index([employeeId, payrollMonth])
 }
 
 model Employee {
-  id            Int       @id @default(autoincrement())
-  name          String
-  monthlySalary Float     @default(0)
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  expenses      Expense[]
-  branchId      Int       @default(1)
-  branch        Branch    @relation(fields: [branchId], references: [id])
+  id               Int       @id @default(autoincrement())
+  name             String
+  jobTitle         String?
+  phone            String?
+  monthlySalaryUSD Float     @default(0)
+  monthlySalary    Float     @default(0)
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  expenses         Expense[]
+  branchId         Int       @default(1)
+  branch           Branch    @relation(fields: [branchId], references: [id])
 
   @@index([branchId])
 }

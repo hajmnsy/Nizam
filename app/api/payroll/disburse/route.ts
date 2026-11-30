@@ -1,0 +1,196 @@
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { getMonthDateBoundsSudan, normalizeMonthKey, resolveFirstOfMonthRate } from '@/lib/payroll'
+import { recordAuditLog } from '@/lib/audit'
+
+export async function POST(request: Request) {
+    try {
+        const auth = await getAuthContext()
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const json = await request.json()
+
+        const monthKey = normalizeMonthKey(json.monthKey || json.month)
+        const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+        const mode = json.mode === 'BULK_SETTLE' ? 'BULK_SETTLE' : 'SINGLE'
+
+        const rateInfo = await resolveFirstOfMonthRate(monthKey, activeBranchId)
+        const rate = rateInfo.rate
+        if (!rate || rate <= 0) {
+            return NextResponse.json(
+                { error: 'يرجى تحديد وتثبيت سعر صرف أول الشهر أولاً قبل صرف المرتبات أو السلفيات.' },
+                { status: 400 }
+            )
+        }
+
+        // Auto-lock the month's rate on first disbursement so subsequent daily rate edits never retroactively alter already-paid payroll!
+        if (!rateInfo.isLocked) {
+            await prisma.monthlyPayrollRate.upsert({
+                where: { monthKey },
+                create: {
+                    monthKey,
+                    rate,
+                    source: rateInfo.source,
+                    effectiveDate: `${monthKey}-01`,
+                    notes: 'تثبيت تلقائي عند أول عملية صرف مرتبات/سلفيات في الشهر',
+                    setById: auth?.userId ?? null,
+                    setByName: auth?.displayName ?? 'النظام'
+                },
+                update: {}
+            })
+        }
+
+        const { startOfMonth, endOfMonth } = getMonthDateBoundsSudan(monthKey)
+
+        // MODE 1: Single Advance / Salary Disbursement (supports inputCurrency = 'SDG' or 'USD')
+        if (mode === 'SINGLE') {
+            const employeeId = parseInt(json.employeeId, 10)
+            if (isNaN(employeeId)) {
+                return NextResponse.json({ error: 'يرجى تحديد الموظف' }, { status: 400 })
+            }
+
+            const employee = await prisma.employee.findUnique({
+                where: { id: employeeId },
+                include: { branch: { select: { id: true, name: true } } }
+            })
+            if (!employee) {
+                return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+            }
+
+            const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
+            const rawInputAmount = parseFloat(json.amount)
+            if (isNaN(rawInputAmount) || rawInputAmount <= 0) {
+                return NextResponse.json({ error: 'يرجى إدخال مبلغ صرف صالح أكبر من صفر' }, { status: 400 })
+            }
+
+            const amountSDG =
+                inputCurrency === 'USD' ? Math.round(rawInputAmount * rate) : Math.round(rawInputAmount)
+            const amountUSD =
+                inputCurrency === 'USD'
+                    ? Number(rawInputAmount.toFixed(2))
+                    : Number((amountSDG / rate).toFixed(2))
+
+            const description =
+                String(json.description || '').trim() ||
+                `سلفة / دفعة راتب (${monthKey}) — ${employee.name}`
+
+            const expense = await prisma.expense.create({
+                data: {
+                    description,
+                    amount: amountSDG,
+                    amountUSD,
+                    exchangeRateUsed: rate,
+                    payrollMonth: monthKey,
+                    paymentMethod,
+                    category: 'الرواتب',
+                    date: json.date ? new Date(json.date) : new Date(),
+                    employeeId: employee.id,
+                    createdById: auth?.userId ?? null,
+                    branchId: employee.branchId
+                }
+            })
+
+            await recordAuditLog({
+                action: 'PAYROLL_DISBURSEMENT',
+                severity: 'INFO',
+                entityType: 'EXPENSE',
+                entityId: expense.id,
+                summary: `صرف (${description}) للموظف (${employee.name}) لشهر ${monthKey}: ${amountSDG.toLocaleString()} ج.س (${amountUSD} دولار بسعر ${rate.toLocaleString()})`,
+                details: { employeeId: employee.id, monthKey, amountSDG, amountUSD, rate, paymentMethod },
+                auth,
+                branchId: employee.branchId
+            })
+
+            return NextResponse.json({ success: true, expense })
+        }
+
+        // MODE 2: Bulk Settle Remaining Salaries for all eligible active employees in the selected branch/scope
+        const targetBranchParam = json.branchId
+        const empWhere: any = { isActive: true }
+        if (auth && auth.role !== 'ADMIN') {
+            empWhere.branchId = activeBranchId
+        } else if (targetBranchParam && targetBranchParam !== 'ALL') {
+            const parsedB = parseInt(targetBranchParam, 10)
+            if (!isNaN(parsedB)) empWhere.branchId = parsedB
+        }
+
+        const employees = await prisma.employee.findMany({
+            where: empWhere,
+            include: {
+                expenses: {
+                    where: {
+                        OR: [
+                            { payrollMonth: monthKey },
+                            { payrollMonth: null, date: { gte: startOfMonth, lte: endOfMonth } }
+                        ]
+                    }
+                }
+            }
+        })
+
+        const toPay = employees
+            .map(emp => {
+                const salarySDG =
+                    emp.monthlySalaryUSD > 0
+                        ? Math.round(emp.monthlySalaryUSD * rate)
+                        : Math.round(emp.monthlySalary)
+                const withdrawnSDG = Math.round(emp.expenses.reduce((s, e) => s + (e.amount || 0), 0))
+                const remainingSDG = Math.round(salarySDG - withdrawnSDG)
+                return { emp, remainingSDG }
+            })
+            .filter(item => item.remainingSDG > 0)
+
+        if (toPay.length === 0) {
+            return NextResponse.json({ error: 'لا توجد مستحقات متبقية للصرف في هذا الشهر.' }, { status: 400 })
+        }
+
+        const created = await prisma.$transaction(async tx => {
+            const rows = []
+            for (const { emp, remainingSDG } of toPay) {
+                const remUSD = Number((remainingSDG / rate).toFixed(2))
+                const row = await tx.expense.create({
+                    data: {
+                        description: `صرف صافي متبقي راتب شهر ${monthKey} — ${emp.name}`,
+                        amount: remainingSDG,
+                        amountUSD: remUSD,
+                        exchangeRateUsed: rate,
+                        payrollMonth: monthKey,
+                        paymentMethod,
+                        category: 'الرواتب',
+                        date: new Date(),
+                        employeeId: emp.id,
+                        createdById: auth?.userId ?? null,
+                        branchId: emp.branchId
+                    }
+                })
+                rows.push(row)
+            }
+            return rows
+        })
+
+        const grandTotalSDG = created.reduce((s, r) => s + r.amount, 0)
+        await recordAuditLog({
+            action: 'PAYROLL_BULK_SETTLE',
+            severity: 'WARNING',
+            entityType: 'PAYROLL',
+            entityId: monthKey,
+            summary: `تصفية وصرف متبقي رواتب شهر (${monthKey}) لعدد (${created.length}) موظفين بإجمالي ${grandTotalSDG.toLocaleString()} ج.س بسعر ${rate.toLocaleString()} ج.س/دولار`,
+            details: { monthKey, count: created.length, grandTotalSDG, rate, paymentMethod },
+            auth,
+            branchId: activeBranchId
+        })
+
+        return NextResponse.json({
+            success: true,
+            count: created.length,
+            totalSDG: grandTotalSDG,
+            totalUSD: Number((grandTotalSDG / rate).toFixed(2))
+        })
+    } catch (error) {
+        console.error('Payroll disbursement error:', error)
+        return NextResponse.json({ error: 'حدث خطأ أثناء تسجيل صرف المرتبات' }, { status: 500 })
+    }
+}

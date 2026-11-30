@@ -50,7 +50,18 @@ export async function POST(request: Request) {
         const auth = await getAuthContext()
         const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const json = await request.json()
-        const { description, amount, date, category, employeeId, supplierId } = json
+        const {
+            description,
+            amount,
+            date,
+            category,
+            employeeId,
+            supplierId,
+            payrollMonth,
+            amountUSD,
+            exchangeRateUsed,
+            paymentMethod
+        } = json
 
         if (!description || !amount) {
             return NextResponse.json({ error: 'الوصف والمبلغ مطلوبان' }, { status: 400 })
@@ -60,8 +71,15 @@ export async function POST(request: Request) {
             data: {
                 description,
                 amount: parseFloat(amount),
-                date: date ? new Date(date) : new Date(),
+                amountUSD: amountUSD !== undefined && amountUSD !== null && amountUSD !== '' ? parseFloat(amountUSD) : null,
+                exchangeRateUsed:
+                    exchangeRateUsed !== undefined && exchangeRateUsed !== null && exchangeRateUsed !== ''
+                        ? parseFloat(exchangeRateUsed)
+                        : null,
+                payrollMonth: payrollMonth ? String(payrollMonth).slice(0, 7) : null,
+                paymentMethod: paymentMethod === 'BANK' ? 'BANK' : 'CASH',
                 category: category || 'تشغيلية',
+                date: date ? new Date(date) : new Date(),
                 employeeId: employeeId ? parseInt(employeeId) : null,
                 supplierId: supplierId ? parseInt(supplierId) : null,
                 createdById: auth?.userId ?? null,
