@@ -63,7 +63,14 @@ export async function POST(request: Request) {
             }
         })
 
-        const branchIdToSet = user.branchId || 1
+        let branchIdToSet = user.branchId || 0
+        const validBranch = branchIdToSet
+            ? await prisma.branch.findUnique({ where: { id: branchIdToSet }, select: { id: true } })
+            : null
+        if (!validBranch) {
+            const firstBranch = await prisma.branch.findFirst({ orderBy: { id: 'asc' }, select: { id: true } })
+            branchIdToSet = firstBranch?.id || 1
+        }
 
         await recordAuditLog({
             action: 'USER_LOGIN',

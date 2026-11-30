@@ -14,14 +14,25 @@ export async function GET() {
             where: { branchId },
             select: { exchangeRate: true, aedExchangeRate: true }
         })
+        let rate = setting?.exchangeRate || 0
+        let aedRate = setting?.aedExchangeRate || 0
+
+        if (!rate || !aedRate) {
+            const fallback = await prisma.setting.findFirst({
+                where: { exchangeRate: { gt: 0 } },
+                select: { exchangeRate: true, aedExchangeRate: true }
+            })
+            if (!rate) rate = fallback?.exchangeRate || 0
+            if (!aedRate) aedRate = fallback?.aedExchangeRate || 0
+        }
 
         return NextResponse.json({
-            rate: setting?.exchangeRate || 0,
-            aedRate: setting?.aedExchangeRate || 0
+            rate,
+            aedRate
         })
     } catch (error) {
         console.error('Exchange Rate API Error:', error)
-        return NextResponse.json({ rate: 0, error: 'Failed to fetch exchange rate' }, { status: 500 })
+        return NextResponse.json({ rate: 0, aedRate: 0, error: 'Failed to fetch exchange rate' }, { status: 500 })
     }
 }
 
@@ -49,6 +60,11 @@ export async function POST(request: Request) {
                 branchId
             },
             update: currency === 'AED' ? { aedExchangeRate: rate } : { exchangeRate: rate }
+        })
+
+        // Keep USD and AED exchange rates synchronized across all branches
+        await prisma.setting.updateMany({
+            data: currency === 'AED' ? { aedExchangeRate: rate } : { exchangeRate: rate }
         })
 
         // Record clean ExchangeRateHistory instead of polluting Expense table

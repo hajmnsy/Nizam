@@ -49,7 +49,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
         }
 
         const user = session.user
-        let activeBranchId = user.branchId || 1
+        let activeBranchId: number | null = user.branchId ?? null
 
         if (user.role === 'ADMIN') {
             const cookieBranch = cookieStore.get('active_branch_id')?.value
@@ -61,6 +61,18 @@ export async function getAuthContext(): Promise<AuthContext | null> {
             activeBranchId = user.branchId
         }
 
+        // Verify the resolved branch actually exists (prevents stale cookie or legacy branchId=1 from breaking queries)
+        const existingBranch = activeBranchId
+            ? await prisma.branch.findUnique({ where: { id: activeBranchId }, select: { id: true } })
+            : null
+        if (!existingBranch) {
+            const firstBranch = await prisma.branch.findFirst({
+                orderBy: { id: 'asc' },
+                select: { id: true }
+            })
+            activeBranchId = firstBranch?.id || 1
+        }
+
         return {
             userId: user.id,
             username: user.username,
@@ -68,7 +80,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
             displayName: user.fullName ? `${user.fullName} (${user.username})` : user.username,
             role: user.role,
             assignedBranchId: user.branchId,
-            activeBranchId
+            activeBranchId: activeBranchId!
         }
     } catch {
         return null
