@@ -1,8 +1,7 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -18,6 +17,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
                     orderBy: { date: 'desc' }
                 },
                 deposits: {
+                    include: {
+                        sale: { select: { id: true, invoiceNumber: true, customer: true } }
+                    },
                     orderBy: { date: 'desc' }
                 }
             }
@@ -28,14 +30,23 @@ export async function GET(request: Request, { params }: { params: { id: string }
         }
 
         const totalPurchases = supplier.purchases.reduce((sum, p) => sum + p.total, 0)
-        const totalPayments = supplier.expenses.reduce((sum, e) => sum + e.amount, 0)
-        const remainingBalance = totalPurchases - totalPayments
+        const expensePayments = supplier.expenses.reduce((sum, e) => sum + e.amount, 0)
+
+        const directTransfers = supplier.deposits.filter(d => d.sourceType === 'CUSTOMER_DIRECT_TRANSFER')
+        const directCustomerTransfersSDG = Math.round(
+            directTransfers.reduce((sum, d) => sum + (d.currency === 'SDG' ? d.amount : d.amount * (d.currencyRate || 1)), 0)
+        )
+
+        const totalPayments = Math.round(expensePayments + directCustomerTransfersSDG)
+        const remainingBalance = Math.round(totalPurchases - totalPayments)
 
         const depositsByCurrency: Record<string, number> = { USD: 0, AED: 0, SDG: 0 }
-        supplier.deposits.forEach(d => {
-            const curr = d.currency || 'USD'
-            depositsByCurrency[curr] = (depositsByCurrency[curr] || 0) + d.amount
-        })
+        supplier.deposits
+            .filter(d => d.sourceType !== 'CUSTOMER_DIRECT_TRANSFER')
+            .forEach(d => {
+                const curr = d.currency || 'USD'
+                depositsByCurrency[curr] = (depositsByCurrency[curr] || 0) + d.amount
+            })
 
         const deductedByCurrency: Record<string, number> = { USD: 0, AED: 0, SDG: 0 }
         supplier.purchases.forEach(p => {
@@ -53,6 +64,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
         return NextResponse.json({
             ...supplier,
             totalPurchases,
+            expensePayments,
+            directCustomerTransfersSDG,
+            directTransfersCount: directTransfers.length,
             totalPayments,
             remainingBalance,
             depositsByCurrency,
@@ -95,6 +109,6 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error('Error deleting supplier:', error)
-        return NextResponse.json({ error: 'فشل حذف المورد (قد يكون مرتبكاً بمشتريات أو مصروفات)' }, { status: 500 })
+        return NextResponse.json({ error: 'فشل حذف المورد (قد يكون مرتبطاً بمشتريات أو مصروفات)' }, { status: 500 })
     }
 }

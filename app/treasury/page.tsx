@@ -139,12 +139,17 @@ export default function TreasuryAndAuditPage() {
 
                     <Card className="p-5 bg-white rounded-2xl border border-slate-200">
                         <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">تحصيلات البنوك اليوم</span>
+                            <span className="text-xs font-bold text-slate-500">تحصيلات بنوك الشركة اليوم</span>
                             <Building2 size={20} className="text-blue-600" />
                         </div>
                         <div className="text-2xl font-black font-mono text-blue-700">
                             {(data?.today?.bankIn || 0).toLocaleString()} <span className="text-xs font-sans text-slate-400">ج.س</span>
                         </div>
+                        {(data?.today?.supplierDirectTransfers || 0) > 0 && (
+                            <p className="text-[10px] font-bold text-purple-700 mt-1">
+                                + {(data.today.supplierDirectTransfers).toLocaleString()} ج.س حُوّلت مباشرة لموردين (خارج حساباتنا)
+                            </p>
+                        )}
                     </Card>
 
                     <Card className="p-5 bg-white rounded-2xl border border-slate-200">
@@ -271,6 +276,34 @@ export default function TreasuryAndAuditPage() {
                                                 </div>
                                             </div>
                                         ))}
+                                    </div>
+                                )}
+
+                                {(data?.supplierDirectTransfers || []).length > 0 && (
+                                    <div className="pt-3 mt-3 border-t border-slate-200 space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-black text-purple-900">
+                                                🏭 حوالات عملاء مباشرة لحسابات الموردين (مسددة للموردين ولا تدخل أرصدة الشركة):
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            {(data.supplierDirectTransfers || []).map((st: any, idx: number) => (
+                                                <div key={idx} className="p-3 rounded-xl bg-purple-50/80 border border-purple-200 space-y-0.5">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="text-xs font-black text-purple-950">{st.supplierName}</span>
+                                                        <span className="text-[10px] font-bold bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full">
+                                                            {st.count} إشعار
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-lg font-black font-mono text-purple-800">
+                                                        {Math.round(st.totalAmount).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                                                    </div>
+                                                    <div className="text-[10px] text-purple-700 font-bold">
+                                                        حوالات اليوم: {Math.round(st.todayAmount).toLocaleString()} ج.س
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
                                 )}
                             </Card>

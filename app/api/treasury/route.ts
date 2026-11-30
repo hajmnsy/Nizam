@@ -49,7 +49,15 @@ export async function GET(request: Request) {
             }),
             prisma.bankReceiptRegistry.findMany({
                 where: { branchId },
-                select: { bankKey: true, bankName: true, amount: true, createdAt: true }
+                select: {
+                    bankKey: true,
+                    bankName: true,
+                    amount: true,
+                    destinationType: true,
+                    supplierId: true,
+                    supplierName: true,
+                    createdAt: true
+                }
             }),
             prisma.shiftClose.findMany({
                 where: { branchId },
@@ -64,7 +72,12 @@ export async function GET(request: Request) {
         ])
 
         const todayCashSales = todaySales.reduce((sum, s) => sum + (s.cashAmount || 0), 0)
-        const todayBankSales = todaySales.reduce((sum, s) => sum + (s.bankAmount || 0), 0)
+        // Exclude direct-to-supplier transfers from OUR company bank collections so treasury balances stay 100% accurate!
+        const todaySupplierDirectTransfers = todaySales.reduce((sum, s) => sum + (s.supplierTransferAmount || 0), 0)
+        const todayBankSales = todaySales.reduce(
+            (sum, s) => sum + Math.max(0, (s.bankAmount || 0) - (s.supplierTransferAmount || 0)),
+            0
+        )
         const todayChequeSales = todaySales.reduce((sum, s) => sum + (s.chequeAmount || 0), 0)
         const todayCashDeposits = todayDeposits
             .filter(d => d.paymentMethod === 'CASH')
@@ -74,8 +87,29 @@ export async function GET(request: Request) {
         const expectedDrawerCash = Math.round(todayCashSales + todayCashDeposits - todayTotalExpenses)
 
         const bankAccountsMap = new Map<string, { bankKey: string; bankName: string; balance: number; todayAmount: number; count: number }>()
+        const supplierDirectMap = new Map<string, { supplierId: number | null; supplierName: string; totalAmount: number; todayAmount: number; count: number }>()
+
         for (const r of allBankReceipts) {
             const isToday = r.createdAt >= todayStart && r.createdAt <= todayEnd
+            if (r.destinationType === 'SUPPLIER') {
+                const key = r.supplierId ? `sup-${r.supplierId}` : (r.supplierName || 'مورد')
+                const existing = supplierDirectMap.get(key)
+                if (existing) {
+                    existing.totalAmount += r.amount || 0
+                    if (isToday) existing.todayAmount += r.amount || 0
+                    existing.count += 1
+                } else {
+                    supplierDirectMap.set(key, {
+                        supplierId: r.supplierId ?? null,
+                        supplierName: r.supplierName || 'مورد',
+                        totalAmount: r.amount || 0,
+                        todayAmount: isToday ? (r.amount || 0) : 0,
+                        count: 1
+                    })
+                }
+                continue
+            }
+
             const existing = bankAccountsMap.get(r.bankKey)
             if (existing) {
                 existing.balance += r.amount || 0
@@ -99,11 +133,13 @@ export async function GET(request: Request) {
                 salesCount: todaySales.length,
                 cashIn: Math.round(todayCashSales + todayCashDeposits),
                 bankIn: Math.round(todayBankSales),
+                supplierDirectTransfers: Math.round(todaySupplierDirectTransfers),
                 chequeIn: Math.round(todayChequeSales),
                 expensesOut: Math.round(todayTotalExpenses),
                 expectedDrawerCash
             },
             bankAccounts: Array.from(bankAccountsMap.values()).sort((a, b) => b.balance - a.balance),
+            supplierDirectTransfers: Array.from(supplierDirectMap.values()).sort((a, b) => b.totalAmount - a.totalAmount),
             shiftCloses,
             auditLogs
         })

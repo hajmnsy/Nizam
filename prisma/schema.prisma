@@ -73,9 +73,10 @@ model Sale {
   paymentMethod    String                @default("CASH")
   currency         String                @default("SDG")
   currencyRate     Float                 @default(1)
-  cashAmount       Float                 @default(0)
-  bankAmount       Float                 @default(0)
-  chequeAmount     Float                 @default(0)
+  cashAmount             Float                 @default(0)
+  bankAmount             Float                 @default(0)
+  supplierTransferAmount Float                 @default(0)
+  chequeAmount           Float                 @default(0)
   bankName         String?
   bankRef          String?
   bankTransfers    String?               @db.Text
@@ -101,6 +102,7 @@ model Sale {
   payments         Payment[]
   returns          SaleReturn[]
   bankReceipts     BankReceiptRegistry[]
+  supplierDeposits SupplierDeposit[]
   branchId         Int                   @default(1)
   branch           Branch                @relation("InvoiceBranch", fields: [branchId], references: [id])
   dispatchBranchId Int?
@@ -144,6 +146,9 @@ model Payment {
   settledFraction  Float?
   pricingSnapshot  String?  @db.Text
   paymentMethod    String   @default("CASH")
+  destinationType  String   @default("COMPANY")
+  supplierId       Int?
+  supplierName     String?
   bankName         String?
   bankRef          String?
   notes            String?
@@ -168,6 +173,10 @@ model BankReceiptRegistry {
   senderName        String?
   recipientName     String?
   sourceType        String           @default("SALE")
+  destinationType   String           @default("COMPANY")
+  supplierId        Int?
+  supplier          Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName      String?
   saleId            Int?
   sale              Sale?            @relation(fields: [saleId], references: [id], onDelete: Cascade)
   paymentId         Int?
@@ -184,6 +193,7 @@ model BankReceiptRegistry {
   @@unique([receiptDate, normalizedRef, bankKey])
   @@index([receiptDate, normalizedRef])
   @@index([normalizedRef])
+  @@index([supplierId])
   @@index([branchId, createdAt(sort: Desc)])
 }
 
@@ -428,9 +438,10 @@ model Supplier {
   updatedAt DateTime          @updatedAt
   branchId  Int               @default(1)
   branch    Branch            @relation(fields: [branchId], references: [id])
-  purchases Purchase[]
-  expenses  Expense[]
-  deposits  SupplierDeposit[]
+  purchases    Purchase[]
+  expenses     Expense[]
+  deposits     SupplierDeposit[]
+  bankReceipts BankReceiptRegistry[]
 
   @@index([branchId])
 }
@@ -443,6 +454,11 @@ model SupplierDeposit {
   currency      String   @default("USD")
   currencyRate  Float    @default(1)
   paymentMethod String   @default("BANK")
+  sourceType    String   @default("MANUAL")
+  saleId        Int?
+  sale          Sale?    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paymentId     Int?
+  customerName  String?
   bankName      String?
   bankRef       String?
   chequeNumber  String?
@@ -454,6 +470,7 @@ model SupplierDeposit {
   branch        Branch   @relation(fields: [branchId], references: [id])
 
   @@index([supplierId])
+  @@index([saleId])
 }
 
 model Purchase {

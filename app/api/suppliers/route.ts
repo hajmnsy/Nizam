@@ -1,14 +1,20 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const { searchParams } = new URL(request.url)
+        const branchOnly = searchParams.get('branchOnly') === 'true'
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+
+        // Suppliers are shared across company branches so cashiers in any branch can route customer transfers to any supplier
         const suppliers = await prisma.supplier.findMany({
-            where: { branchId },
+            where: branchOnly ? { branchId } : {},
             include: {
                 purchases: {
                     select: {
@@ -38,6 +44,9 @@ export async function GET() {
                         currency: true,
                         currencyRate: true,
                         paymentMethod: true,
+                        sourceType: true,
+                        saleId: true,
+                        customerName: true,
                         bankName: true,
                         bankRef: true,
                         chequeNumber: true,
@@ -52,15 +61,24 @@ export async function GET() {
 
         const suppliersWithBalances = suppliers.map(s => {
             const totalPurchases = s.purchases.reduce((sum, p) => sum + p.total, 0)
-            const totalPayments = s.expenses.reduce((sum, e) => sum + e.amount, 0)
-            const remainingBalance = totalPurchases - totalPayments // We owe the supplier money
+            const expensePayments = s.expenses.reduce((sum, e) => sum + e.amount, 0)
 
-            // Multi-currency advance deposits with factory
+            // Separate direct customer-to-supplier transfers from manual advance deposits
+            const directTransfers = s.deposits.filter(d => d.sourceType === 'CUSTOMER_DIRECT_TRANSFER')
+            const directCustomerTransfersSDG = Math.round(
+                directTransfers.reduce((sum, d) => sum + (d.currency === 'SDG' ? d.amount : d.amount * (d.currencyRate || 1)), 0)
+            )
+            const totalPayments = Math.round(expensePayments + directCustomerTransfersSDG)
+            const remainingBalance = Math.round(totalPurchases - totalPayments) // > 0 we owe supplier; < 0 supplier owes us
+
+            // Multi-currency manual advance deposits with factory (excludes direct customer settlements to prevent double-counting)
             const depositsByCurrency: Record<string, number> = { USD: 0, AED: 0, SDG: 0 }
-            s.deposits.forEach(d => {
-                const curr = d.currency || 'USD'
-                depositsByCurrency[curr] = (depositsByCurrency[curr] || 0) + d.amount
-            })
+            s.deposits
+                .filter(d => d.sourceType !== 'CUSTOMER_DIRECT_TRANSFER')
+                .forEach(d => {
+                    const curr = d.currency || 'USD'
+                    depositsByCurrency[curr] = (depositsByCurrency[curr] || 0) + d.amount
+                })
 
             // Total deposits deducted in purchases
             const deductedByCurrency: Record<string, number> = { USD: 0, AED: 0, SDG: 0 }
@@ -79,6 +97,9 @@ export async function GET() {
             return {
                 ...s,
                 totalPurchases,
+                expensePayments,
+                directCustomerTransfersSDG,
+                directTransfersCount: directTransfers.length,
                 totalPayments,
                 remainingBalance,
                 depositsByCurrency,
@@ -95,7 +116,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const body = await request.json()
         const { name, phone, company, address, notes } = body
 

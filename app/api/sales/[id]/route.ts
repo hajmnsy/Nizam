@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
-import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
+import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation } from '@/lib/creditPricing'
 
@@ -43,7 +43,12 @@ export async function GET(
                     dispatchBranch: { select: { id: true, name: true, code: true, phone: true, address: true } }
                 }
             },
-            payments: true
+            payments: true,
+            supplierDeposits: {
+                include: {
+                    supplier: { select: { id: true, name: true } }
+                }
+            }
         }
 
         // Lookup by primary key id first (canonical for /sales/[id]), then fallback to invoiceNumber in current branch
@@ -528,7 +533,11 @@ export async function PUT(
                                 bankName: tr.bankName,
                                 bankKey: tr.bankKey,
                                 amount: tr.amount,
+                                recipientName: tr.supplierName || tr.recipientName || null,
                                 sourceType: 'SALE',
+                                destinationType: tr.destinationType,
+                                supplierId: tr.supplierId ?? null,
+                                supplierName: tr.supplierName ?? null,
                                 saleId: id,
                                 invoiceNumber: newSale.invoiceNumber,
                                 customerName: newSale.customer,
@@ -537,6 +546,55 @@ export async function PUT(
                             }
                         })
                     }
+
+                    // Sync initial-sale direct-to-supplier deposits when bankTransfers are edited
+                    await tx.supplierDeposit.deleteMany({
+                        where: { saleId: id, sourceType: 'CUSTOMER_DIRECT_TRANSFER', paymentId: null }
+                    })
+                    const editedSupplierTransfers =
+                        finalStatus !== 'QUOTATION' &&
+                        (effectivePaymentMethod === 'BANK' || (effectivePaymentMethod === 'MULTIPLE' && nextBankAmount > 0))
+                            ? extractSupplierDirectTransfers({
+                                  bankTransfersJson: json.bankTransfers,
+                                  fallbackAmount: nextBankAmount,
+                                  fallbackBankName: json.bankName ?? originalSale.bankName,
+                                  fallbackBankRef: json.bankRef ?? originalSale.bankRef,
+                                  defaultReceiptDate: effectiveReceiptDate
+                              })
+                            : []
+
+                    let newInitialSupplierAmt = 0
+                    for (const st of editedSupplierTransfers) {
+                        newInitialSupplierAmt += st.amount
+                        await tx.supplierDeposit.create({
+                            data: {
+                                supplierId: st.supplierId,
+                                amount: st.amount,
+                                currency: 'SDG',
+                                currencyRate: originalSale.saleExchangeRate || 1,
+                                paymentMethod: 'BANK',
+                                sourceType: 'CUSTOMER_DIRECT_TRANSFER',
+                                saleId: id,
+                                paymentId: null,
+                                customerName: newSale.customer,
+                                bankName: st.bankName,
+                                bankRef: st.bankRef,
+                                description: `تحويل مباشر من العميل (${newSale.customer}) — فاتورة #${newSale.invoiceNumber || id}${st.bankRef ? ` — إشعار #${st.bankRef}` : ''}`,
+                                date: newSale.createdAt,
+                                branchId: originalSale.branchId
+                            }
+                        })
+                    }
+                    const installmentSupplierSum = await tx.supplierDeposit.aggregate({
+                        where: { saleId: id, sourceType: 'CUSTOMER_DIRECT_TRANSFER', paymentId: { not: null } },
+                        _sum: { amount: true }
+                    })
+                    await tx.sale.update({
+                        where: { id },
+                        data: {
+                            supplierTransferAmount: Math.round(newInitialSupplierAmt + (installmentSupplierSum._sum.amount || 0))
+                        }
+                    })
                 }
 
                 return newSale

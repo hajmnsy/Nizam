@@ -38,6 +38,7 @@ export async function GET(request: Request) {
                 { rawRef: { contains: q, mode: 'insensitive' } },
                 { customerName: { contains: q, mode: 'insensitive' } },
                 { senderName: { contains: q, mode: 'insensitive' } },
+                { supplierName: { contains: q, mode: 'insensitive' } },
                 { bankName: { contains: q, mode: 'insensitive' } }
             ]
         }
@@ -66,6 +67,8 @@ export async function GET(request: Request) {
                     bankKey: true,
                     bankName: true,
                     amount: true,
+                    destinationType: true,
+                    supplierName: true,
                     receiptDate: true
                 }
             })
@@ -73,9 +76,18 @@ export async function GET(request: Request) {
 
         const byBankMap = new Map<string, { bankKey: string; bankName: string; totalAmount: number; count: number }>()
         let totalAmountSDG = 0
+        let companyAmountSDG = 0
+        let supplierDirectAmountSDG = 0
+        let supplierDirectCount = 0
 
         for (const r of allReceiptsForSummary) {
             totalAmountSDG += r.amount || 0
+            if (r.destinationType === 'SUPPLIER') {
+                supplierDirectAmountSDG += r.amount || 0
+                supplierDirectCount += 1
+            } else {
+                companyAmountSDG += r.amount || 0
+            }
             const existing = byBankMap.get(r.bankKey)
             if (existing) {
                 existing.totalAmount += r.amount || 0
@@ -94,6 +106,9 @@ export async function GET(request: Request) {
             summary: {
                 totalReceiptsCount: allReceiptsForSummary.length,
                 totalAmountSDG,
+                companyAmountSDG,
+                supplierDirectAmountSDG,
+                supplierDirectCount,
                 blockedDuplicatesCount: attempts.length,
                 banksBreakdown: Array.from(byBankMap.values()).sort((a, b) => b.totalAmount - a.totalAmount)
             },

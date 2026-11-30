@@ -35,6 +35,9 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
     const [amountInput, setAmountInput] = useState('')
     const [inputCurrency, setInputCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK'>('CASH')
+    const [destinationType, setDestinationType] = useState<'COMPANY' | 'SUPPLIER'>('COMPANY')
+    const [supplierId, setSupplierId] = useState<string>('')
+    const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
     const [bankName, setBankName] = useState('بنك الخرطوم (بنكك)')
     const [bankRef, setBankRef] = useState('')
     const [notes, setNotes] = useState('')
@@ -60,10 +63,19 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         setAmountInput('')
         setInputCurrency('SDG')
         setPaymentMethod('CASH')
+        setDestinationType('COMPANY')
+        setSupplierId('')
         setBankName('بنك الخرطوم (بنكك)')
         setBankRef('')
         setNotes('')
         setReceiptCheck(null)
+
+        fetch('/api/suppliers', { cache: 'no-store' })
+            .then(r => r.json())
+            .then(list => {
+                if (Array.isArray(list)) setSuppliers(list)
+            })
+            .catch(() => {})
 
         fetch(`/api/sales/${saleId}/pay`, { cache: 'no-store' })
             .then(res => res.json())
@@ -300,6 +312,10 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         e.preventDefault()
         if (!saleId || !amountInput || parseFloat(amountInput) <= 0) return
         if (paymentMethod === 'BANK' && receiptCheck?.isDuplicate) return
+        if (paymentMethod === 'BANK' && destinationType === 'SUPPLIER' && !supplierId) {
+            setErrorMessage('يرجى اختيار المورد المستفيد من التحويل المباشر أولاً')
+            return
+        }
 
         setSubmitting(true)
         setErrorMessage(null)
@@ -326,6 +342,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                     amount: parseFloat(amountInput),
                     inputCurrency: effectiveInputCurrency,
                     paymentMethod,
+                    destinationType: paymentMethod === 'BANK' ? destinationType : 'COMPANY',
+                    supplierId: paymentMethod === 'BANK' && destinationType === 'SUPPLIER' ? parseInt(supplierId, 10) : null,
                     bankName: paymentMethod === 'BANK' ? bankName : null,
                     bankRef: paymentMethod === 'BANK' ? bankRef.trim() : null,
                     paymentExchangeRate: liveCalc.mode === 'FLOATING_USD' ? liveCalc.effectiveRate : undefined,
@@ -746,7 +764,64 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                 </div>
 
                                 {paymentMethod === 'BANK' && (
-                                    <div className="bg-blue-50/80 border border-blue-200 p-3 rounded-xl space-y-2">
+                                    <div className={`border p-3 rounded-xl space-y-2.5 ${
+                                        destinationType === 'SUPPLIER'
+                                            ? 'bg-purple-50/80 border-purple-300'
+                                            : 'bg-blue-50/80 border-blue-200'
+                                    }`}>
+                                        {/* Transfer Destination Toggle */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                                            <span className="text-[11px] font-black text-slate-700">وجهة التحويل البنكي:</span>
+                                            <div className="flex bg-white p-0.5 rounded-lg border border-slate-200 gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setDestinationType('COMPANY')
+                                                        setSupplierId('')
+                                                    }}
+                                                    className={`px-2.5 py-1 rounded-md text-[10px] font-black transition-all ${
+                                                        destinationType === 'COMPANY'
+                                                            ? 'bg-blue-600 text-white'
+                                                            : 'text-slate-600 hover:bg-slate-100'
+                                                    }`}
+                                                >
+                                                    🏢 حساب الشركة
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDestinationType('SUPPLIER')}
+                                                    className={`px-2.5 py-1 rounded-md text-[10px] font-black transition-all ${
+                                                        destinationType === 'SUPPLIER'
+                                                            ? 'bg-purple-600 text-white'
+                                                            : 'text-purple-800 hover:bg-purple-50'
+                                                    }`}
+                                                >
+                                                    🏭 حساب مورد مباشرة
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {destinationType === 'SUPPLIER' && (
+                                            <div className="bg-purple-100/70 border border-purple-300 rounded-lg p-2 space-y-1">
+                                                <label className="text-[10px] font-black text-purple-950 block">
+                                                    المورد المستفيد * (يُخصم من مديونية العميل ويُقيد تلقائياً في حساب المورد):
+                                                </label>
+                                                <select
+                                                    value={supplierId}
+                                                    onChange={e => setSupplierId(e.target.value)}
+                                                    required
+                                                    className="w-full h-9 px-2.5 bg-white border-2 border-purple-300 focus:border-purple-600 rounded-lg font-black text-purple-950 outline-none"
+                                                >
+                                                    <option value="">-- اختر المورد / المصنع --</option>
+                                                    {suppliers.map(s => (
+                                                        <option key={s.id} value={s.id}>
+                                                            {s.name}{s.company ? ` (${s.company})` : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <div>
                                                 <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البنك / التطبيق</label>

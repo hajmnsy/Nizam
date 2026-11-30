@@ -65,6 +65,8 @@ interface BankTransferRow {
     amount: string
     sender?: string
     recipient?: string
+    destinationType?: 'COMPANY' | 'SUPPLIER'
+    supplierId?: string
 }
 
 export default function NewSale() {
@@ -95,6 +97,7 @@ export default function NewSale() {
     const [dispatchBranchId, setDispatchBranchId] = useState<string>('')
     const [activeBranchId, setActiveBranchId] = useState<number>(1)
     const [registeredCustomers, setRegisteredCustomers] = useState<any[]>([])
+    const [registeredSuppliers, setRegisteredSuppliers] = useState<any[]>([])
     const [selectedCustomerId, setSelectedCustomerId] = useState<string>('')
 
     // Offline Mode States
@@ -123,8 +126,12 @@ export default function NewSale() {
             fetch('/api/branches', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
             fetch('/api/customers', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
             fetch('/api/auth/me', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
-            fetch('/api/products?allBranches=true', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
-        ]).then(([productsData, categoriesData, exchangeRateData, branchesData, customersData, userData, crossBranchData]) => {
+            fetch('/api/products?allBranches=true', { cache: 'no-store' }).then(res => res.json()).catch(() => null),
+            fetch('/api/suppliers', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
+        ]).then(([productsData, categoriesData, exchangeRateData, branchesData, customersData, userData, crossBranchData, suppliersData]) => {
+            if (Array.isArray(suppliersData)) {
+                setRegisteredSuppliers(suppliersData)
+            }
             if (Array.isArray(crossBranchData)) {
                 setAllBranchProducts(crossBranchData)
             }
@@ -385,7 +392,7 @@ export default function NewSale() {
     const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_AED' | 'FLOATING_ITEM_PRICE'>('FIXED')
 
     const [bankTransfers, setBankTransfers] = useState<BankTransferRow[]>([
-        { id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }
+        { id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
     ])
     const [receiptChecks, setReceiptChecks] = useState<Record<number, {
         checking?: boolean
@@ -509,7 +516,7 @@ export default function NewSale() {
     const addBankTransfer = () => {
         setBankTransfers(prev => [
             ...prev,
-            { id: Date.now(), bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }
+            { id: Date.now(), bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
         ])
     }
 
@@ -741,16 +748,31 @@ export default function NewSale() {
             status !== 'QUOTATION' &&
             (savedPaymentMethod === 'BANK' || (savedPaymentMethod === 'MULTIPLE' && calcBank > 0))
 
+        if (isBankActive) {
+            const missingSupplier = bankTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
+            if (missingSupplier) {
+                setLoading(false)
+                alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد اسم المورد المستفيد أولاً!')
+                setShowCheckoutModal(true)
+                return
+            }
+        }
+
         const activeTransfers = isBankActive
             ? bankTransfers.map(t => {
                 const parsedAmt = parseFloat(t.amount)
                 const hasAmt = t.amount.trim() !== '' && !isNaN(parsedAmt)
+                const isSupplierDest = t.destinationType === 'SUPPLIER' && Boolean(t.supplierId)
+                const supObj = isSupplierDest ? registeredSuppliers.find(s => String(s.id) === String(t.supplierId)) : null
                 return {
                     bank: t.bankName === 'أخرى (تحديد يدوي)' ? (t.customBankName || 'أخرى') : t.bankName,
                     ref: t.bankRef?.trim() || '',
                     amount: hasAmt ? Math.max(0, Math.round(parsedAmt)) : (!hasAnyExplicitTransferAmount && bankTransfers.length === 1 ? calcBank : 0),
                     sender: t.sender?.trim() || '',
-                    recipient: t.recipient?.trim() || ''
+                    recipient: supObj?.name || t.recipient?.trim() || '',
+                    destinationType: isSupplierDest ? 'SUPPLIER' : 'COMPANY',
+                    supplierId: isSupplierDest ? parseInt(String(t.supplierId), 10) : null,
+                    supplierName: supObj?.name || null
                 }
             }).filter(t => t.ref || t.amount > 0 || bankTransfers.length === 1)
             : []
@@ -2157,11 +2179,70 @@ export default function NewSale() {
                                                     className={`p-2.5 rounded-xl border transition-all text-xs space-y-2 ${
                                                         isDup
                                                             ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500/20'
+                                                            : t.destinationType === 'SUPPLIER'
+                                                            ? 'bg-purple-50/70 border-purple-400'
                                                             : isClean
                                                             ? 'bg-emerald-50/60 border-emerald-400'
                                                             : 'bg-white border-blue-200'
                                                     }`}
                                                 >
+                                                    {/* Transfer Destination Selector: Company Bank vs Direct-to-Supplier */}
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
+                                                        <span className="text-[10px] font-black text-slate-600">وجهة التحويل #{tIdx + 1}:</span>
+                                                        <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    updateBankTransfer(t.id, 'destinationType', 'COMPANY')
+                                                                    updateBankTransfer(t.id, 'supplierId', '')
+                                                                }}
+                                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
+                                                                    t.destinationType !== 'SUPPLIER'
+                                                                        ? 'bg-blue-600 text-white shadow-2xs'
+                                                                        : 'text-slate-600 hover:bg-white'
+                                                                }`}
+                                                            >
+                                                                🏢 حساب الشركة
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateBankTransfer(t.id, 'destinationType', 'SUPPLIER')}
+                                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
+                                                                    t.destinationType === 'SUPPLIER'
+                                                                        ? 'bg-purple-600 text-white shadow-2xs'
+                                                                        : 'text-purple-800 hover:bg-purple-100'
+                                                                }`}
+                                                            >
+                                                                🏭 حساب مورد مباشرة
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {t.destinationType === 'SUPPLIER' && (
+                                                        <div className="bg-purple-100/70 border border-purple-300 rounded-lg p-2 space-y-1.5">
+                                                            <div className="flex flex-wrap items-center justify-between gap-1">
+                                                                <label className="text-[10px] font-black text-purple-950">
+                                                                    المورد المستفيد من التحويل المباشر *:
+                                                                </label>
+                                                                <span className="text-[9.5px] font-bold text-purple-800">
+                                                                    يُقيد تلقائياً في حساب المورد ولا يدخل رصيد بنك الشركة
+                                                                </span>
+                                                            </div>
+                                                            <select
+                                                                value={t.supplierId || ''}
+                                                                onChange={(e) => updateBankTransfer(t.id, 'supplierId', e.target.value)}
+                                                                className="w-full h-9 text-xs font-black px-2.5 bg-white border-2 border-purple-300 focus:border-purple-600 rounded-lg outline-none text-purple-950"
+                                                            >
+                                                                <option value="">-- اختر المورد / المصنع المحوَّل له --</option>
+                                                                {registeredSuppliers.map(sup => (
+                                                                    <option key={sup.id} value={sup.id}>
+                                                                        {sup.name}{sup.company ? ` (${sup.company})` : ''}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                    )}
+
                                                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                                                         <div className="sm:col-span-5">
                                                             <label className="text-[10px] font-bold text-slate-500 block mb-0.5">البنك / التطبيق #{tIdx + 1}</label>

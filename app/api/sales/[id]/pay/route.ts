@@ -87,6 +87,23 @@ export async function POST(
         const inputCurrency: 'USD' | 'AED' | 'SDG' =
             json.inputCurrency === 'USD' ? 'USD' : json.inputCurrency === 'AED' ? 'AED' : 'SDG'
         const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+        const destinationType: 'COMPANY' | 'SUPPLIER' =
+            paymentMethod === 'BANK' && json.destinationType === 'SUPPLIER' && json.supplierId
+                ? 'SUPPLIER'
+                : 'COMPANY'
+        const targetSupplierId =
+            destinationType === 'SUPPLIER' ? parseInt(String(json.supplierId), 10) || null : null
+        let targetSupplierName: string | null = null
+        if (destinationType === 'SUPPLIER' && targetSupplierId) {
+            const sup = await prisma.supplier.findUnique({
+                where: { id: targetSupplierId },
+                select: { id: true, name: true }
+            })
+            if (!sup) {
+                return NextResponse.json({ error: 'المورد المحدد غير موجود في النظام' }, { status: 400 })
+            }
+            targetSupplierName = sup.name
+        }
         const bankName = json.bankName?.trim() || null
         const rawRef = json.bankRef?.trim() || ''
         const normalizedRef = rawRef ? normalizeBankRef(rawRef) : ''
@@ -330,7 +347,11 @@ export async function POST(
                 : mode === 'FLOATING_ITEM_PRICE'
                 ? `سداد بسعر الصنف يوم السداد (تغطية ${Math.round((settledFraction || 0) * 100)}% من المتبقي)`
                 : ''
-        const finalNote = [userNotes, autoNote].filter(Boolean).join(' — ') || null
+        const supplierDirectNote =
+            destinationType === 'SUPPLIER' && targetSupplierName
+                ? `تحويل مباشر لحساب المورد: ${targetSupplierName}`
+                : ''
+        const finalNote = [userNotes, supplierDirectNote, autoNote].filter(Boolean).join(' — ') || null
 
         const updatedSale = await prisma.$transaction(async tx => {
             const payment = await tx.payment.create({
@@ -343,6 +364,9 @@ export async function POST(
                     settledFraction,
                     pricingSnapshot: pricingSnapshotObj ? JSON.stringify(pricingSnapshotObj) : null,
                     paymentMethod,
+                    destinationType,
+                    supplierId: targetSupplierId,
+                    supplierName: targetSupplierName,
                     bankName,
                     bankRef: rawRef || null,
                     notes: finalNote,
@@ -368,13 +392,39 @@ export async function POST(
                         bankName: bName,
                         bankKey: normalizeBankKey(bName),
                         amount: amountSDG,
+                        recipientName: targetSupplierName || null,
                         sourceType: 'INSTALLMENT',
+                        destinationType,
+                        supplierId: targetSupplierId,
+                        supplierName: targetSupplierName,
                         saleId: id,
                         paymentId: payment.id,
                         invoiceNumber: sale.invoiceNumber,
                         customerName: sale.customer,
                         branchId: sale.branchId,
                         createdById: auth?.userId ?? null
+                    }
+                })
+            }
+
+            // Auto-credit Supplier account when credit installment is transferred directly to a supplier!
+            if (destinationType === 'SUPPLIER' && targetSupplierId) {
+                await tx.supplierDeposit.create({
+                    data: {
+                        supplierId: targetSupplierId,
+                        amount: amountSDG,
+                        currency: 'SDG',
+                        currencyRate: appliedUsdRate || 1,
+                        paymentMethod: 'BANK',
+                        sourceType: 'CUSTOMER_DIRECT_TRANSFER',
+                        saleId: id,
+                        paymentId: payment.id,
+                        customerName: sale.customer,
+                        bankName: bankName || 'تحويل بنكي',
+                        bankRef: rawRef || null,
+                        description: `سداد قسط بتحويل مباشر من العميل (${sale.customer}) — فاتورة #${sale.invoiceNumber || sale.id}${rawRef ? ` — إشعار #${rawRef}` : ''}`,
+                        date: new Date(),
+                        branchId: sale.branchId
                     }
                 })
             }
@@ -424,10 +474,16 @@ export async function POST(
                     ref: rawRef || '',
                     amount: amountSDG,
                     sender: '',
-                    recipient: ''
+                    recipient: targetSupplierName || '',
+                    destinationType,
+                    supplierId: targetSupplierId,
+                    supplierName: targetSupplierName
                 })
                 updatedBankTransfersJson = JSON.stringify(existingTransfers)
             }
+
+            const nextSupplierTransferAmount =
+                (sale.supplierTransferAmount || 0) + (destinationType === 'SUPPLIER' ? amountSDG : 0)
 
             return tx.sale.update({
                 where: { id },
@@ -446,6 +502,7 @@ export async function POST(
                     paymentMethod: nextPaymentMethod,
                     cashAmount: nextCash,
                     bankAmount: nextBank,
+                    supplierTransferAmount: nextSupplierTransferAmount,
                     chequeAmount: nextCheque,
                     ...(updatedBankTransfersJson !== undefined && { bankTransfers: updatedBankTransfersJson }),
                     updatedById: auth?.userId ?? null,

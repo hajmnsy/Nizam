@@ -248,6 +248,13 @@ export default function BankReceiptsCenter() {
                             {Math.round(data?.summary?.totalAmountSDG || 0).toLocaleString()}{' '}
                             <span className="text-xs font-sans text-slate-500">ج.س</span>
                         </div>
+                        {(data?.summary?.supplierDirectAmountSDG || 0) > 0 && (
+                            <div className="text-[11px] font-bold mt-1 flex flex-wrap gap-2">
+                                <span className="text-emerald-700">لحساباتنا: {Math.round(data.summary.companyAmountSDG || 0).toLocaleString()}</span>
+                                <span className="text-slate-300">|</span>
+                                <span className="text-purple-700">🏭 لموردين: {Math.round(data.summary.supplierDirectAmountSDG).toLocaleString()}</span>
+                            </div>
+                        )}
                     </Card>
 
                     <Card className="p-5 bg-white border border-rose-200 rounded-2xl">
@@ -373,9 +380,16 @@ export default function BankReceiptsCenter() {
                                                     {Math.round(r.amount).toLocaleString()} ج.س
                                                 </td>
                                                 <td className="p-3">
-                                                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px]">
-                                                        {sourceLabel(r.sourceType)}
-                                                    </span>
+                                                    <div className="flex flex-col gap-1 items-start">
+                                                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px]">
+                                                            {sourceLabel(r.sourceType)}
+                                                        </span>
+                                                        {r.destinationType === 'SUPPLIER' && (
+                                                            <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-200 text-[10px] font-black">
+                                                                🏭 لحساب المورد: {r.supplierName || r.recipientName || 'مورد'}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="p-3 text-slate-800">{r.customerName || 'عميل نقدي'}</td>
                                                 <td className="p-3 text-slate-600">

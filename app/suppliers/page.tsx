@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -39,6 +40,8 @@ interface Supplier {
     createdAt: string
     totalPurchases: number
     totalPayments: number
+    directCustomerTransfersSDG?: number
+    directTransfersCount?: number
     remainingBalance: number
     depositsByCurrency?: Record<string, number>
     advanceBalanceByCurrency?: Record<string, number>
@@ -455,6 +458,11 @@ export default function SuppliersPage() {
                                                             <span>{supplier.address}</span>
                                                         </div>
                                                     )}
+                                                    {(supplier.directCustomerTransfersSDG || 0) > 0 && (
+                                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200 font-mono">
+                                                            🔄 حوالات عملاء مباشرة: {(supplier.directCustomerTransfersSDG || 0).toLocaleString()} ج.س ({supplier.directTransfersCount || 0})
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="p-4 text-slate-600 font-bold">
                                                     {supplier.company || '-'}
@@ -496,7 +504,11 @@ export default function SuppliersPage() {
                                                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                                                             : 'bg-slate-100 text-slate-600'
                                                     }`}>
-                                                        {supplier.remainingBalance.toLocaleString()} ج.س
+                                                        {supplier.remainingBalance < 0
+                                                            ? `لنا عنده: ${Math.abs(supplier.remainingBalance).toLocaleString()} ج.س`
+                                                            : supplier.remainingBalance > 0
+                                                            ? `له: ${supplier.remainingBalance.toLocaleString()} ج.س`
+                                                            : '0 ج.س (خالص)'}
                                                     </span>
                                                 </td>
                                                 <td className="p-4 text-center">
@@ -1022,9 +1034,14 @@ export default function SuppliersPage() {
                                                         currencyStr: 'ج.س'
                                                     })),
                                                     ...(supplierDetails.deposits?.map((d: any) => ({
-                                                        type: 'DEPOSIT',
+                                                        type: d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'CUSTOMER_DIRECT' : 'DEPOSIT',
                                                         date: d.date || d.createdAt,
-                                                        title: `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
+                                                        title:
+                                                            d.sourceType === 'CUSTOMER_DIRECT_TRANSFER'
+                                                                ? `🔄 حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
+                                                                : `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
+                                                        saleId: d.saleId || null,
+                                                        invoiceNumber: d.sale?.invoiceNumber || null,
                                                         method: d.paymentMethod === 'BANK'
                                                             ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` - إشعار #${d.bankRef}` : ''})`
                                                             : d.paymentMethod === 'CHEQUE'
@@ -1036,8 +1053,8 @@ export default function SuppliersPage() {
                                                     })) || [])
                                                 ]
                                                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                                                .map((item, idx) => (
-                                                    <tr key={idx} className="hover:bg-slate-50">
+                                                .map((item: any, idx) => (
+                                                    <tr key={idx} className={`hover:bg-slate-50 ${item.type === 'CUSTOMER_DIRECT' ? 'bg-purple-50/40' : ''}`}>
                                                         <td className="p-3 font-mono text-slate-500">
                                                             {new Date(item.date).toLocaleDateString('ar-EG')}
                                                         </td>
@@ -1046,6 +1063,18 @@ export default function SuppliersPage() {
                                                                 <span className="text-blue-700 flex items-center gap-1">
                                                                     <ArrowUpRight size={14} /> {item.title}
                                                                 </span>
+                                                            ) : item.type === 'CUSTOMER_DIRECT' ? (
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className="text-purple-800">{item.title}</span>
+                                                                    {item.saleId && (
+                                                                        <Link
+                                                                            href={`/sales/${item.saleId}`}
+                                                                            className="text-[10px] font-black bg-purple-600 text-white px-2 py-0.5 rounded-md hover:bg-purple-700"
+                                                                        >
+                                                                            عرض فاتورة #{item.invoiceNumber || item.saleId}
+                                                                        </Link>
+                                                                    )}
+                                                                </div>
                                                             ) : item.type === 'DEPOSIT' ? (
                                                                 <span className="text-emerald-700 flex items-center gap-1">
                                                                     <Wallet size={14} /> {item.title}

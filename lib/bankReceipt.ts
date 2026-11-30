@@ -119,6 +119,93 @@ export interface ExtractedTransfer {
     amount: number
     senderName?: string | null
     recipientName?: string | null
+    destinationType: 'COMPANY' | 'SUPPLIER'
+    supplierId?: number | null
+    supplierName?: string | null
+}
+
+export interface SupplierDirectTransferItem {
+    supplierId: number
+    supplierName: string
+    amount: number
+    bankName: string
+    bankRef: string | null
+    receiptDate: string
+}
+
+/**
+ * Extracts all bank transfers routed directly to a Supplier account (even if bankRef is blank),
+ * so SupplierDeposit & Sale.supplierTransferAmount are always 100% accurate.
+ */
+export function extractSupplierDirectTransfers(params: {
+    bankTransfersJson?: string | any[] | null
+    fallbackAmount?: number
+    fallbackBankName?: string | null
+    fallbackBankRef?: string | null
+    fallbackDestinationType?: string | null
+    fallbackSupplierId?: number | string | null
+    fallbackSupplierName?: string | null
+    defaultReceiptDate?: string | Date | null
+}): SupplierDirectTransferItem[] {
+    const {
+        bankTransfersJson,
+        fallbackAmount = 0,
+        fallbackBankName,
+        fallbackBankRef,
+        fallbackDestinationType,
+        fallbackSupplierId,
+        fallbackSupplierName,
+        defaultReceiptDate
+    } = params
+
+    const baseDateStr = getSudanDateStr(defaultReceiptDate)
+    const rawList: any[] = []
+
+    if (bankTransfersJson) {
+        try {
+            const parsed = typeof bankTransfersJson === 'string' ? JSON.parse(bankTransfersJson) : bankTransfersJson
+            if (Array.isArray(parsed)) rawList.push(...parsed)
+        } catch {}
+    }
+
+    if (rawList.length === 0 && fallbackDestinationType === 'SUPPLIER' && fallbackSupplierId) {
+        rawList.push({
+            destinationType: 'SUPPLIER',
+            supplierId: fallbackSupplierId,
+            supplierName: fallbackSupplierName,
+            amount: fallbackAmount,
+            bank: fallbackBankName || 'تحويل بنكي',
+            ref: fallbackBankRef || null,
+            date: baseDateStr
+        })
+    }
+
+    const result: SupplierDirectTransferItem[] = []
+    for (const row of rawList) {
+        const dest = row.destinationType === 'SUPPLIER' ? 'SUPPLIER' : 'COMPANY'
+        const sId = row.supplierId ? parseInt(String(row.supplierId), 10) : NaN
+        if (dest !== 'SUPPLIER' || isNaN(sId) || sId <= 0) continue
+
+        const amt =
+            row.amount !== '' && row.amount !== undefined && row.amount !== null && !isNaN(Number(row.amount)) && Number(row.amount) > 0
+                ? Math.round(Number(row.amount))
+                : rawList.length === 1
+                ? Math.round(fallbackAmount)
+                : 0
+
+        if (amt <= 0) continue
+
+        result.push({
+            supplierId: sId,
+            supplierName: String(row.supplierName || row.recipient || fallbackSupplierName || `مورد #${sId}`).trim(),
+            amount: amt,
+            bankName: String(row.bank ?? row.bankName ?? fallbackBankName ?? 'تحويل بنكي').trim(),
+            bankRef: String(row.ref ?? row.bankRef ?? '').trim() || null,
+            receiptDate: getSudanDateStr(row.receiptDate || row.date || baseDateStr)
+        })
+    }
+
+    return result
 }
 
 /**
@@ -159,6 +246,9 @@ export function extractAndValidateTransfers(params: {
         amount?: number | string
         sender?: string
         recipient?: string
+        destinationType?: string
+        supplierId?: number | string | null
+        supplierName?: string | null
     }> = []
 
     if (bankTransfersJson) {
@@ -207,6 +297,17 @@ export function extractAndValidateTransfers(params: {
         }
         seenInPayload.add(dedupKey)
 
+        const destinationType: 'COMPANY' | 'SUPPLIER' =
+            row.destinationType === 'SUPPLIER' && row.supplierId ? 'SUPPLIER' : 'COMPANY'
+        const supplierId =
+            destinationType === 'SUPPLIER' && row.supplierId
+                ? parseInt(String(row.supplierId), 10) || null
+                : null
+        const supplierName =
+            destinationType === 'SUPPLIER'
+                ? String(row.supplierName || row.recipient || '').trim() || null
+                : null
+
         transfers.push({
             rawRef,
             normalizedRef,
@@ -215,7 +316,10 @@ export function extractAndValidateTransfers(params: {
             bankKey,
             amount,
             senderName: row.sender?.trim() || fallbackSender || null,
-            recipientName: row.recipient?.trim() || fallbackRecipient || null
+            recipientName: supplierName || row.recipient?.trim() || fallbackRecipient || null,
+            destinationType,
+            supplierId,
+            supplierName
         })
     }
 

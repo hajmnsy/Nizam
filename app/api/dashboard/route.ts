@@ -143,7 +143,7 @@ export async function GET(request: Request) {
                 dailySales += Number(sale.total || 0)
             }
             totalCash += Number(sale.cashAmount || 0)
-            totalBank += Number(sale.bankAmount || 0)
+            totalBank += Math.max(0, Number(sale.bankAmount || 0) - Number(sale.supplierTransferAmount || 0))
         }
 
         const totalExpenses = monthBreakdown.totalExpensesSDG

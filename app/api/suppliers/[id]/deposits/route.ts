@@ -2,12 +2,14 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
         const supplierId = parseInt(params.id)
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const body = await request.json()
         const {
             amount,

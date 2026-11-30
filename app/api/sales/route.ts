@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
-import { extractAndValidateTransfers, getSudanDateStr } from '@/lib/bankReceipt'
+import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 
@@ -264,6 +264,57 @@ export async function POST(request: Request) {
             }
         }
 
+        // Extract direct customer-to-supplier bank transfers (credited automatically to SupplierDeposit!)
+        const rawSupplierDirectTransfers =
+            finalStatus !== 'QUOTATION' && (paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && bankAmount > 0))
+                ? extractSupplierDirectTransfers({
+                      bankTransfersJson: json.bankTransfers,
+                      fallbackAmount: bankAmount,
+                      fallbackBankName: json.bankName,
+                      fallbackBankRef: json.bankRef,
+                      fallbackDestinationType: json.destinationType,
+                      fallbackSupplierId: json.supplierId,
+                      fallbackSupplierName: json.supplierName,
+                      defaultReceiptDate: saleReceiptDateStr
+                  })
+                : []
+
+        // Verify referenced suppliers exist & resolve authoritative names
+        const supplierIdsToFetch = Array.from(
+            new Set([
+                ...rawSupplierDirectTransfers.map(t => t.supplierId),
+                ...validatedTransfers.map(t => t.supplierId).filter((id): id is number => Boolean(id))
+            ])
+        )
+        const supplierLookupMap = new Map<number, string>()
+        if (supplierIdsToFetch.length > 0) {
+            const dbSuppliers = await prisma.supplier.findMany({
+                where: { id: { in: supplierIdsToFetch } },
+                select: { id: true, name: true }
+            })
+            for (const sp of dbSuppliers) supplierLookupMap.set(sp.id, sp.name)
+            for (const reqId of supplierIdsToFetch) {
+                if (!supplierLookupMap.has(reqId)) {
+                    return NextResponse.json(
+                        { error: `المورد المحدد (#${reqId}) غير موجود في النظام` },
+                        { status: 400 }
+                    )
+                }
+            }
+        }
+
+        const supplierDirectTransfers = rawSupplierDirectTransfers.map(t => ({
+            ...t,
+            supplierName: supplierLookupMap.get(t.supplierId) || t.supplierName
+        }))
+        const supplierTransferAmount = Math.min(
+            Math.round(bankAmount),
+            supplierDirectTransfers.reduce((sum, t) => sum + t.amount, 0)
+        )
+        const primarySupplierTransfer = supplierDirectTransfers.length === 1 && supplierTransferAmount === Math.round(adjustedPaidAmount)
+            ? supplierDirectTransfers[0]
+            : null
+
         const defaultDispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
         const customerId = json.customerId ? parseInt(json.customerId) : null
 
@@ -442,6 +493,7 @@ export async function POST(request: Request) {
                     currencyRate: parseFloat(json.currencyRate) || activeRate || 1,
                     cashAmount,
                     bankAmount,
+                    supplierTransferAmount,
                     chequeAmount,
                     bankName: json.bankName?.trim() || null,
                     bankRef: json.bankRef?.trim() || null,
@@ -486,12 +538,22 @@ export async function POST(request: Request) {
                                               ? saleAedRate
                                               : saleExchangeRate,
                                       paymentMethod,
+                                      destinationType: primarySupplierTransfer ? 'SUPPLIER' : 'COMPANY',
+                                      supplierId: primarySupplierTransfer?.supplierId ?? null,
+                                      supplierName: primarySupplierTransfer?.supplierName ?? null,
                                       bankName: json.bankName?.trim() || null,
                                       bankRef: json.bankRef?.trim() || null,
                                       notes:
-                                          finalStatus === 'CREDIT' && creditPricingMode !== 'FIXED'
-                                              ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : creditPricingMode === 'FLOATING_AED' ? 'آجل متحرك بالدرهم الإماراتي' : 'آجل متحرك بسعر الصنف'})`
-                                              : null,
+                                          [
+                                              finalStatus === 'CREDIT' && creditPricingMode !== 'FIXED'
+                                                  ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : creditPricingMode === 'FLOATING_AED' ? 'آجل متحرك بالدرهم الإماراتي' : 'آجل متحرك بسعر الصنف'})`
+                                                  : '',
+                                              supplierDirectTransfers.length > 0
+                                                  ? `تحويل مباشر لحساب المورد: ${Array.from(new Set(supplierDirectTransfers.map(s => s.supplierName))).join('، ')}`
+                                                  : ''
+                                          ]
+                                              .filter(Boolean)
+                                              .join(' — ') || null,
                                       createdById: auth?.userId ?? null
                                   }
                               }
@@ -507,6 +569,9 @@ export async function POST(request: Request) {
 
             if (validatedTransfers.length > 0 && finalStatus !== 'QUOTATION') {
                 for (const tr of validatedTransfers) {
+                    const resolvedSupplierName = tr.supplierId
+                        ? supplierLookupMap.get(tr.supplierId) || tr.supplierName || null
+                        : null
                     await tx.bankReceiptRegistry.create({
                         data: {
                             receiptDate: tr.receiptDate,
@@ -518,13 +583,40 @@ export async function POST(request: Request) {
                             currency: json.currency || 'SDG',
                             exchangeRate: parseFloat(json.currencyRate) || activeRate || 1,
                             senderName: tr.senderName,
-                            recipientName: tr.recipientName,
+                            recipientName: resolvedSupplierName || tr.recipientName,
                             sourceType: 'SALE',
+                            destinationType: tr.destinationType,
+                            supplierId: tr.supplierId ?? null,
+                            supplierName: resolvedSupplierName,
                             saleId: sale.id,
                             invoiceNumber: sale.invoiceNumber,
                             customerName: sale.customer,
                             branchId,
                             createdById: auth?.userId ?? null
+                        }
+                    })
+                }
+            }
+
+            // Auto-credit Supplier account(s) for direct customer-to-supplier bank transfers!
+            if (supplierDirectTransfers.length > 0 && finalStatus !== 'QUOTATION') {
+                for (const st of supplierDirectTransfers) {
+                    await tx.supplierDeposit.create({
+                        data: {
+                            supplierId: st.supplierId,
+                            amount: st.amount,
+                            currency: 'SDG',
+                            currencyRate: saleExchangeRate || 1,
+                            paymentMethod: 'BANK',
+                            sourceType: 'CUSTOMER_DIRECT_TRANSFER',
+                            saleId: sale.id,
+                            paymentId: null,
+                            customerName: sale.customer,
+                            bankName: st.bankName,
+                            bankRef: st.bankRef,
+                            description: `تحويل مباشر من العميل (${sale.customer}) — فاتورة #${sale.invoiceNumber || sale.id}${st.bankRef ? ` — إشعار #${st.bankRef}` : ''}`,
+                            date: sale.createdAt,
+                            branchId
                         }
                     })
                 }

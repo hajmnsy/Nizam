@@ -170,6 +170,9 @@ interface Sale {
         exchangeRateUsed?: number | null
         settledFraction?: number | null
         paymentMethod: string
+        destinationType?: string
+        supplierId?: number | null
+        supplierName?: string | null
         bankName?: string | null
         bankRef?: string | null
         notes?: string | null
@@ -236,6 +239,9 @@ interface BankTransferEntry {
     amount?: number | string
     sender?: string | null
     recipient?: string | null
+    destinationType?: string
+    supplierId?: number | null
+    supplierName?: string | null
 }
 
 function getBankTransfersList(sale: Sale): BankTransferEntry[] {
@@ -475,11 +481,16 @@ export default function InvoiceDetails() {
     } else if (sale.paymentMethod === 'BANK') {
         if (bankTransfersList.length > 0) {
             bankTransfersList.forEach((t) => {
+                const isSupplierDirect = t.destinationType === 'SUPPLIER'
                 paymentRows.push({
-                    type: `تحويل بنكي (${t.bank})`,
+                    type: isSupplierDirect
+                        ? `🏭 تحويل مباشر لحساب مورد (${t.bank})`
+                        : `تحويل بنكي (${t.bank})`,
                     refNumber: t.ref || 'بدون إشعار',
                     sender: t.sender || '-',
-                    recipient: t.recipient || '-',
+                    recipient: isSupplierDirect
+                        ? `المورد: ${t.supplierName || t.recipient || 'مورد'}`
+                        : t.recipient || '-',
                     amount: Number(t.amount || (bankTransfersList.length === 1 ? (sale.bankAmount || sale.paidAmount || sale.total) : 0))
                 })
             })
@@ -531,11 +542,16 @@ export default function InvoiceDetails() {
         }
         if (bankTransfersList.length > 0) {
             bankTransfersList.forEach((t) => {
+                const isSupplierDirect = t.destinationType === 'SUPPLIER'
                 paymentRows.push({
-                    type: `تحويل بنكي (${t.bank})`,
+                    type: isSupplierDirect
+                        ? `🏭 تحويل مباشر لحساب مورد (${t.bank})`
+                        : `تحويل بنكي (${t.bank})`,
                     refNumber: t.ref || 'بدون إشعار',
                     sender: t.sender || '-',
-                    recipient: t.recipient || '-',
+                    recipient: isSupplierDirect
+                        ? `المورد: ${t.supplierName || t.recipient || 'مورد'}`
+                        : t.recipient || '-',
                     amount: Number(t.amount || 0)
                 })
             })
@@ -1550,7 +1566,9 @@ ${invoiceUrl}
                                                     <td className="p-1 border border-slate-300 text-center font-mono">{pIdx + 1}</td>
                                                     <td className="p-1 border border-slate-300 font-mono">{new Date(p.createdAt).toLocaleDateString('ar-SD')}</td>
                                                     <td className="p-1 border border-slate-300 text-center font-bold">
-                                                        {p.paymentMethod === 'BANK' ? `بنكك ${p.bankRef ? `#${p.bankRef}` : ''}` : 'كاش'}
+                                                        {p.paymentMethod === 'BANK'
+                                                            ? `${p.destinationType === 'SUPPLIER' ? `🏭 لمورد (${p.supplierName || 'مورد'}) — ` : ''}بنكك ${p.bankRef ? `#${p.bankRef}` : ''}`
+                                                            : 'كاش'}
                                                     </td>
                                                     <td className="p-1 border border-slate-300 text-center font-mono font-black">{p.amount.toLocaleString()}</td>
                                                     <td className="p-1 border border-slate-300 text-center font-mono">
