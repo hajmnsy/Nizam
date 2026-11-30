@@ -90,6 +90,7 @@ export default function NewSale() {
     const [activeCategory, setActiveCategory] = useState<string>('')
     const [searchTerm, setSearchTerm] = useState('')
     const [exchangeRate, setExchangeRate] = useState<number>(0)
+    const [aedExchangeRate, setAedExchangeRate] = useState<number>(0)
     const [branches, setBranches] = useState<any[]>([])
     const [dispatchBranchId, setDispatchBranchId] = useState<string>('')
     const [activeBranchId, setActiveBranchId] = useState<number>(1)
@@ -179,6 +180,9 @@ export default function NewSale() {
             } else {
                 const cached = getCachedCatalog()
                 if (cached.exchangeRate > 0) setExchangeRate(cached.exchangeRate)
+            }
+            if (exchangeRateData && exchangeRateData.aedRate > 0) {
+                setAedExchangeRate(exchangeRateData.aedRate)
             }
 
             const activeCategoriesData = Array.isArray(categoriesData) ? categoriesData : getCachedCatalog().categories
@@ -378,7 +382,7 @@ export default function NewSale() {
 
     const [currency, setCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [currencyRate, setCurrencyRate] = useState<string>('1')
-    const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_ITEM_PRICE'>('FIXED')
+    const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_AED' | 'FLOATING_ITEM_PRICE'>('FIXED')
 
     const [bankTransfers, setBankTransfers] = useState<BankTransferRow[]>([
         { id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }
@@ -783,6 +787,7 @@ export default function NewSale() {
             currencyRate: parseFloat(currencyRate) || 1,
             creditPricingMode: finalStatus === 'CREDIT' ? creditPricingMode : 'FIXED',
             saleExchangeRate: exchangeRate > 0 ? exchangeRate : parseFloat(currencyRate) || 1,
+            saleAedRate: aedExchangeRate > 0 ? aedExchangeRate : (currency === 'AED' ? parseFloat(currencyRate) || 0 : 0),
             bankName: finalBankName,
             bankRef: finalBankRef,
             bankTransfers: JSON.stringify(activeTransfers),
@@ -1936,9 +1941,14 @@ export default function NewSale() {
                                                     المتبقي بالدولار: ${(remainingAmount / exchangeRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                 </span>
                                             )}
+                                            {creditPricingMode === 'FLOATING_AED' && aedExchangeRate > 0 && remainingAmount > 0 && (
+                                                <span className="font-mono font-black text-[11px] bg-teal-600 text-white px-2 py-0.5 rounded-md">
+                                                    المتبقي بالدرهم: {(remainingAmount / aedExchangeRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.إ (بسعر {aedExchangeRate.toLocaleString()})
+                                                </span>
+                                            )}
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                                             <button
                                                 type="button"
                                                 onClick={() => setCreditPricingMode('FIXED')}
@@ -1948,9 +1958,9 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100/50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">📌 سعر ثابت (بالجنيه)</div>
+                                                <div className="font-black text-[11px]">📌 ثابت (جنيه)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FIXED' ? 'text-slate-300' : 'text-slate-500'}`}>
-                                                    ثابت بسعر يوم البيع
+                                                    بسعر يوم البيع
                                                 </div>
                                             </button>
 
@@ -1963,9 +1973,24 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-blue-50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">💵 متحرك (بالدولار)</div>
+                                                <div className="font-black text-[11px]">💵 متحرك (دولار)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_USD' ? 'text-blue-100' : 'text-slate-500'}`}>
-                                                    بسعر صرف يوم السداد
+                                                    سعر الدولار يوم السداد
+                                                </div>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setCreditPricingMode('FLOATING_AED')}
+                                                className={`p-2 rounded-xl border text-right transition-all ${
+                                                    creditPricingMode === 'FLOATING_AED'
+                                                        ? 'bg-teal-600 text-white border-teal-700 shadow-xs'
+                                                        : 'bg-white text-slate-700 border-amber-200 hover:bg-teal-50'
+                                                }`}
+                                            >
+                                                <div className="font-black text-[11px]">🇦🇪 متحرك (درهم)</div>
+                                                <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_AED' ? 'text-teal-100' : 'text-slate-500'}`}>
+                                                    سعر الدرهم يوم السداد
                                                 </div>
                                             </button>
 
@@ -1978,9 +2003,9 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-purple-50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">📈 متحرك (بسعر الصنف)</div>
+                                                <div className="font-black text-[11px]">📈 متحرك (صنف)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_ITEM_PRICE' ? 'text-purple-100' : 'text-slate-500'}`}>
-                                                    بسعر الأصناف يوم السداد
+                                                    سعر الأصناف يوم السداد
                                                 </div>
                                             </button>
                                         </div>
@@ -1998,6 +2023,7 @@ export default function NewSale() {
                                                 onClick={() => {
                                                     setCurrency(curr)
                                                     if (curr === 'USD' && exchangeRate > 0) setCurrencyRate(exchangeRate.toString())
+                                                    else if (curr === 'AED' && aedExchangeRate > 0) setCurrencyRate(aedExchangeRate.toString())
                                                     else if (curr === 'SDG') setCurrencyRate('1')
                                                 }}
                                                 className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all ${

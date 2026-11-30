@@ -143,13 +143,20 @@ interface Sale {
     totalUSD?: number
     paidUSD?: number
     remainingUSD?: number
+    saleAedRate?: number
+    totalAED?: number
+    paidAED?: number
+    remainingAED?: number
     remainingRatio?: number
     liveValuation?: {
         mode: string
         isFloating: boolean
         currentExchangeRate: number
         saleExchangeRate: number
+        currentAedRate?: number
+        saleAedRate?: number
         remainingUSD: number
+        remainingAED?: number
         remainingRatio: number
         liveRemainingSDG: number
         revaluationDiffSDG: number
@@ -159,6 +166,7 @@ interface Sale {
         id: number
         amount: number
         amountUSD?: number | null
+        amountAED?: number | null
         exchangeRateUsed?: number | null
         settledFraction?: number | null
         paymentMethod: string
@@ -1469,11 +1477,17 @@ ${invoiceUrl}
 
                             {/* Floating Credit Pricing Clause & Installment History (Print & Screen) */}
                             {sale.creditPricingMode && sale.creditPricingMode !== 'FIXED' && (
-                                <div className="mt-2.5 p-2.5 bg-indigo-50/80 border border-indigo-300 rounded-lg text-[11px] text-indigo-950 space-y-1 print:mt-1 print:p-1.5 print:text-[8.5px]">
+                                <div className={`mt-2.5 p-2.5 border rounded-lg text-[11px] space-y-1 print:mt-1 print:p-1.5 print:text-[8.5px] ${
+                                    sale.creditPricingMode === 'FLOATING_AED'
+                                        ? 'bg-teal-50/80 border-teal-300 text-teal-950'
+                                        : 'bg-indigo-50/80 border-indigo-300 text-indigo-950'
+                                }`}>
                                     <div className="font-black flex flex-wrap items-center justify-between gap-1">
                                         <span>
                                             {sale.creditPricingMode === 'FLOATING_USD'
                                                 ? '💵 شرط السداد الآجل (سعر متحرك — بالدولار يوم السداد): تُحتسب كل دفعة بسعر صرف الدولار يوم سدادها.'
+                                                : sale.creditPricingMode === 'FLOATING_AED'
+                                                ? '🇦🇪 شرط السداد الآجل (سعر متحرك — بالدرهم الإماراتي يوم السداد): تُحتسب كل دفعة بسعر صرف الدرهم يوم سدادها.'
                                                 : '📈 شرط السداد الآجل (سعر متحرك — بسعر الصنف يوم السداد): يُعاد تسعير المتبقي من الأصناف بسعر البيع الساري يوم السداد.'}
                                         </span>
                                         {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_USD' && (
@@ -1481,12 +1495,28 @@ ${invoiceUrl}
                                                 المتبقي: ${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()}
                                             </span>
                                         )}
+                                        {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_AED' && (
+                                            <span className="font-mono font-black bg-teal-700 text-white px-2 py-0.5 rounded">
+                                                المتبقي: {Number((sale.liveValuation?.remainingAED ?? sale.remainingAED ?? 0).toFixed(2)).toLocaleString()} د.إ
+                                            </span>
+                                        )}
                                     </div>
                                     {sale.creditPricingMode === 'FLOATING_USD' && (sale.saleExchangeRate || 0) > 0 && (
                                         <div className="text-[10px] font-bold text-indigo-900 flex flex-wrap gap-3">
-                                            <span>سعر الصرف يوم البيع: <strong className="font-mono">{sale.saleExchangeRate?.toLocaleString()} ج.س</strong></span>
+                                            <span>سعر الدولار يوم البيع: <strong className="font-mono">{sale.saleExchangeRate?.toLocaleString()} ج.س</strong></span>
                                             {sale.status === 'CREDIT' && sale.liveValuation?.currentExchangeRate && (
-                                                <span>سعر الصرف اليوم: <strong className="font-mono">{sale.liveValuation.currentExchangeRate.toLocaleString()} ج.س</strong></span>
+                                                <span>سعر الدولار اليوم: <strong className="font-mono">{sale.liveValuation.currentExchangeRate.toLocaleString()} ج.س</strong></span>
+                                            )}
+                                            {sale.status === 'CREDIT' && (
+                                                <span>المستحق اليوم: <strong className="font-mono text-rose-700">{remainingSDG.toLocaleString()} ج.س</strong></span>
+                                            )}
+                                        </div>
+                                    )}
+                                    {sale.creditPricingMode === 'FLOATING_AED' && (sale.saleAedRate || 0) > 0 && (
+                                        <div className="text-[10px] font-bold text-teal-900 flex flex-wrap gap-3">
+                                            <span>سعر الدرهم يوم البيع: <strong className="font-mono">{sale.saleAedRate?.toLocaleString()} ج.س</strong></span>
+                                            {sale.status === 'CREDIT' && sale.liveValuation?.currentAedRate && (
+                                                <span>سعر الدرهم اليوم: <strong className="font-mono">{sale.liveValuation.currentAedRate.toLocaleString()} ج.س</strong></span>
                                             )}
                                             {sale.status === 'CREDIT' && (
                                                 <span>المستحق اليوم: <strong className="font-mono text-rose-700">{remainingSDG.toLocaleString()} ج.س</strong></span>
@@ -1508,7 +1538,9 @@ ${invoiceUrl}
                                                 <th className="p-1 border border-slate-300">التاريخ</th>
                                                 <th className="p-1 border border-slate-300 text-center">الوسيلة</th>
                                                 <th className="p-1 border border-slate-300 text-center">المبلغ (ج.س)</th>
-                                                <th className="p-1 border border-slate-300 text-center">سعر الصرف / الدولار</th>
+                                                <th className="p-1 border border-slate-300 text-center">
+                                                    {sale.creditPricingMode === 'FLOATING_AED' ? 'سعر الصرف / الدرهم' : 'سعر الصرف / الدولار'}
+                                                </th>
                                                 <th className="p-1 border border-slate-300">ملاحظة التسعير</th>
                                             </tr>
                                         </thead>
@@ -1522,7 +1554,11 @@ ${invoiceUrl}
                                                     </td>
                                                     <td className="p-1 border border-slate-300 text-center font-mono font-black">{p.amount.toLocaleString()}</td>
                                                     <td className="p-1 border border-slate-300 text-center font-mono">
-                                                        {p.amountUSD ? `$${Number(p.amountUSD).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '-'}
+                                                        {sale.creditPricingMode === 'FLOATING_AED' && p.amountAED
+                                                            ? `${Number(p.amountAED).toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ`
+                                                            : p.amountUSD
+                                                            ? `$${Number(p.amountUSD).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                                                            : '-'}
                                                         {p.exchangeRateUsed ? ` @ ${Number(p.exchangeRateUsed).toLocaleString()}` : ''}
                                                     </td>
                                                     <td className="p-1 border border-slate-300 text-slate-600">{p.notes || '-'}</td>

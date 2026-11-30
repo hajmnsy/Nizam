@@ -75,17 +75,25 @@ export async function GET(
             }),
             prisma.setting.findFirst({
                 where: { branchId: sale.branchId },
-                select: { exchangeRate: true }
+                select: { exchangeRate: true, aedExchangeRate: true }
             })
         ])
 
-        const liveExchangeRate =
-            branchSetting?.exchangeRate ||
-            (await prisma.setting.findFirst({ where: { exchangeRate: { gt: 0 } }, select: { exchangeRate: true } }))
-                ?.exchangeRate ||
-            0
+        const fallbackSetting =
+            !branchSetting?.exchangeRate || !branchSetting?.aedExchangeRate
+                ? await prisma.setting.findFirst({
+                      where: { exchangeRate: { gt: 0 } },
+                      select: { exchangeRate: true, aedExchangeRate: true }
+                  })
+                : null
 
-        const liveValuation = computeLiveCreditValuation(sale, liveExchangeRate)
+        const liveExchangeRate = branchSetting?.exchangeRate || fallbackSetting?.exchangeRate || 0
+        const liveAedRate = branchSetting?.aedExchangeRate || fallbackSetting?.aedExchangeRate || 0
+
+        const liveValuation = computeLiveCreditValuation(sale, {
+            usdRate: liveExchangeRate,
+            aedRate: liveAedRate
+        })
 
         return NextResponse.json({ ...sale, editHistory, liveValuation })
     } catch (error) {

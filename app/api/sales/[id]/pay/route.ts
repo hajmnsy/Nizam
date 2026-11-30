@@ -7,24 +7,28 @@ import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankR
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 
-async function getCurrentExchangeRate(branchId: number): Promise<number> {
+async function getCurrentRates(branchId: number): Promise<{ usdRate: number; aedRate: number }> {
     const branchSetting = await prisma.setting.findFirst({
         where: { branchId },
-        select: { exchangeRate: true }
+        select: { exchangeRate: true, aedExchangeRate: true }
     })
-    if (branchSetting?.exchangeRate && branchSetting.exchangeRate > 0) {
-        return branchSetting.exchangeRate
+    let usdRate = branchSetting?.exchangeRate || 0
+    let aedRate = branchSetting?.aedExchangeRate || 0
+
+    if (!usdRate || !aedRate) {
+        const anySetting = await prisma.setting.findFirst({
+            where: { exchangeRate: { gt: 0 } },
+            select: { exchangeRate: true, aedExchangeRate: true }
+        })
+        if (!usdRate) usdRate = anySetting?.exchangeRate || 0
+        if (!aedRate) aedRate = anySetting?.aedExchangeRate || 0
     }
-    const anySetting = await prisma.setting.findFirst({
-        where: { exchangeRate: { gt: 0 } },
-        select: { exchangeRate: true }
-    })
-    return anySetting?.exchangeRate || 0
+    return { usdRate, aedRate }
 }
 
 /**
  * GET /api/sales/[id]/pay
- * Returns fresh payment-day valuation (live USD exchange rate & live catalog item prices)
+ * Returns fresh payment-day valuation (live USD rate, live AED rate & live catalog item prices)
  * so the cashier sees exact due amount today before settling full or partial credit.
  */
 export async function GET(
@@ -46,12 +50,13 @@ export async function GET(
 
         if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
 
-        const currentExchangeRate = await getCurrentExchangeRate(sale.branchId)
-        const valuation = computeLiveCreditValuation(sale, currentExchangeRate)
+        const rates = await getCurrentRates(sale.branchId)
+        const valuation = computeLiveCreditValuation(sale, rates)
 
         return NextResponse.json({
             sale,
-            currentExchangeRate,
+            currentExchangeRate: rates.usdRate,
+            currentAedRate: rates.aedRate,
             valuation
         })
     } catch (error) {
@@ -62,9 +67,10 @@ export async function GET(
 
 /**
  * POST /api/sales/[id]/pay
- * Records a full or partial credit installment across all 3 pricing modes:
+ * Records a full or partial credit installment across all 4 pricing modes:
  *  - FIXED: fixed SDG remaining balance
  *  - FLOATING_USD: revalued at payment-day USD exchange rate (deducts settled USD)
+ *  - FLOATING_AED: revalued at payment-day UAE Dirham exchange rate (deducts settled AED)
  *  - FLOATING_ITEM_PRICE: revalued at payment-day catalog/confirmed unit prices (deducts proportional unpaid quantities)
  */
 export async function POST(
@@ -78,7 +84,8 @@ export async function POST(
 
         const json = await request.json()
         const rawInputAmount = parseFloat(json.amount)
-        const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
+        const inputCurrency: 'USD' | 'AED' | 'SDG' =
+            json.inputCurrency === 'USD' ? 'USD' : json.inputCurrency === 'AED' ? 'AED' : 'SDG'
         const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
         const bankName = json.bankName?.trim() || null
         const rawRef = json.bankRef?.trim() || ''
@@ -121,10 +128,16 @@ export async function POST(
         }
 
         const mode = normalizeCreditPricingMode(sale.creditPricingMode)
-        const currentSettingRate = await getCurrentExchangeRate(sale.branchId)
+        const currentRates = await getCurrentRates(sale.branchId)
         const overrideRate =
             json.paymentExchangeRate && parseFloat(json.paymentExchangeRate) > 0
                 ? parseFloat(json.paymentExchangeRate)
+                : undefined
+        const overrideAedRate =
+            json.paymentAedRate && parseFloat(json.paymentAedRate) > 0
+                ? parseFloat(json.paymentAedRate)
+                : mode === 'FLOATING_AED'
+                ? overrideRate
                 : undefined
 
         // Parse optional per-item price overrides for FLOATING_ITEM_PRICE
@@ -139,8 +152,9 @@ export async function POST(
             }
         }
 
-        const valuation = computeLiveCreditValuation(sale, currentSettingRate, {
-            overrideExchangeRate: overrideRate,
+        const valuation = computeLiveCreditValuation(sale, currentRates, {
+            overrideExchangeRate: mode === 'FLOATING_USD' ? overrideRate : undefined,
+            overrideAedRate,
             overrideItemPrices
         })
 
@@ -149,10 +163,15 @@ export async function POST(
             return NextResponse.json({ error: 'هذه الفاتورة مسددة بالكامل مسبقاً' }, { status: 400 })
         }
 
-        const appliedRate = valuation.currentExchangeRate > 0 ? valuation.currentExchangeRate : 1
+        const appliedUsdRate = valuation.currentExchangeRate > 0 ? valuation.currentExchangeRate : 1
+        const appliedAedRate = valuation.currentAedRate > 0 ? valuation.currentAedRate : 1
+        const appliedRate = mode === 'FLOATING_AED' ? appliedAedRate : appliedUsdRate
+
         const amountSDG =
             inputCurrency === 'USD'
-                ? Math.round(rawInputAmount * appliedRate)
+                ? Math.round(rawInputAmount * appliedUsdRate)
+                : inputCurrency === 'AED'
+                ? Math.round(rawInputAmount * appliedAedRate)
                 : Math.round(rawInputAmount)
 
         const isFullSettlement = amountSDG >= liveDueTodaySDG - 1
@@ -165,8 +184,13 @@ export async function POST(
         let nextStatus = sale.status
         let nextPaidUSD = Number(sale.paidUSD || 0)
         let nextRemainingUSD = Number(sale.remainingUSD || 0)
+        let nextPaidAED = Number(sale.paidAED || 0)
+        let nextRemainingAED = Number(sale.remainingAED || 0)
         let nextRemainingRatio = Number(sale.remainingRatio ?? 1)
-        let paymentAmountUSD: number | null = appliedRate > 0 ? Number((effectiveAppliedSDG / appliedRate).toFixed(4)) : null
+        let paymentAmountUSD: number | null =
+            appliedUsdRate > 0 ? Number((effectiveAppliedSDG / appliedUsdRate).toFixed(4)) : null
+        let paymentAmountAED: number | null =
+            appliedAedRate > 0 ? Number((effectiveAppliedSDG / appliedAedRate).toFixed(4)) : null
         let settledFraction: number | null = null
         let pricingSnapshotObj: any = null
         const itemUnpaidUpdates: Array<{ id: number; unpaidQuantity: number }> = []
@@ -180,7 +204,7 @@ export async function POST(
             const settledUSD =
                 inputCurrency === 'USD'
                     ? Number(rawInputAmount.toFixed(4))
-                    : Number((effectiveAppliedSDG / appliedRate).toFixed(4))
+                    : Number((effectiveAppliedSDG / appliedUsdRate).toFixed(4))
 
             if (isFullSettlement) {
                 paymentAmountUSD = Number(valuation.remainingUSD.toFixed(4))
@@ -192,16 +216,17 @@ export async function POST(
             } else {
                 paymentAmountUSD = settledUSD
                 nextRemainingUSD = Math.max(0, Number((valuation.remainingUSD - settledUSD).toFixed(4)))
-                nextRemainingSDG = Math.round(nextRemainingUSD * appliedRate)
+                nextRemainingSDG = Math.round(nextRemainingUSD * appliedUsdRate)
                 nextPaidUSD = Number((nextPaidUSD + settledUSD).toFixed(4))
                 nextRemainingRatio =
                     Number(sale.totalUSD || 0) > 0
-                        ? Number((nextRemainingUSD / Number(sale.totalUSD)).toFixed(6))
+                        ? Math.max(0, Math.min(1, Number((nextRemainingUSD / Number(sale.totalUSD)).toFixed(6))))
                         : 0
                 nextStatus = nextRemainingUSD <= 0.01 ? 'PAID' : 'CREDIT'
                 if (nextStatus === 'PAID') {
                     nextRemainingUSD = 0
                     nextRemainingSDG = 0
+                    nextRemainingRatio = 0
                 }
             }
             nextTotalSDG = Math.round(nextPaidAmount + nextRemainingSDG)
@@ -209,11 +234,56 @@ export async function POST(
                 mode: 'FLOATING_USD',
                 paymentDate: receiptDate,
                 saleExchangeRate: valuation.saleExchangeRate,
-                paymentExchangeRate: appliedRate,
+                paymentExchangeRate: appliedUsdRate,
                 dueTodayBeforeSDG: liveDueTodaySDG,
                 remainingUSDBefore: valuation.remainingUSD,
                 settledUSD: paymentAmountUSD,
                 remainingUSDAfter: nextRemainingUSD
+            }
+        } else if (mode === 'FLOATING_AED') {
+            const settledAED =
+                inputCurrency === 'AED'
+                    ? Number(rawInputAmount.toFixed(4))
+                    : Number((effectiveAppliedSDG / appliedAedRate).toFixed(4))
+
+            if (isFullSettlement) {
+                paymentAmountAED = Number(valuation.remainingAED.toFixed(4))
+                nextRemainingAED = 0
+                nextRemainingSDG = 0
+                nextPaidAED = Number((sale.totalAED || nextPaidAED + valuation.remainingAED).toFixed(4))
+                nextRemainingUSD = 0
+                nextPaidUSD = Number((nextPaidUSD + (paymentAmountUSD || 0)).toFixed(4))
+                nextRemainingRatio = 0
+                nextStatus = 'PAID'
+            } else {
+                paymentAmountAED = settledAED
+                nextRemainingAED = Math.max(0, Number((valuation.remainingAED - settledAED).toFixed(4)))
+                nextRemainingSDG = Math.round(nextRemainingAED * appliedAedRate)
+                nextPaidAED = Number((nextPaidAED + settledAED).toFixed(4))
+                nextPaidUSD = Number((nextPaidUSD + (paymentAmountUSD || 0)).toFixed(4))
+                nextRemainingUSD = appliedUsdRate > 0 ? Number((nextRemainingSDG / appliedUsdRate).toFixed(4)) : 0
+                nextRemainingRatio =
+                    Number(sale.totalAED || 0) > 0
+                        ? Math.max(0, Math.min(1, Number((nextRemainingAED / Number(sale.totalAED)).toFixed(6))))
+                        : 0
+                nextStatus = nextRemainingAED <= 0.01 ? 'PAID' : 'CREDIT'
+                if (nextStatus === 'PAID') {
+                    nextRemainingAED = 0
+                    nextRemainingUSD = 0
+                    nextRemainingSDG = 0
+                    nextRemainingRatio = 0
+                }
+            }
+            nextTotalSDG = Math.round(nextPaidAmount + nextRemainingSDG)
+            pricingSnapshotObj = {
+                mode: 'FLOATING_AED',
+                paymentDate: receiptDate,
+                saleAedRate: valuation.saleAedRate,
+                paymentAedRate: appliedAedRate,
+                dueTodayBeforeSDG: liveDueTodaySDG,
+                remainingAEDBefore: valuation.remainingAED,
+                settledAED: paymentAmountAED,
+                remainingAEDAfter: nextRemainingAED
             }
         } else if (mode === 'FLOATING_ITEM_PRICE') {
             if (isFullSettlement) {
@@ -254,7 +324,9 @@ export async function POST(
 
         const autoNote =
             mode === 'FLOATING_USD'
-                ? `سداد بسعر صرف اليوم (${appliedRate.toLocaleString()} ج.س/دولار — يعادل $${paymentAmountUSD?.toLocaleString(undefined, { maximumFractionDigits: 2 })})`
+                ? `سداد بسعر صرف الدولار اليوم (${appliedUsdRate.toLocaleString()} ج.س/دولار — يعادل $${paymentAmountUSD?.toLocaleString(undefined, { maximumFractionDigits: 2 })})`
+                : mode === 'FLOATING_AED'
+                ? `سداد بسعر صرف الدرهم اليوم (${appliedAedRate.toLocaleString()} ج.س/درهم — يعادل ${paymentAmountAED?.toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ)`
                 : mode === 'FLOATING_ITEM_PRICE'
                 ? `سداد بسعر الصنف يوم السداد (تغطية ${Math.round((settledFraction || 0) * 100)}% من المتبقي)`
                 : ''
@@ -266,6 +338,7 @@ export async function POST(
                     saleId: id,
                     amount: amountSDG,
                     amountUSD: paymentAmountUSD,
+                    amountAED: paymentAmountAED,
                     exchangeRateUsed: appliedRate,
                     settledFraction,
                     pricingSnapshot: pricingSnapshotObj ? JSON.stringify(pricingSnapshotObj) : null,
@@ -366,6 +439,8 @@ export async function POST(
                     surplusAmount: (sale.surplusAmount || 0) + surplusAdded,
                     paidUSD: nextPaidUSD,
                     remainingUSD: nextRemainingUSD,
+                    paidAED: nextPaidAED,
+                    remainingAED: nextRemainingAED,
                     remainingRatio: nextRemainingRatio,
                     status: nextStatus,
                     paymentMethod: nextPaymentMethod,
@@ -385,18 +460,37 @@ export async function POST(
             })
         })
 
+        const modeLabel =
+            mode === 'FLOATING_USD'
+                ? 'سعر متحرك دولار'
+                : mode === 'FLOATING_AED'
+                ? 'سعر متحرك درهم إماراتي'
+                : mode === 'FLOATING_ITEM_PRICE'
+                ? 'سعر متحرك أصناف'
+                : 'سعر ثابت'
+
         await recordAuditLog({
             action: 'DEBT_PAYMENT',
             severity: 'INFO',
             entityType: 'SALE',
             entityId: sale.id,
-            summary: `تحصيل دفعة (${mode === 'FLOATING_USD' ? 'سعر متحرك دولار' : mode === 'FLOATING_ITEM_PRICE' ? 'سعر متحرك أصناف' : 'سعر ثابت'}) لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amountSDG.toLocaleString()} ج.س${finalNote ? ` (${finalNote})` : ''} بواسطة (${auth?.displayName || 'الكاشير'})`,
-            details: { mode, amountSDG, appliedRate, paymentAmountUSD, settledFraction, nextRemainingSDG, nextStatus },
+            summary: `تحصيل دفعة (${modeLabel}) لفاتورة #${sale.invoiceNumber || sale.id} بمبلغ ${amountSDG.toLocaleString()} ج.س${finalNote ? ` (${finalNote})` : ''} بواسطة (${auth?.displayName || 'الكاشير'})`,
+            details: {
+                mode,
+                amountSDG,
+                appliedRate,
+                paymentAmountUSD,
+                paymentAmountAED,
+                settledFraction,
+                nextRemainingSDG,
+                nextRemainingAED,
+                nextStatus
+            },
             auth,
             branchId: sale.branchId
         })
 
-        const refreshedValuation = computeLiveCreditValuation(updatedSale, currentSettingRate)
+        const refreshedValuation = computeLiveCreditValuation(updatedSale, currentRates)
 
         return NextResponse.json({
             ...updatedSale,

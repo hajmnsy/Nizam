@@ -64,6 +64,10 @@ model Sale {
   totalUSD          Float                 @default(0)
   paidUSD           Float                 @default(0)
   remainingUSD      Float                 @default(0)
+  saleAedRate       Float                 @default(0)
+  totalAED          Float                 @default(0)
+  paidAED           Float                 @default(0)
+  remainingAED      Float                 @default(0)
   remainingRatio    Float                 @default(1)
   status            String                @default("PAID")
   paymentMethod    String                @default("CASH")
@@ -135,6 +139,7 @@ model Payment {
   saleId           Int
   amount           Float
   amountUSD        Float?
+  amountAED        Float?
   exchangeRateUsed Float?
   settledFraction  Float?
   pricingSnapshot  String?  @db.Text

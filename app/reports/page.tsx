@@ -2,7 +2,7 @@
 
 import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
-import { TrendingUp, TrendingDown, Activity, BarChart2, AlertCircle, Download, Users, Package, FileText, Calendar, DollarSign, Filter } from 'lucide-react'
+import { TrendingUp, TrendingDown, Activity, BarChart2, AlertCircle, Download, Users, Package, FileText, Calendar, DollarSign, Filter, CheckCircle2, Clock, Scale, Coins } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
@@ -23,8 +23,13 @@ export default function Reports() {
         return local.toISOString().split('T')[0]
     }
 
-    const [profitPeriodType, setProfitPeriodType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('today')
-    const [profitStartDate, setProfitStartDate] = useState<string>(getTodayStr())
+    const getMonthStartStr = () => {
+        const d = new Date()
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+    }
+
+    const [profitPeriodType, setProfitPeriodType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('month')
+    const [profitStartDate, setProfitStartDate] = useState<string>(getMonthStartStr())
     const [profitEndDate, setProfitEndDate] = useState<string>(getTodayStr())
     const [profitData, setProfitData] = useState<any>(null)
     const [loadingProfit, setLoadingProfit] = useState(false)
@@ -52,7 +57,7 @@ export default function Reports() {
             })
             .catch(console.error)
 
-        fetchProfitData(getTodayStr(), getTodayStr())
+        fetchProfitData(getMonthStartStr(), getTodayStr())
     }, [])
 
     const setQuickProfitPeriod = (type: 'today' | 'yesterday' | 'week' | 'month') => {
@@ -174,82 +179,109 @@ export default function Reports() {
                 ) : (
                     <div className="flex flex-col gap-6">
 
-                        {/* KPI Cards Row */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
+                        {/* KPI Cards Row (Realized vs Unrealized + Sales + Expenses) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             
-                            {/* Net Profit */}
-                            <div className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm flex flex-col justify-between">
-                                <div className="flex justify-between items-start mb-4">
+                            {/* Realized Profit */}
+                            <div className="bg-white rounded-xl p-5 border-2 border-emerald-200 shadow-sm flex flex-col justify-between">
+                                <div className="flex justify-between items-start mb-3">
                                     <div className="flex items-center gap-2">
-                                        <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-                                            <TrendingUp size={20} />
+                                        <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                                            <CheckCircle2 size={20} />
                                         </div>
-                                        <h3 className="text-sm font-medium text-gray-500">صافي الأرباح الاست تقديري</h3>
+                                        <h3 className="text-xs font-bold text-emerald-800">الربح المحقق فعلياً</h3>
                                     </div>
-                                    <span className="bg-gray-100 px-2 py-0.5 rounded text-xs font-medium text-gray-600">الشهر الحالي</span>
+                                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-bold">الشهر</span>
                                 </div>
                                 <div>
                                     <div className="flex items-baseline gap-1">
-                                        <p className="text-2xl font-semibold text-gray-900">
-                                            {data.stats.netProfit.toLocaleString()}
+                                        <p className="text-2xl font-black font-mono text-emerald-800">
+                                            {(data.stats.realizedProfit ?? data.stats.netProfit ?? 0).toLocaleString()}
                                         </p>
-                                        <span className="text-sm font-medium text-gray-500">ج.س</span>
+                                        <span className="text-xs font-bold text-emerald-600">ج.س</span>
                                     </div>
+                                    <p className="text-[11px] text-gray-500 mt-1">أرباح المبيعات المسددة والدفعات المحصّلة</p>
+                                </div>
+                            </div>
+
+                            {/* Unrealized Profit */}
+                            <div className="bg-white rounded-xl p-5 border-2 border-amber-200 shadow-sm flex flex-col justify-between">
+                                <div className="flex justify-between items-start mb-3">
+                                    <div className="flex items-center gap-2">
+                                        <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+                                            <Clock size={20} />
+                                        </div>
+                                        <h3 className="text-xs font-bold text-amber-900">الربح غير المحقق</h3>
+                                    </div>
+                                    <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded text-[11px] font-bold">آجل وتقييم</span>
+                                </div>
+                                <div>
+                                    <div className="flex items-baseline gap-1">
+                                        <p className="text-2xl font-black font-mono text-amber-900">
+                                            {(data.stats.unrealizedProfit ?? 0).toLocaleString()}
+                                        </p>
+                                        <span className="text-xs font-bold text-amber-700">ج.س</span>
+                                    </div>
+                                    <p className="text-[11px] text-gray-500 mt-1">
+                                        آجل غير محصّل {(data.stats.unrealizedFxReval ?? 0) !== 0 ? `• فرق تقييم: ${data.stats.unrealizedFxReval > 0 ? '+' : ''}${data.stats.unrealizedFxReval.toLocaleString()}` : ''}
+                                    </p>
                                 </div>
                             </div>
 
                             {/* Total Sales */}
                             <div className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm flex flex-col justify-between">
-                                <div className="flex justify-between items-start mb-4">
+                                <div className="flex justify-between items-start mb-3">
                                     <div className="flex items-center gap-2">
-                                        <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                                        <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
                                             <Activity size={20} />
                                         </div>
-                                        <h3 className="text-sm font-medium text-gray-500">إجمالي المبيعات</h3>
+                                        <h3 className="text-xs font-bold text-gray-600">إجمالي المبيعات (الشهر)</h3>
                                     </div>
                                 </div>
                                 <div>
                                     <div className="flex items-baseline gap-1">
-                                        <p className="text-2xl font-semibold text-gray-900">
+                                        <p className="text-2xl font-black font-mono text-gray-900">
                                             {data.stats.monthlySales.toLocaleString()}
                                         </p>
-                                        <span className="text-sm font-medium text-gray-500">ج.س</span>
+                                        <span className="text-xs font-bold text-gray-500">ج.س</span>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Total Expenses */}
                             <div className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm flex flex-col justify-between">
-                                <div className="flex justify-between items-start mb-4">
+                                <div className="flex justify-between items-start mb-3">
                                     <div className="flex items-center gap-2">
                                         <div className="p-2 bg-rose-50 text-rose-600 rounded-lg">
                                             <TrendingDown size={20} />
                                         </div>
-                                        <h3 className="text-sm font-medium text-gray-500">إجمالي المصروفات</h3>
+                                        <h3 className="text-xs font-bold text-gray-600">إجمالي المصروفات (الشهر)</h3>
                                     </div>
                                 </div>
                                 <div>
                                     <div className="flex items-baseline gap-1">
-                                        <p className="text-2xl font-semibold text-gray-900">
+                                        <p className="text-2xl font-black font-mono text-rose-700">
                                             {data.stats.monthlyExpenses.toLocaleString()}
                                         </p>
-                                        <span className="text-sm font-medium text-gray-500">ج.س</span>
+                                        <span className="text-xs font-bold text-rose-500">ج.س</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Profit Query Section by Date / Range in SDG & USD */}
+                        {/* Profit Query Section by Date / Range: Realized vs Unrealized in SDG & USD */}
                         <div className="bg-white rounded-2xl p-5 md:p-6 border-2 border-emerald-200 shadow-sm">
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-b border-gray-100 pb-4">
                                 <div>
                                     <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
                                         <div className="p-2 bg-emerald-100 text-emerald-700 rounded-lg">
-                                            <DollarSign size={22} />
+                                            <Scale size={22} />
                                         </div>
-                                        استعلام الأرباح بالتاريخ والعملتين (ج.س & USD)
+                                        استعلام الأرباح: الربح المحقق مقابل الربح غير المحقق (ج.س & USD)
                                     </h2>
-                                    <p className="text-sm text-gray-500 mt-1">عرض أرباح يوم معين أو فترة زمنية مخصصة بالجنيه السوداني والدولار</p>
+                                    <p className="text-sm text-gray-500 mt-1">
+                                        يفصل بدقة بين الربح المحصّل فعلياً والربح غير المحقق (المعلّق في الآجل وإعادة تقييم الدولار والدرهم الإماراتي)
+                                    </p>
                                 </div>
 
                                 {/* Quick Date Filters */}
@@ -333,79 +365,207 @@ export default function Reports() {
                                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
                                 </div>
                             ) : profitData ? (
-                                <div className="space-y-4">
+                                <div className="space-y-5">
+                                    {/* Row 1: Primary Realized vs Unrealized vs Combined Profit Trio */}
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        {/* 1. Product Trading Profit Card */}
-                                        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-300 rounded-xl p-5 shadow-sm">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-200">
-                                                    أرباح البضاعة المباعة
-                                                </span>
-                                                <TrendingUp size={20} className="text-emerald-600" />
-                                            </div>
-                                            <h4 className="text-sm font-bold text-gray-600 mb-2">أرباح النشاط التجاري</h4>
-                                            <div className="space-y-1">
-                                                <div className="flex items-baseline justify-between">
-                                                    <span className="text-2xl font-black text-emerald-700">
-                                                        {profitData.profitSDG.toLocaleString()}
+                                        {/* 1. Realized Profit Card */}
+                                        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-400 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+                                            <div>
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-xs font-black text-emerald-900 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-300 flex items-center gap-1">
+                                                        <CheckCircle2 size={13} />
+                                                        <span>الربح المحقق (المحصل فعلياً)</span>
                                                     </span>
-                                                    <span className="text-sm font-bold text-emerald-800">ج.س</span>
+                                                    <TrendingUp size={20} className="text-emerald-600" />
                                                 </div>
-                                                <div className="flex items-baseline justify-between pt-1.5 border-t border-emerald-200/60">
-                                                    <span className="text-xl font-black text-emerald-900">
-                                                        ${profitData.profitUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                <h4 className="text-xs font-bold text-gray-600 mb-2">أرباح المبيعات المسددة والأقساط المحصّلة</h4>
+                                                <div className="space-y-1">
+                                                    <div className="flex items-baseline justify-between">
+                                                        <span className="text-2xl font-black font-mono text-emerald-800">
+                                                            {(profitData.realizedGrossProfitSDG ?? profitData.profitSDG ?? 0).toLocaleString()}
+                                                        </span>
+                                                        <span className="text-sm font-bold text-emerald-800">ج.س</span>
+                                                    </div>
+                                                    <div className="flex items-baseline justify-between pt-1.5 border-t border-emerald-200/70">
+                                                        <span className="text-lg font-black font-mono text-emerald-950">
+                                                            ${(profitData.realizedGrossProfitUSD ?? profitData.profitUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </span>
+                                                        <span className="text-xs font-bold text-emerald-700">USD</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="mt-3 pt-2.5 border-t border-emerald-200/80 space-y-1 text-[11px] font-bold text-emerald-950">
+                                                <div className="flex justify-between">
+                                                    <span>الصافي المحقق بعد المصروفات:</span>
+                                                    <span className={`font-mono font-black ${(profitData.netRealizedProfitSDG ?? 0) >= 0 ? 'text-emerald-800' : 'text-rose-700'}`}>
+                                                        {(profitData.netRealizedProfitSDG ?? 0).toLocaleString()} ج.س
                                                     </span>
-                                                    <span className="text-xs font-bold text-emerald-700">USD</span>
+                                                </div>
+                                                {(profitData.realizedFxRevalSDG ?? 0) !== 0 && (
+                                                    <div className="flex justify-between text-emerald-700">
+                                                        <span>فروقات صرف محققة:</span>
+                                                        <span className="font-mono font-black">
+                                                            {profitData.realizedFxRevalSDG > 0 ? '+' : ''}{profitData.realizedFxRevalSDG.toLocaleString()} ج.س
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* 2. Unrealized Profit Card */}
+                                        <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-400 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+                                            <div>
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-xs font-black text-amber-950 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300 flex items-center gap-1">
+                                                        <Clock size={13} />
+                                                        <span>الربح غير المحقق (آجل وتقييم)</span>
+                                                    </span>
+                                                    <Coins size={20} className="text-amber-600" />
+                                                </div>
+                                                <h4 className="text-xs font-bold text-gray-600 mb-2">معلّق في المديونية الآجلة وتغير أسعار العملات</h4>
+                                                <div className="space-y-1">
+                                                    <div className="flex items-baseline justify-between">
+                                                        <span className="text-2xl font-black font-mono text-amber-900">
+                                                            {(profitData.unrealizedGrossProfitSDG ?? 0).toLocaleString()}
+                                                        </span>
+                                                        <span className="text-sm font-bold text-amber-800">ج.س</span>
+                                                    </div>
+                                                    <div className="flex items-baseline justify-between pt-1.5 border-t border-amber-200/70">
+                                                        <span className="text-lg font-black font-mono text-amber-950">
+                                                            ${(profitData.unrealizedGrossProfitUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </span>
+                                                        <span className="text-xs font-bold text-amber-800">USD</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="mt-3 pt-2.5 border-t border-amber-200/80 space-y-1 text-[11px] font-bold text-amber-950">
+                                                <div className="flex justify-between">
+                                                    <span>هامش تجاري آجل لم يُحصّل:</span>
+                                                    <span className="font-mono font-black">{(profitData.unrealizedCreditMarginSDG ?? 0).toLocaleString()} ج.س</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span>فرق إعادة تقييم (دولار/درهم/صنف):</span>
+                                                    <span className={`font-mono font-black ${
+                                                        (profitData.unrealizedFxRevalSDG ?? 0) > 0
+                                                            ? 'text-emerald-700'
+                                                            : (profitData.unrealizedFxRevalSDG ?? 0) < 0
+                                                            ? 'text-rose-700'
+                                                            : 'text-gray-500'
+                                                    }`}>
+                                                        {(profitData.unrealizedFxRevalSDG ?? 0) > 0 ? '+' : ''}{(profitData.unrealizedFxRevalSDG ?? 0).toLocaleString()} ج.س
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
 
-                                        {/* 2. Total Sales Card */}
-                                        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-5 shadow-sm">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <span className="text-xs font-bold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full border border-blue-200">
-                                                    إجمالي الإيرادات
-                                                </span>
-                                                <Activity size={20} className="text-blue-600" />
-                                            </div>
-                                            <h4 className="text-sm font-bold text-gray-600 mb-2">إجمالي المبيعات</h4>
-                                            <div className="space-y-1">
-                                                <div className="flex items-baseline justify-between">
-                                                    <span className="text-2xl font-black text-blue-700">
-                                                        {profitData.totalSalesSDG.toLocaleString()}
+                                        {/* 3. Total Combined Profit Card */}
+                                        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white border border-slate-800 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+                                            <div>
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-xs font-black text-indigo-200 bg-white/10 px-2.5 py-1 rounded-full border border-white/15">
+                                                        إجمالي الربح الكلي (محقق + غير محقق)
                                                     </span>
-                                                    <span className="text-sm font-bold text-blue-800">ج.س</span>
+                                                    <Scale size={20} className="text-indigo-300" />
                                                 </div>
-                                                <div className="flex items-baseline justify-between pt-1.5 border-t border-blue-200/60">
-                                                    <span className="text-xl font-black text-blue-900">
-                                                        ${profitData.totalSalesUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                <h4 className="text-xs font-bold text-slate-300 mb-2">الربح الإجمالي الكلي للنشاط بالقيمة الحية</h4>
+                                                <div className="space-y-1">
+                                                    <div className="flex items-baseline justify-between">
+                                                        <span className="text-2xl font-black font-mono text-white">
+                                                            {(profitData.totalGrossProfitSDG ?? profitData.profitSDG ?? 0).toLocaleString()}
+                                                        </span>
+                                                        <span className="text-sm font-bold text-indigo-200">ج.س</span>
+                                                    </div>
+                                                    <div className="flex items-baseline justify-between pt-1.5 border-t border-white/15">
+                                                        <span className="text-lg font-black font-mono text-emerald-300">
+                                                            ${(profitData.totalGrossProfitUSD ?? profitData.profitUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </span>
+                                                        <span className="text-xs font-bold text-indigo-200">USD</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="mt-3 pt-2.5 border-t border-white/15 space-y-1 text-[11px] font-bold text-slate-200">
+                                                <div className="flex justify-between">
+                                                    <span>الصافي الكلي بعد المصروفات:</span>
+                                                    <span className="font-mono font-black text-amber-300">
+                                                        {(profitData.totalNetProfitSDG ?? profitData.netProfitAfterExpensesSDG ?? 0).toLocaleString()} ج.س
                                                     </span>
-                                                    <span className="text-xs font-bold text-blue-700">USD</span>
+                                                </div>
+                                                <div className="flex justify-between text-slate-300">
+                                                    <span>بالدولار:</span>
+                                                    <span className="font-mono font-black">
+                                                        ${(profitData.totalNetProfitUSD ?? profitData.netProfitAfterExpensesUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
+                                    </div>
 
-                                        {/* 3. Total Cost Card */}
-                                        <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-5 shadow-sm">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <span className="text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-200">
-                                                    تكلفة الشراء الأصلية
+                                    {/* Row 2: Total Revenue, Total Cost, and Multi-Currency Open Credit Summary */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        {/* Total Sales Card */}
+                                        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4 shadow-sm">
+                                            <div className="flex justify-between items-center mb-1.5">
+                                                <span className="text-xs font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded-full border border-blue-200">
+                                                    إجمالي المبيعات (القيمة الحية)
                                                 </span>
-                                                <TrendingDown size={20} className="text-amber-600" />
+                                                <Activity size={18} className="text-blue-600" />
                                             </div>
-                                            <h4 className="text-sm font-bold text-gray-600 mb-2">إجمالي تكلفة المبيعات</h4>
-                                            <div className="space-y-1">
-                                                <div className="flex items-baseline justify-between">
-                                                    <span className="text-2xl font-black text-amber-700">
-                                                        {profitData.totalCostSDG.toLocaleString()}
+                                            <div className="flex items-baseline justify-between mt-2">
+                                                <span className="text-xl font-black font-mono text-blue-800">
+                                                    {profitData.totalSalesSDG.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                                                </span>
+                                                <span className="text-sm font-black font-mono text-blue-950">
+                                                    ${profitData.totalSalesUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                            </div>
+                                            <div className="mt-2 pt-2 border-t border-blue-200/60 flex justify-between text-[11px] font-bold text-blue-900">
+                                                <span>محصّل: {(profitData.collectedRevenueSDG ?? 0).toLocaleString()}</span>
+                                                <span className="text-rose-700">آجل مفتوح: {(profitData.uncollectedReceivablesSDG ?? 0).toLocaleString()}</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Total Cost Card */}
+                                        <div className="bg-gradient-to-br from-slate-50 to-gray-100 border border-gray-200 rounded-xl p-4 shadow-sm">
+                                            <div className="flex justify-between items-center mb-1.5">
+                                                <span className="text-xs font-bold text-gray-800 bg-white px-2 py-0.5 rounded-full border border-gray-200">
+                                                    تكلفة البضاعة المباعة
+                                                </span>
+                                                <TrendingDown size={18} className="text-gray-600" />
+                                            </div>
+                                            <div className="flex items-baseline justify-between mt-2">
+                                                <span className="text-xl font-black font-mono text-gray-800">
+                                                    {profitData.totalCostSDG.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                                                </span>
+                                                <span className="text-sm font-black font-mono text-gray-900">
+                                                    ${profitData.totalCostUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                            </div>
+                                            <div className="mt-2 pt-2 border-t border-gray-200 flex justify-between text-[11px] font-bold text-gray-600">
+                                                <span>المصروفات: {(profitData.expensesSDG ?? 0).toLocaleString()} ج.س</span>
+                                                <span>(${(profitData.expensesUSD ?? 0).toLocaleString()})</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Floating Currencies Portfolio */}
+                                        <div className="bg-gradient-to-br from-teal-50 to-cyan-50 border border-teal-200 rounded-xl p-4 shadow-sm">
+                                            <div className="flex justify-between items-center mb-1.5">
+                                                <span className="text-xs font-bold text-teal-900 bg-teal-100 px-2 py-0.5 rounded-full border border-teal-200">
+                                                    الآجل المتحرك بالعملات ({profitData.openCreditCount ?? 0} فاتورة)
+                                                </span>
+                                                <DollarSign size={18} className="text-teal-700" />
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2 mt-2 text-xs">
+                                                <div className="bg-white/90 border border-blue-200 rounded-lg p-2">
+                                                    <span className="text-[10px] font-bold text-blue-700 block">💵 متبقي دولار ({profitData.openFloatingUsdCount ?? 0})</span>
+                                                    <span className="font-mono font-black text-blue-950">
+                                                        ${(profitData.openRemainingUSD ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                                                     </span>
-                                                    <span className="text-sm font-bold text-amber-800">ج.س</span>
                                                 </div>
-                                                <div className="flex items-baseline justify-between pt-1.5 border-t border-amber-200/60">
-                                                    <span className="text-xl font-black text-amber-900">
-                                                        ${profitData.totalCostUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                <div className="bg-white/90 border border-teal-200 rounded-lg p-2">
+                                                    <span className="text-[10px] font-bold text-teal-700 block">🇦🇪 متبقي درهم ({profitData.openFloatingAedCount ?? 0})</span>
+                                                    <span className="font-mono font-black text-teal-950">
+                                                        {(profitData.openRemainingAED ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ
                                                     </span>
-                                                    <span className="text-xs font-bold text-amber-700">USD</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -413,18 +573,14 @@ export default function Reports() {
 
                                     {/* Operational Summary Strip */}
                                     <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs font-bold text-gray-700">
-                                        <div className="flex items-center gap-4">
-                                            <span>عدد الفواتير: <span className="text-blue-700 font-mono text-sm">{profitData.salesCount}</span></span>
-                                            <span>عدد القطع: <span className="text-purple-700 font-mono text-sm">{profitData.totalItemsQuantity}</span></span>
-                                            <span>متوسط سعر الصرف: <span className="text-emerald-700 font-mono text-sm">{profitData.averageExchangeRate.toLocaleString()} ج.س/دولار</span></span>
+                                        <div className="flex flex-wrap items-center gap-4">
+                                            <span>الفواتير: <span className="text-blue-700 font-mono text-sm">{profitData.salesCount}</span> (<span className="text-emerald-700">{profitData.paidSalesCount ?? 0} مسددة</span> • <span className="text-amber-700">{profitData.openCreditCount ?? 0} آجلة</span>)</span>
+                                            <span>القطع: <span className="text-purple-700 font-mono text-sm">{profitData.totalItemsQuantity}</span></span>
+                                            <span>💵 الدولار: <span className="text-blue-700 font-mono text-sm">{(profitData.currentUsdRate ?? profitData.averageExchangeRate).toLocaleString()} ج.س</span></span>
+                                            {(profitData.currentAedRate ?? 0) > 0 && (
+                                                <span>🇦🇪 الدرهم: <span className="text-teal-700 font-mono text-sm">{profitData.currentAedRate.toLocaleString()} ج.س</span></span>
+                                            )}
                                         </div>
-                                        {profitData.expensesSDG > 0 && (
-                                            <div className="flex items-center gap-2 text-gray-600">
-                                                <span>المصروفات التشغيلية: <span className="text-rose-600 font-mono">{profitData.expensesSDG.toLocaleString()} ج.س (${profitData.expensesUSD.toLocaleString()})</span></span>
-                                                <span>•</span>
-                                                <span>الربح النهائي بعد الخصم: <span className="text-emerald-800 font-black">{profitData.netProfitAfterExpensesSDG.toLocaleString()} ج.س (${profitData.netProfitAfterExpensesUSD.toLocaleString()})</span></span>
-                                            </div>
-                                        )}
                                     </div>
                                 </div>
                             ) : null}

@@ -1,4 +1,9 @@
-export type CreditPricingMode = 'FIXED' | 'FLOATING_USD' | 'FLOATING_ITEM_PRICE'
+export type CreditPricingMode = 'FIXED' | 'FLOATING_USD' | 'FLOATING_AED' | 'FLOATING_ITEM_PRICE'
+
+export interface LiveRatesInput {
+    usdRate: number
+    aedRate?: number
+}
 
 export interface ItemLiveValuation {
     saleItemId: number
@@ -17,13 +22,20 @@ export interface ItemLiveValuation {
 export interface LiveCreditValuation {
     mode: CreditPricingMode
     isFloating: boolean
+    floatingCurrency: 'USD' | 'AED' | null
     currentExchangeRate: number
     saleExchangeRate: number
+    currentAedRate: number
+    saleAedRate: number
     totalUSD: number
     paidUSD: number
     remainingUSD: number
+    totalAED: number
+    paidAED: number
+    remainingAED: number
     remainingRatio: number
     storedRemainingSDG: number
+    baselineRemainingAtSaleDaySDG: number
     liveRemainingSDG: number
     revaluationDiffSDG: number
     liveTotalSDG: number
@@ -33,27 +45,45 @@ export interface LiveCreditValuation {
 
 export function normalizeCreditPricingMode(mode?: string | null): CreditPricingMode {
     if (mode === 'FLOATING_USD') return 'FLOATING_USD'
+    if (mode === 'FLOATING_AED') return 'FLOATING_AED'
     if (mode === 'FLOATING_ITEM_PRICE') return 'FLOATING_ITEM_PRICE'
     return 'FIXED'
 }
 
 export function computeLiveCreditValuation(
     sale: any,
-    currentExchangeRate: number,
+    currentRates: number | LiveRatesInput,
     options?: {
         overrideExchangeRate?: number
+        overrideAedRate?: number
         overrideItemPrices?: Record<number, number>
     }
 ): LiveCreditValuation {
     const mode = normalizeCreditPricingMode(sale?.creditPricingMode)
+    const inputUsdRate = typeof currentRates === 'number' ? currentRates : Number(currentRates?.usdRate || 0)
+    const inputAedRate = typeof currentRates === 'number' ? 0 : Number(currentRates?.aedRate || 0)
+
     const saleRate = Number(sale?.saleExchangeRate || 0)
-    const effectiveRate =
-        options?.overrideExchangeRate && options.overrideExchangeRate > 0
+    const saleAedRate = Number(sale?.saleAedRate || 0)
+
+    const effectiveUsdRate =
+        mode === 'FLOATING_USD' && options?.overrideExchangeRate && options.overrideExchangeRate > 0
             ? Number(options.overrideExchangeRate)
-            : currentExchangeRate > 0
-            ? Number(currentExchangeRate)
+            : inputUsdRate > 0
+            ? inputUsdRate
             : saleRate > 0
             ? saleRate
+            : 1
+
+    const effectiveAedRate =
+        options?.overrideAedRate && options.overrideAedRate > 0
+            ? Number(options.overrideAedRate)
+            : mode === 'FLOATING_AED' && options?.overrideExchangeRate && options.overrideExchangeRate > 0
+            ? Number(options.overrideExchangeRate)
+            : inputAedRate > 0
+            ? inputAedRate
+            : saleAedRate > 0
+            ? saleAedRate
             : 1
 
     const storedRemaining = Math.max(0, Math.round(Number(sale?.remainingAmount || 0)))
@@ -70,13 +100,20 @@ export function computeLiveCreditValuation(
         return {
             mode,
             isFloating: mode !== 'FIXED',
-            currentExchangeRate: effectiveRate,
+            floatingCurrency: mode === 'FLOATING_USD' ? 'USD' : mode === 'FLOATING_AED' ? 'AED' : null,
+            currentExchangeRate: effectiveUsdRate,
             saleExchangeRate: saleRate,
+            currentAedRate: effectiveAedRate,
+            saleAedRate,
             totalUSD: Number(sale?.totalUSD || 0),
             paidUSD: Number(sale?.paidUSD || 0),
             remainingUSD: 0,
+            totalAED: Number(sale?.totalAED || 0),
+            paidAED: Number(sale?.paidAED || 0),
+            remainingAED: 0,
             remainingRatio: 0,
             storedRemainingSDG: 0,
+            baselineRemainingAtSaleDaySDG: 0,
             liveRemainingSDG: 0,
             revaluationDiffSDG: 0,
             liveTotalSDG: saleTotal,
@@ -90,13 +127,20 @@ export function computeLiveCreditValuation(
         return {
             mode: 'FIXED',
             isFloating: false,
-            currentExchangeRate: effectiveRate,
+            floatingCurrency: null,
+            currentExchangeRate: effectiveUsdRate,
             saleExchangeRate: saleRate,
+            currentAedRate: effectiveAedRate,
+            saleAedRate,
             totalUSD: Number(sale?.totalUSD || 0),
             paidUSD: Number(sale?.paidUSD || 0),
-            remainingUSD: effectiveRate > 0 ? Number((storedRemaining / effectiveRate).toFixed(2)) : 0,
+            remainingUSD: effectiveUsdRate > 0 ? Number((storedRemaining / effectiveUsdRate).toFixed(2)) : 0,
+            totalAED: Number(sale?.totalAED || 0),
+            paidAED: Number(sale?.paidAED || 0),
+            remainingAED: effectiveAedRate > 0 ? Number((storedRemaining / effectiveAedRate).toFixed(2)) : 0,
             remainingRatio: saleTotal > 0 ? Number((storedRemaining / saleTotal).toFixed(6)) : 0,
             storedRemainingSDG: storedRemaining,
+            baselineRemainingAtSaleDaySDG: storedRemaining,
             liveRemainingSDG: storedRemaining,
             revaluationDiffSDG: 0,
             liveTotalSDG: saleTotal,
@@ -112,27 +156,34 @@ export function computeLiveCreditValuation(
                 ? Number(sale.remainingUSD)
                 : saleRate > 0
                 ? Number((storedRemaining / saleRate).toFixed(4))
-                : effectiveRate > 0
-                ? Number((storedRemaining / effectiveRate).toFixed(4))
+                : effectiveUsdRate > 0
+                ? Number((storedRemaining / effectiveUsdRate).toFixed(4))
                 : 0
 
-        const liveRemainingSDG = Math.max(0, Math.round(storedRemUSD * effectiveRate))
-        const baselineAtSaleRate = Math.round(storedRemUSD * (saleRate > 0 ? saleRate : effectiveRate))
+        const liveRemainingSDG = Math.max(0, Math.round(storedRemUSD * effectiveUsdRate))
+        const baselineAtSaleRate = Math.round(storedRemUSD * (saleRate > 0 ? saleRate : effectiveUsdRate))
         const revaluationDiffSDG = liveRemainingSDG - baselineAtSaleRate
 
         return {
             mode: 'FLOATING_USD',
             isFloating: true,
-            currentExchangeRate: effectiveRate,
-            saleExchangeRate: saleRate > 0 ? saleRate : effectiveRate,
+            floatingCurrency: 'USD',
+            currentExchangeRate: effectiveUsdRate,
+            saleExchangeRate: saleRate > 0 ? saleRate : effectiveUsdRate,
+            currentAedRate: effectiveAedRate,
+            saleAedRate,
             totalUSD: Number(sale?.totalUSD || 0),
             paidUSD: Number(sale?.paidUSD || 0),
             remainingUSD: Number(storedRemUSD.toFixed(4)),
+            totalAED: Number(sale?.totalAED || 0),
+            paidAED: Number(sale?.paidAED || 0),
+            remainingAED: effectiveAedRate > 0 ? Number((liveRemainingSDG / effectiveAedRate).toFixed(2)) : 0,
             remainingRatio:
                 Number(sale?.totalUSD || 0) > 0
-                    ? Number((storedRemUSD / Number(sale.totalUSD)).toFixed(6))
+                    ? Math.max(0, Math.min(1, Number((storedRemUSD / Number(sale.totalUSD)).toFixed(6))))
                     : 1,
             storedRemainingSDG: storedRemaining,
+            baselineRemainingAtSaleDaySDG: baselineAtSaleRate,
             liveRemainingSDG,
             revaluationDiffSDG,
             liveTotalSDG: Math.round(paidAmount + liveRemainingSDG),
@@ -141,7 +192,50 @@ export function computeLiveCreditValuation(
         }
     }
 
-    // Mode 3: Floating Item Price (revalued at payment-day catalog selling prices)
+    // Mode 3: Floating AED (revalued at payment-day UAE Dirham exchange rate)
+    if (mode === 'FLOATING_AED') {
+        const storedRemAED =
+            Number(sale?.remainingAED || 0) > 0
+                ? Number(sale.remainingAED)
+                : saleAedRate > 0
+                ? Number((storedRemaining / saleAedRate).toFixed(4))
+                : effectiveAedRate > 0
+                ? Number((storedRemaining / effectiveAedRate).toFixed(4))
+                : 0
+
+        const liveRemainingSDG = Math.max(0, Math.round(storedRemAED * effectiveAedRate))
+        const baselineAtSaleRate = Math.round(storedRemAED * (saleAedRate > 0 ? saleAedRate : effectiveAedRate))
+        const revaluationDiffSDG = liveRemainingSDG - baselineAtSaleRate
+
+        return {
+            mode: 'FLOATING_AED',
+            isFloating: true,
+            floatingCurrency: 'AED',
+            currentExchangeRate: effectiveUsdRate,
+            saleExchangeRate: saleRate > 0 ? saleRate : effectiveUsdRate,
+            currentAedRate: effectiveAedRate,
+            saleAedRate: saleAedRate > 0 ? saleAedRate : effectiveAedRate,
+            totalUSD: Number(sale?.totalUSD || 0),
+            paidUSD: Number(sale?.paidUSD || 0),
+            remainingUSD: effectiveUsdRate > 0 ? Number((liveRemainingSDG / effectiveUsdRate).toFixed(2)) : 0,
+            totalAED: Number(sale?.totalAED || 0),
+            paidAED: Number(sale?.paidAED || 0),
+            remainingAED: Number(storedRemAED.toFixed(4)),
+            remainingRatio:
+                Number(sale?.totalAED || 0) > 0
+                    ? Math.max(0, Math.min(1, Number((storedRemAED / Number(sale.totalAED)).toFixed(6))))
+                    : 1,
+            storedRemainingSDG: storedRemaining,
+            baselineRemainingAtSaleDaySDG: baselineAtSaleRate,
+            liveRemainingSDG,
+            revaluationDiffSDG,
+            liveTotalSDG: Math.round(paidAmount + liveRemainingSDG),
+            discountRatio,
+            itemsValuation: []
+        }
+    }
+
+    // Mode 4: Floating Item Price (revalued at payment-day catalog selling prices)
     const fallbackRatio =
         sale?.remainingRatio !== undefined && sale?.remainingRatio !== null
             ? Math.max(0, Math.min(1, Number(sale.remainingRatio)))
@@ -199,13 +293,20 @@ export function computeLiveCreditValuation(
     return {
         mode: 'FLOATING_ITEM_PRICE',
         isFloating: true,
-        currentExchangeRate: effectiveRate,
+        floatingCurrency: null,
+        currentExchangeRate: effectiveUsdRate,
         saleExchangeRate: saleRate,
+        currentAedRate: effectiveAedRate,
+        saleAedRate,
         totalUSD: Number(sale?.totalUSD || 0),
         paidUSD: Number(sale?.paidUSD || 0),
-        remainingUSD: effectiveRate > 0 ? Number((liveRemainingSDG / effectiveRate).toFixed(2)) : 0,
+        remainingUSD: effectiveUsdRate > 0 ? Number((liveRemainingSDG / effectiveUsdRate).toFixed(2)) : 0,
+        totalAED: Number(sale?.totalAED || 0),
+        paidAED: Number(sale?.paidAED || 0),
+        remainingAED: effectiveAedRate > 0 ? Number((liveRemainingSDG / effectiveAedRate).toFixed(2)) : 0,
         remainingRatio: fallbackRatio,
         storedRemainingSDG: storedRemaining,
+        baselineRemainingAtSaleDaySDG: baseAtSalePrices,
         liveRemainingSDG,
         revaluationDiffSDG,
         liveTotalSDG: Math.round(paidAmount + liveRemainingSDG),

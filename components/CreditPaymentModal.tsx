@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Button from '@/components/ui/Button'
 import {
     CreditCard, X, Loader2, DollarSign, TrendingUp, Lock,
-    Check, AlertTriangle, RefreshCw, Banknote, Building2
+    Check, AlertTriangle, RefreshCw, Banknote, Building2, Coins
 } from 'lucide-react'
 import type { LiveCreditValuation } from '@/lib/creditPricing'
 
@@ -33,13 +33,13 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
 
     // Interactive payment inputs
     const [amountInput, setAmountInput] = useState('')
-    const [inputCurrency, setInputCurrency] = useState<'SDG' | 'USD'>('SDG')
+    const [inputCurrency, setInputCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK'>('CASH')
     const [bankName, setBankName] = useState('بنك الخرطوم (بنكك)')
     const [bankRef, setBankRef] = useState('')
     const [notes, setNotes] = useState('')
 
-    // Editable payment-day rate (FLOATING_USD) or per-item prices (FLOATING_ITEM_PRICE)
+    // Editable payment-day rate (FLOATING_USD / FLOATING_AED) or per-item prices (FLOATING_ITEM_PRICE)
     const [todayRateInput, setTodayRateInput] = useState('')
     const [itemPriceInputs, setItemPriceInputs] = useState<Record<number, string>>({})
 
@@ -74,9 +74,15 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                 }
                 setSale(data.sale)
                 setValuation(data.valuation)
-                setTodayRateInput(
-                    data.valuation?.currentExchangeRate > 0 ? String(data.valuation.currentExchangeRate) : ''
-                )
+                if (data.valuation?.mode === 'FLOATING_AED') {
+                    setTodayRateInput(
+                        data.valuation?.currentAedRate > 0 ? String(data.valuation.currentAedRate) : ''
+                    )
+                } else {
+                    setTodayRateInput(
+                        data.valuation?.currentExchangeRate > 0 ? String(data.valuation.currentExchangeRate) : ''
+                    )
+                }
                 const initialPrices: Record<number, string> = {}
                 for (const iv of data.valuation?.itemsValuation || []) {
                     initialPrices[iv.saleItemId] = String(iv.effectiveTodayPrice)
@@ -143,13 +149,11 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         }
 
         const mode = valuation.mode
-        const effectiveRate =
-            parseFloat(todayRateInput) > 0 ? parseFloat(todayRateInput) : valuation.currentExchangeRate || 1
 
         if (mode === 'FIXED') {
             return {
                 mode,
-                effectiveRate,
+                effectiveRate: valuation.currentExchangeRate || 1,
                 dueTodaySDG: valuation.liveRemainingSDG,
                 revaluationDiffSDG: 0,
                 itemsPreview: []
@@ -157,8 +161,24 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         }
 
         if (mode === 'FLOATING_USD') {
+            const effectiveRate =
+                parseFloat(todayRateInput) > 0 ? parseFloat(todayRateInput) : valuation.currentExchangeRate || 1
             const dueTodaySDG = Math.max(0, Math.round(valuation.remainingUSD * effectiveRate))
             const baselineSDG = Math.round(valuation.remainingUSD * (valuation.saleExchangeRate || effectiveRate))
+            return {
+                mode,
+                effectiveRate,
+                dueTodaySDG,
+                revaluationDiffSDG: dueTodaySDG - baselineSDG,
+                itemsPreview: []
+            }
+        }
+
+        if (mode === 'FLOATING_AED') {
+            const effectiveRate =
+                parseFloat(todayRateInput) > 0 ? parseFloat(todayRateInput) : valuation.currentAedRate || 1
+            const dueTodaySDG = Math.max(0, Math.round(valuation.remainingAED * effectiveRate))
+            const baselineSDG = Math.round(valuation.remainingAED * (valuation.saleAedRate || effectiveRate))
             return {
                 mode,
                 effectiveRate,
@@ -192,7 +212,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
 
         return {
             mode,
-            effectiveRate,
+            effectiveRate: valuation.currentExchangeRate || 1,
             dueTodaySDG,
             revaluationDiffSDG: dueTodaySDG - baseSaleSDG,
             itemsPreview
@@ -205,7 +225,9 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         if (raw <= 0 || !valuation) return null
 
         const amountSDG =
-            inputCurrency === 'USD' ? Math.round(raw * liveCalc.effectiveRate) : Math.round(raw)
+            inputCurrency === 'USD' || inputCurrency === 'AED'
+                ? Math.round(raw * liveCalc.effectiveRate)
+                : Math.round(raw)
         const isFull = amountSDG >= liveCalc.dueTodaySDG - 1
         const surplusSDG = isFull ? Math.max(0, amountSDG - liveCalc.dueTodaySDG) : 0
 
@@ -216,23 +238,59 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                     : Number((Math.min(amountSDG, liveCalc.dueTodaySDG) / liveCalc.effectiveRate).toFixed(2))
             const nextRemUSD = isFull ? 0 : Math.max(0, Number((valuation.remainingUSD - settledUSD).toFixed(2)))
             const nextRemSDG = isFull ? 0 : Math.round(nextRemUSD * liveCalc.effectiveRate)
-            return { amountSDG, isFull, surplusSDG, settledUSD, nextRemUSD, nextRemSDG, settledPct: isFull ? 100 : Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100) }
+            return {
+                amountSDG,
+                isFull,
+                surplusSDG,
+                settledFX: settledUSD,
+                nextRemFX: nextRemUSD,
+                nextRemSDG,
+                settledPct: isFull ? 100 : Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100)
+            }
+        }
+
+        if (liveCalc.mode === 'FLOATING_AED') {
+            const settledAED =
+                inputCurrency === 'AED'
+                    ? Number(raw.toFixed(2))
+                    : Number((Math.min(amountSDG, liveCalc.dueTodaySDG) / liveCalc.effectiveRate).toFixed(2))
+            const nextRemAED = isFull ? 0 : Math.max(0, Number((valuation.remainingAED - settledAED).toFixed(2)))
+            const nextRemSDG = isFull ? 0 : Math.round(nextRemAED * liveCalc.effectiveRate)
+            return {
+                amountSDG,
+                isFull,
+                surplusSDG,
+                settledFX: settledAED,
+                nextRemFX: nextRemAED,
+                nextRemSDG,
+                settledPct: isFull ? 100 : Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100)
+            }
         }
 
         if (liveCalc.mode === 'FLOATING_ITEM_PRICE') {
             const settledPct = isFull ? 100 : Math.min(100, Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100))
             const nextRemSDG = isFull ? 0 : Math.max(0, liveCalc.dueTodaySDG - amountSDG)
-            return { amountSDG, isFull, surplusSDG, settledUSD: 0, nextRemUSD: 0, nextRemSDG, settledPct }
+            return { amountSDG, isFull, surplusSDG, settledFX: 0, nextRemFX: 0, nextRemSDG, settledPct }
         }
 
         const nextRemSDG = isFull ? 0 : Math.max(0, liveCalc.dueTodaySDG - amountSDG)
-        return { amountSDG, isFull, surplusSDG, settledUSD: 0, nextRemUSD: 0, nextRemSDG, settledPct: isFull ? 100 : Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100) }
+        return {
+            amountSDG,
+            isFull,
+            surplusSDG,
+            settledFX: 0,
+            nextRemFX: 0,
+            nextRemSDG,
+            settledPct: isFull ? 100 : Math.round((amountSDG / Math.max(1, liveCalc.dueTodaySDG)) * 100)
+        }
     }, [amountInput, inputCurrency, liveCalc, valuation])
 
     const handleFillFullDue = () => {
         if (!valuation) return
         if (liveCalc.mode === 'FLOATING_USD' && inputCurrency === 'USD') {
             setAmountInput(String(Number(valuation.remainingUSD.toFixed(2))))
+        } else if (liveCalc.mode === 'FLOATING_AED' && inputCurrency === 'AED') {
+            setAmountInput(String(Number(valuation.remainingAED.toFixed(2))))
         } else {
             setAmountInput(String(liveCalc.dueTodaySDG))
         }
@@ -254,16 +312,24 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                 }
             }
 
+            const effectiveInputCurrency =
+                liveCalc.mode === 'FLOATING_USD' && inputCurrency === 'USD'
+                    ? 'USD'
+                    : liveCalc.mode === 'FLOATING_AED' && inputCurrency === 'AED'
+                    ? 'AED'
+                    : 'SDG'
+
             const res = await fetch(`/api/sales/${saleId}/pay`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     amount: parseFloat(amountInput),
-                    inputCurrency: liveCalc.mode === 'FLOATING_USD' ? inputCurrency : 'SDG',
+                    inputCurrency: effectiveInputCurrency,
                     paymentMethod,
                     bankName: paymentMethod === 'BANK' ? bankName : null,
                     bankRef: paymentMethod === 'BANK' ? bankRef.trim() : null,
                     paymentExchangeRate: liveCalc.mode === 'FLOATING_USD' ? liveCalc.effectiveRate : undefined,
+                    paymentAedRate: liveCalc.mode === 'FLOATING_AED' ? liveCalc.effectiveRate : undefined,
                     itemPrices: liveCalc.mode === 'FLOATING_ITEM_PRICE' ? itemPricesPayload : undefined,
                     notes: notes.trim() || undefined
                 })
@@ -340,6 +406,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                             <div className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
                                 liveCalc.mode === 'FLOATING_USD'
                                     ? 'bg-blue-50 border-blue-300 text-blue-950'
+                                    : liveCalc.mode === 'FLOATING_AED'
+                                    ? 'bg-teal-50 border-teal-400 text-teal-950'
                                     : liveCalc.mode === 'FLOATING_ITEM_PRICE'
                                     ? 'bg-purple-50 border-purple-300 text-purple-950'
                                     : 'bg-slate-50 border-slate-200 text-slate-800'
@@ -347,6 +415,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                 <div className="flex items-center gap-2 font-black">
                                     {liveCalc.mode === 'FLOATING_USD' ? (
                                         <DollarSign size={18} className="text-blue-600 shrink-0" />
+                                    ) : liveCalc.mode === 'FLOATING_AED' ? (
+                                        <Coins size={18} className="text-teal-700 shrink-0" />
                                     ) : liveCalc.mode === 'FLOATING_ITEM_PRICE' ? (
                                         <TrendingUp size={18} className="text-purple-600 shrink-0" />
                                     ) : (
@@ -356,6 +426,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                         <div>
                                             {liveCalc.mode === 'FLOATING_USD'
                                                 ? 'آجل بسعر متحرك — مربوط بسعر صرف الدولار يوم السداد'
+                                                : liveCalc.mode === 'FLOATING_AED'
+                                                ? 'آجل بسعر متحرك — مربوط بسعر صرف الدرهم الإماراتي (AED) يوم السداد'
                                                 : liveCalc.mode === 'FLOATING_ITEM_PRICE'
                                                 ? 'آجل بسعر متحرك — مربوط بسعر الصنف يوم السداد'
                                                 : 'آجل بسعر ثابت (بالجنيه السوداني)'}
@@ -379,10 +451,15 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             (${Number(valuation.remainingUSD.toFixed(2)).toLocaleString()})
                                         </span>
                                     )}
+                                    {liveCalc.mode === 'FLOATING_AED' && (
+                                        <span className="block font-mono font-black text-[11px] text-teal-800">
+                                            ({Number(valuation.remainingAED.toFixed(2)).toLocaleString()} د.إ)
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* Mode-Specific Live Valuation Details */}
+                            {/* Mode-Specific Live Valuation Details: USD */}
                             {liveCalc.mode === 'FLOATING_USD' && (
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-blue-50/50 border border-blue-200 p-3 rounded-xl">
                                     <div className="bg-white p-2.5 rounded-lg border border-blue-100">
@@ -399,7 +476,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                     </div>
                                     <div className="bg-white p-2 rounded-lg border-2 border-blue-400">
                                         <label className="text-[10px] font-black text-blue-800 block mb-0.5">
-                                            سعر الصرف يوم السداد (اليوم):
+                                            سعر الدولار يوم السداد (اليوم):
                                         </label>
                                         <input
                                             type="number"
@@ -408,6 +485,37 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             value={todayRateInput}
                                             onChange={e => setTodayRateInput(e.target.value)}
                                             className="w-full font-mono font-black text-base text-blue-950 outline-none bg-transparent"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Mode-Specific Live Valuation Details: AED */}
+                            {liveCalc.mode === 'FLOATING_AED' && (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-teal-50/60 border border-teal-200 p-3 rounded-xl">
+                                    <div className="bg-white p-2.5 rounded-lg border border-teal-100">
+                                        <span className="text-[10px] font-bold text-slate-500 block">المتبقي بالدرهم الإماراتي:</span>
+                                        <span className="font-mono font-black text-base text-teal-900">
+                                            {Number(valuation.remainingAED.toFixed(2)).toLocaleString()} د.إ
+                                        </span>
+                                    </div>
+                                    <div className="bg-white p-2.5 rounded-lg border border-teal-100">
+                                        <span className="text-[10px] font-bold text-slate-500 block">سعر الدرهم يوم البيع:</span>
+                                        <span className="font-mono font-black text-base text-slate-700">
+                                            {valuation.saleAedRate.toLocaleString()} ج.س
+                                        </span>
+                                    </div>
+                                    <div className="bg-white p-2 rounded-lg border-2 border-teal-500">
+                                        <label className="text-[10px] font-black text-teal-800 block mb-0.5">
+                                            سعر الدرهم يوم السداد (اليوم):
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="1"
+                                            value={todayRateInput}
+                                            onChange={e => setTodayRateInput(e.target.value)}
+                                            className="w-full font-mono font-black text-base text-teal-950 outline-none bg-transparent"
                                         />
                                     </div>
                                 </div>
@@ -469,7 +577,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                             <div className="space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <label className="font-black text-slate-800">
-                                        قيمة الدفعة المسددة اليوم ({inputCurrency === 'USD' ? 'دولار $' : 'ج.س'}) *:
+                                        قيمة الدفعة المسددة اليوم ({inputCurrency === 'USD' ? 'دولار $' : inputCurrency === 'AED' ? 'درهم د.إ' : 'ج.س'}) *:
                                     </label>
                                     <div className="flex items-center gap-2">
                                         {liveCalc.mode === 'FLOATING_USD' && (
@@ -494,6 +602,28 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                 </button>
                                             </div>
                                         )}
+                                        {liveCalc.mode === 'FLOATING_AED' && (
+                                            <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setInputCurrency('SDG')}
+                                                    className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                                                        inputCurrency === 'SDG' ? 'bg-teal-600 text-white' : 'text-slate-600'
+                                                    }`}
+                                                >
+                                                    ج.س
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setInputCurrency('AED')}
+                                                    className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                                                        inputCurrency === 'AED' ? 'bg-teal-600 text-white' : 'text-slate-600'
+                                                    }`}
+                                                >
+                                                    درهم د.إ
+                                                </button>
+                                            </div>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={handleFillFullDue}
@@ -506,13 +636,19 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
 
                                 <input
                                     type="number"
-                                    step={inputCurrency === 'USD' ? '0.01' : '1'}
+                                    step={inputCurrency === 'SDG' ? '1' : '0.01'}
                                     min="0.01"
                                     required
                                     autoFocus
                                     value={amountInput}
                                     onChange={e => setAmountInput(e.target.value)}
-                                    placeholder={inputCurrency === 'USD' ? 'أدخل المبلغ بالدولار...' : 'أدخل المبلغ بالجنيه...'}
+                                    placeholder={
+                                        inputCurrency === 'USD'
+                                            ? 'أدخل المبلغ بالدولار...'
+                                            : inputCurrency === 'AED'
+                                            ? 'أدخل المبلغ بالدرهم الإماراتي...'
+                                            : 'أدخل المبلغ بالجنيه...'
+                                    }
                                     className="w-full h-12 px-4 border-2 border-amber-300 focus:border-amber-600 rounded-xl font-mono font-black text-xl text-slate-950 outline-none bg-white"
                                 />
 
@@ -528,12 +664,25 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                 <span>
                                                     {paymentPreview.isFull
                                                         ? `✅ تصفية كاملة للمتبقي ($${Number(valuation.remainingUSD.toFixed(2))} بسعر ${liveCalc.effectiveRate.toLocaleString()})`
-                                                        : `📊 هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد $${paymentPreview.settledUSD} بسعر اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
+                                                        : `📊 هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد $${paymentPreview.settledFX} بسعر اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
                                                 </span>
                                                 <span className="font-mono font-black">
                                                     {paymentPreview.isFull
                                                         ? 'المتبقي بعد الدفع: 0'
-                                                        : `المتبقي الجديد: $${paymentPreview.nextRemUSD} (≈ ${paymentPreview.nextRemSDG.toLocaleString()} ج.س)`}
+                                                        : `المتبقي الجديد: $${paymentPreview.nextRemFX} (≈ ${paymentPreview.nextRemSDG.toLocaleString()} ج.س)`}
+                                                </span>
+                                            </div>
+                                        ) : liveCalc.mode === 'FLOATING_AED' ? (
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span>
+                                                    {paymentPreview.isFull
+                                                        ? `✅ تصفية كاملة للمتبقي (${Number(valuation.remainingAED.toFixed(2))} د.إ بسعر ${liveCalc.effectiveRate.toLocaleString()})`
+                                                        : `📊 هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد ${paymentPreview.settledFX} د.إ بسعر الدرهم اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
+                                                </span>
+                                                <span className="font-mono font-black">
+                                                    {paymentPreview.isFull
+                                                        ? 'المتبقي بعد الدفع: 0'
+                                                        : `المتبقي الجديد: ${paymentPreview.nextRemFX} د.إ (≈ ${paymentPreview.nextRemSDG.toLocaleString()} ج.س)`}
                                                 </span>
                                             </div>
                                         ) : liveCalc.mode === 'FLOATING_ITEM_PRICE' ? (

@@ -18,12 +18,15 @@ interface Sale {
     remainingAmount?: number
     creditPricingMode?: string
     remainingUSD?: number
+    remainingAED?: number
+    saleAedRate?: number
     liveValuation?: {
         mode: string
         isFloating: boolean
         liveRemainingSDG: number
         revaluationDiffSDG: number
         remainingUSD: number
+        remainingAED?: number
     }
     status: string
     deliveryStatus?: string
@@ -1109,6 +1112,11 @@ export default function SalesList() {
                                                                     💵 متحرك (دولار)
                                                                 </span>
                                                             )}
+                                                            {sale.creditPricingMode === 'FLOATING_AED' && (
+                                                                <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[10px] font-black">
+                                                                    🇦🇪 متحرك (درهم)
+                                                                </span>
+                                                            )}
                                                             {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
                                                                 <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-black">
                                                                     📈 متحرك (صنف)
@@ -1122,6 +1130,11 @@ export default function SalesList() {
                                                         {sale.creditPricingMode === 'FLOATING_USD' && (sale.liveValuation?.remainingUSD || sale.remainingUSD || 0) > 0 && (
                                                             <span className="text-[10px] text-blue-700 font-mono font-bold">
                                                                 (${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()})
+                                                            </span>
+                                                        )}
+                                                        {sale.creditPricingMode === 'FLOATING_AED' && (sale.liveValuation?.remainingAED || sale.remainingAED || 0) > 0 && (
+                                                            <span className="text-[10px] text-teal-700 font-mono font-bold">
+                                                                ({Number((sale.liveValuation?.remainingAED ?? sale.remainingAED ?? 0).toFixed(2)).toLocaleString()} د.إ)
                                                             </span>
                                                         )}
                                                     </div>

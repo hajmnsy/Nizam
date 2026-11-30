@@ -19,10 +19,12 @@ export default function Navbar() {
     const [currentUser, setCurrentUser] = useState<any>(null)
     const [settings, setSettings] = useState<any>(null)
 
-    // Exchange Rate State
+    // Exchange Rate State (USD + AED)
     const [exchangeRate, setExchangeRate] = useState<number>(0)
+    const [aedRate, setAedRate] = useState<number>(0)
     const [showExchangeModal, setShowExchangeModal] = useState(false)
     const [newExchangeRate, setNewExchangeRate] = useState<string>('')
+    const [newAedRate, setNewAedRate] = useState<string>('')
     const [savingRate, setSavingRate] = useState(false)
     const exchangePopupRef = useRef<HTMLDivElement>(null)
 
@@ -107,13 +109,19 @@ export default function Navbar() {
             })
             .catch(console.error)
 
-        // Fetch Exchange Rate
+        // Fetch Exchange Rates (USD & AED)
         fetch('/api/exchange-rate')
             .then(res => res.json())
             .then(data => {
                 if (data && !data.error) {
-                    setExchangeRate(data.rate)
-                    setNewExchangeRate(data.rate.toString())
+                    if (data.rate) {
+                        setExchangeRate(data.rate)
+                        setNewExchangeRate(data.rate.toString())
+                    }
+                    if (data.aedRate) {
+                        setAedRate(data.aedRate)
+                        setNewAedRate(data.aedRate.toString())
+                    }
                 }
             })
             .catch(console.error)
@@ -159,17 +167,33 @@ export default function Navbar() {
     }
 
     const handleSaveExchangeRate = async () => {
-        if (!newExchangeRate) return
+        const usdNum = parseFloat(newExchangeRate)
+        const aedNum = parseFloat(newAedRate)
+        if ((!usdNum || usdNum <= 0) && (!aedNum || aedNum <= 0)) return
         setSavingRate(true)
         try {
-            const res = await fetch('/api/exchange-rate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ rate: parseFloat(newExchangeRate) })
-            })
-            const data = await res.json()
-            if (res.ok) {
-                setExchangeRate(data.rate)
+            let ok = true
+            if (usdNum > 0 && usdNum !== exchangeRate) {
+                const res = await fetch('/api/exchange-rate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rate: usdNum, currency: 'USD' })
+                })
+                const data = await res.json()
+                if (res.ok) setExchangeRate(data.rate)
+                else ok = false
+            }
+            if (aedNum > 0 && aedNum !== aedRate) {
+                const res = await fetch('/api/exchange-rate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rate: aedNum, currency: 'AED' })
+                })
+                const data = await res.json()
+                if (res.ok) setAedRate(data.aedRate ?? aedNum)
+                else ok = false
+            }
+            if (ok) {
                 setShowExchangeModal(false)
             } else {
                 alert('فشل حفظ سعر الصرف')
@@ -373,35 +397,54 @@ export default function Navbar() {
                         {/* Left: Actions */}
                         <div className="hidden md:flex items-center gap-1.5 2xl:gap-2.5 shrink-0">
                             
-                            {/* Exchange Rate Widget */}
+                            {/* Exchange Rate Widget (USD & AED) */}
                             <div className="relative" ref={exchangePopupRef}>
                                 <button
                                     onClick={() => setShowExchangeModal(!showExchangeModal)}
-                                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all border border-emerald-200/60 shadow-xs whitespace-nowrap"
-                                    title="تحديث سعر الصرف"
+                                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all border border-emerald-200/60 shadow-xs whitespace-nowrap"
+                                    title="تحديث أسعار الصرف (دولار ودرهم إماراتي)"
                                 >
                                     <DollarSign size={14} strokeWidth={2.5} />
-                                    <span>{exchangeRate > 0 ? exchangeRate.toLocaleString() : '---'} ج.س</span>
+                                    <span className="font-mono">{exchangeRate > 0 ? exchangeRate.toLocaleString() : '---'}</span>
+                                    {aedRate > 0 && (
+                                        <>
+                                            <span className="text-emerald-300">|</span>
+                                            <span className="text-teal-800 font-mono text-[11px]">{aedRate.toLocaleString()} د.إ</span>
+                                        </>
+                                    )}
                                 </button>
 
                                 {showExchangeModal && (
-                                    <div className="absolute left-0 mt-3 w-64 bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-xl overflow-hidden animate-fade-in-up z-50 origin-top-left p-5">
+                                    <div className="absolute left-0 mt-3 w-72 bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-xl overflow-hidden animate-fade-in-up z-50 origin-top-left p-5">
                                         <div className="flex justify-between items-center mb-4">
-                                            <h4 className="font-bold text-slate-800">تحديث سعر الصرف</h4>
+                                            <h4 className="font-bold text-slate-800">تحديث أسعار الصرف اليومية</h4>
                                             <button onClick={() => setShowExchangeModal(false)} className="text-slate-400 hover:text-slate-900 p-1 bg-slate-100 rounded-full transition-colors">
                                                 <X size={14} strokeWidth={3} />
                                             </button>
                                         </div>
-                                        <div className="space-y-4">
+                                        <div className="space-y-3.5">
                                             <div>
-                                                <label className="text-xs font-bold text-slate-500 mb-2 block">السعر مقابل 1 دولار</label>
+                                                <label className="text-xs font-bold text-blue-700 mb-1.5 block">💵 سعر الدولار الأمريكي (USD)</label>
                                                 <input
                                                     type="number"
                                                     value={newExchangeRate}
                                                     onChange={(e) => setNewExchangeRate(e.target.value)}
-                                                    className="w-full font-bold text-base border-2 border-slate-100 rounded-xl px-4 py-2.5 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all bg-slate-50 focus:bg-white"
-                                                    placeholder="مثال: 3000"
+                                                    className="w-full font-bold font-mono text-base border-2 border-slate-100 rounded-xl px-3.5 py-2 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all bg-slate-50 focus:bg-white"
+                                                    placeholder="مثال: 2650"
                                                     autoFocus
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') handleSaveExchangeRate()
+                                                    }}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-xs font-bold text-teal-700 mb-1.5 block">🇦🇪 سعر الدرهم الإماراتي (AED)</label>
+                                                <input
+                                                    type="number"
+                                                    value={newAedRate}
+                                                    onChange={(e) => setNewAedRate(e.target.value)}
+                                                    className="w-full font-bold font-mono text-base border-2 border-slate-100 rounded-xl px-3.5 py-2 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 transition-all bg-slate-50 focus:bg-white"
+                                                    placeholder="مثال: 720"
                                                     onKeyDown={(e) => {
                                                         if (e.key === 'Enter') handleSaveExchangeRate()
                                                     }}
@@ -412,7 +455,7 @@ export default function Navbar() {
                                                 disabled={savingRate}
                                                 className="w-full bg-slate-900 hover:bg-indigo-600 text-white font-bold text-sm py-2.5 rounded-xl transition-all disabled:opacity-50 shadow-md hover:shadow-indigo-500/20"
                                             >
-                                                {savingRate ? 'جاري الحفظ...' : 'حفظ التحديث'}
+                                                {savingRate ? 'جاري الحفظ...' : 'حفظ أسعار الصرف'}
                                             </button>
                                         </div>
                                     </div>

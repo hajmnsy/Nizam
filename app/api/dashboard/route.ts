@@ -1,99 +1,198 @@
 export const dynamic = 'force-dynamic'
 
-import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
+import { computeProfitBreakdown } from '@/lib/profit'
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
-        const branchId = await resolveBranchId()
+        const { searchParams } = new URL(request.url)
+        const branchParam = searchParams.get('branchId')
+        const auth = await getAuthContext()
+        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+
+        const scopeAllBranches = auth?.role === 'ADMIN' && branchParam === 'ALL'
+        const branchFilter = scopeAllBranches
+            ? {}
+            : { branchId: branchParam && auth?.role === 'ADMIN' ? parseInt(branchParam, 10) || activeBranchId : activeBranchId }
+
+        const now = new Date()
+        const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
+        const startOfToday = new Date(`${todayStr}T00:00:00.000+02:00`)
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999)
 
         const [
-            todaySales,
             monthSales,
+            monthReturns,
             monthExpenses,
-            setting,
-            rateHistory,
+            allOpenCredits,
             lowStockItems,
             recentSales,
-            bankReceiptsCount,
-            blockedDuplicatesCount
+            setting,
+            fallbackSetting,
+            rateExpenses
         ] = await Promise.all([
             prisma.sale.findMany({
-                where: { branchId, createdAt: { gte: today }, status: { not: 'QUOTATION' } }
+                where: {
+                    ...branchFilter,
+                    createdAt: { gte: startOfMonth, lte: endOfMonth },
+                    status: { not: 'QUOTATION' }
+                },
+                include: {
+                    items: { include: { product: true } }
+                }
+            }),
+            prisma.saleReturn.findMany({
+                where: {
+                    ...branchFilter,
+                    createdAt: { gte: startOfMonth, lte: endOfMonth }
+                },
+                include: {
+                    items: { include: { product: true } }
+                }
+            }),
+            prisma.expense.findMany({
+                where: {
+                    ...branchFilter,
+                    date: { gte: startOfMonth, lte: endOfMonth },
+                    category: { not: 'سعر الصرف' }
+                }
             }),
             prisma.sale.findMany({
                 where: {
-                    branchId,
-                    createdAt: { gte: firstDayOfMonth },
-                    status: { not: 'QUOTATION' }
+                    ...branchFilter,
+                    status: 'CREDIT'
                 },
-                include: { items: { include: { product: true } } }
-            }),
-            prisma.expense.findMany({
-                where: { branchId, date: { gte: firstDayOfMonth }, category: { not: 'سعر الصرف' } }
-            }),
-            prisma.setting.findFirst({ where: { branchId } }),
-            prisma.exchangeRateHistory.findMany({
-                where: { branchId, currency: 'USD', createdAt: { gte: firstDayOfMonth } }
+                include: {
+                    items: { include: { product: true } }
+                }
             }),
             prisma.product.findMany({
-                where: { branchId, quantity: { lt: 10 } },
-                take: 5,
-                orderBy: { quantity: 'asc' }
+                where: {
+                    ...branchFilter,
+                    quantity: { lt: 10 }
+                },
+                orderBy: { quantity: 'asc' },
+                take: 8,
+                select: {
+                    id: true,
+                    name: true,
+                    quantity: true,
+                    branch: { select: { name: true } }
+                }
             }),
             prisma.sale.findMany({
-                where: { branchId },
+                where: { ...branchFilter },
                 take: 6,
                 orderBy: { createdAt: 'desc' },
-                include: { items: { include: { product: true } } }
+                include: {
+                    items: { include: { product: true } },
+                    branch: { select: { id: true, name: true } }
+                }
             }),
-            prisma.bankReceiptRegistry.count({ where: { branchId } }),
-            prisma.duplicateReceiptAttempt.count({ where: { branchId } })
+            prisma.setting.findFirst({
+                where: { branchId: activeBranchId },
+                select: { exchangeRate: true, aedExchangeRate: true }
+            }),
+            prisma.setting.findFirst({
+                where: { exchangeRate: { gt: 0 } },
+                select: { exchangeRate: true, aedExchangeRate: true }
+            }),
+            prisma.expense.findMany({
+                where: {
+                    ...branchFilter,
+                    category: 'سعر الصرف',
+                    date: { gte: startOfMonth, lte: endOfMonth }
+                },
+                select: { date: true, amount: true }
+            })
         ])
 
-        const dailySalesTotal = todaySales.reduce((sum, sale) => sum + sale.total, 0)
-        const monthlySalesTotal = monthSales.reduce((sum, sale) => sum + sale.total, 0)
-        const monthlyExpensesTotal = monthExpenses.reduce((sum, exp) => sum + exp.amount, 0)
+        const currentUsdRate = setting?.exchangeRate || fallbackSetting?.exchangeRate || 1
+        const currentAedRate = setting?.aedExchangeRate || fallbackSetting?.aedExchangeRate || 0
 
-        const globalRate = setting?.exchangeRate || 1
         const rateMap = new Map<string, number>()
-        rateHistory.forEach(r => {
-            const dateStr = new Date(r.createdAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
-            rateMap.set(dateStr, r.rate)
+        for (const exp of rateExpenses) {
+            const dateStr = new Date(exp.date).toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
+            rateMap.set(dateStr, exp.amount)
+        }
+
+        const monthBreakdown = computeProfitBreakdown({
+            sales: monthSales,
+            returns: monthReturns,
+            expenses: monthExpenses,
+            currentUsdRate,
+            currentAedRate,
+            rateMap
         })
 
-        let monthlyGrossProfit = 0
-        monthSales.forEach(sale => {
-            const dateStr = new Date(sale.createdAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
-            const saleRate = sale.items[0]?.exchangeRateAtSale || rateMap.get(dateStr) || globalRate
-
-            let saleCostSDG = 0
-            sale.items.forEach(item => {
-                const productCostUSD = item.unitCostUSD > 0 ? item.unitCostUSD : item.product?.purchasePriceUSD || 0
-                saleCostSDG += productCostUSD * saleRate * item.quantity
-            })
-
-            monthlyGrossProfit += sale.total - saleCostSDG
+        const openPortfolio = computeProfitBreakdown({
+            sales: allOpenCredits,
+            currentUsdRate,
+            currentAedRate
         })
 
-        const netProfitAfterExpenses = Math.round(monthlyGrossProfit - monthlyExpensesTotal)
+        let dailySales = 0
+        let totalCash = 0
+        let totalBank = 0
+        for (const sale of monthSales) {
+            if (new Date(sale.createdAt) >= startOfToday) {
+                dailySales += Number(sale.total || 0)
+            }
+            totalCash += Number(sale.cashAmount || 0)
+            totalBank += Number(sale.bankAmount || 0)
+        }
+
+        const totalExpenses = monthBreakdown.totalExpensesSDG
+        const netCash = totalCash + totalBank - totalExpenses
 
         return NextResponse.json({
-            dailySales: dailySalesTotal,
-            monthlySales: monthlySalesTotal,
-            monthlyExpenses: monthlyExpensesTotal,
-            netProfit: netProfitAfterExpenses,
-            bankReceiptsCount,
-            blockedDuplicatesCount,
+            // Primary Dashboard KPI fields
+            dailySales: Math.round(dailySales),
+            monthlySales: monthBreakdown.totalRevenueSDG,
+            monthlyExpenses: totalExpenses,
+            netProfit: monthBreakdown.totalNetProfitSDG,
             lowStockItems,
-            recentSales
+            lowStockCount: lowStockItems.length,
+            recentSales,
+
+            // Treasury & compatibility fields
+            totalSales: monthBreakdown.totalRevenueSDG,
+            totalCash: Math.round(totalCash),
+            totalBank: Math.round(totalBank),
+            totalCredit: openPortfolio.uncollectedReceivablesSDG,
+            totalExpenses,
+            netCash: Math.round(netCash),
+            profit: monthBreakdown.netRealizedProfitSDG,
+
+            // Complete Realized vs Unrealized Profit Analytics
+            profitBreakdown: {
+                month: monthBreakdown,
+                openCredits: {
+                    openCreditCount: openPortfolio.openCreditCount,
+                    openFloatingUsdCount: openPortfolio.openFloatingUsdCount,
+                    openFloatingAedCount: openPortfolio.openFloatingAedCount,
+                    openFloatingItemCount: openPortfolio.openFloatingItemCount,
+                    openFixedCreditCount: openPortfolio.openFixedCreditCount,
+                    liveReceivablesSDG: openPortfolio.uncollectedReceivablesSDG,
+                    openRemainingUSD: openPortfolio.openRemainingUSD,
+                    openRemainingAED: openPortfolio.openRemainingAED,
+                    unrealizedGrossProfitSDG: openPortfolio.unrealizedGrossProfitSDG,
+                    unrealizedGrossProfitUSD: openPortfolio.unrealizedGrossProfitUSD,
+                    unrealizedCreditMarginSDG: openPortfolio.unrealizedCreditMarginSDG,
+                    unrealizedFxRevalSDG: openPortfolio.unrealizedFxRevalSDG
+                },
+                rates: {
+                    usdRate: currentUsdRate,
+                    aedRate: currentAedRate
+                }
+            }
         })
     } catch (error) {
-        console.error('Dashboard API Error:', error)
-        return NextResponse.json({ error: 'Failed to fetch dashboard data' }, { status: 500 })
+        console.error('Error fetching dashboard stats:', error)
+        return NextResponse.json({ error: 'Error fetching dashboard stats' }, { status: 500 })
     }
 }

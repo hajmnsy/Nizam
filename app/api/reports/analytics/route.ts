@@ -2,7 +2,9 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { computeProfitBreakdown } from '@/lib/profit'
 
 export async function GET() {
     try {
@@ -20,7 +22,8 @@ export async function GET() {
             return d
         }).reverse()
 
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
 
         // 1. Cashflow Chart Data (Last 30 Days)
         const salesPeriod = await prisma.sale.findMany({
@@ -50,8 +53,19 @@ export async function GET() {
             })
         })
 
-        const setting = await prisma.setting.findFirst({ where: { branchId } })
-        const globalRate = setting?.exchangeRate || 1;
+        const setting = await prisma.setting.findFirst({
+            where: { branchId },
+            select: { exchangeRate: true, aedExchangeRate: true }
+        })
+        const fallbackSetting =
+            !setting?.exchangeRate || !setting?.aedExchangeRate
+                ? await prisma.setting.findFirst({
+                      where: { exchangeRate: { gt: 0 } },
+                      select: { exchangeRate: true, aedExchangeRate: true }
+                  })
+                : null
+        const globalRate = setting?.exchangeRate || fallbackSetting?.exchangeRate || 1
+        const globalAedRate = setting?.aedExchangeRate || fallbackSetting?.aedExchangeRate || 0
 
         const rateExpenses = await prisma.expense.findMany({
             where: {
@@ -164,19 +178,17 @@ export async function GET() {
         const totalSalesMonth = Array.from(salesCategoryMap.values()).reduce((a,b)=>a+b, 0)
         const totalExpensesMonth = expensesByCategory.reduce((sum, e) => sum + e.value, 0)
 
-        // Calculate actual net profit from trading (selling price SDG - cost price USD * rate) for the current month
-        let totalProfitMonth = 0;
-        salesPeriod.forEach(sale => {
-            if (new Date(sale.createdAt) >= firstDayOfMonth) {
-                const str = new Date(sale.createdAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
-                const saleRate = rateMap.get(str) || globalRate;
-                let saleCostSDG = 0;
-                sale.items.forEach(item => {
-                    const productCostUSD = item.product?.purchasePriceUSD || 0;
-                    saleCostSDG += productCostUSD * saleRate * item.quantity;
-                });
-                totalProfitMonth += (sale.total - saleCostSDG);
-            }
+        // Compute accurate Realized vs Unrealized Profit breakdown for the current month
+        const monthSalesOnly = salesPeriod.filter(sale => new Date(sale.createdAt) >= firstDayOfMonth)
+        const monthExpensesFull = await prisma.expense.findMany({
+            where: { branchId, date: { gte: firstDayOfMonth }, category: { not: 'سعر الصرف' } }
+        })
+        const monthProfitBreakdown = computeProfitBreakdown({
+            sales: monthSalesOnly,
+            expenses: monthExpensesFull,
+            currentUsdRate: globalRate,
+            currentAedRate: globalAedRate,
+            rateMap
         })
 
         return NextResponse.json({
@@ -186,9 +198,14 @@ export async function GET() {
             topProducts: topProductsDetails,
             topCustomers,
             stats: {
-                monthlySales: totalSalesMonth,
+                monthlySales: monthProfitBreakdown.totalRevenueSDG || totalSalesMonth,
                 monthlyExpenses: totalExpensesMonth,
-                netProfit: Math.round(totalProfitMonth),
+                netProfit: monthProfitBreakdown.totalGrossProfitSDG,
+                realizedProfit: monthProfitBreakdown.realizedGrossProfitSDG,
+                netRealizedProfit: monthProfitBreakdown.netRealizedProfitSDG,
+                unrealizedProfit: monthProfitBreakdown.unrealizedGrossProfitSDG,
+                unrealizedCreditMargin: monthProfitBreakdown.unrealizedCreditMarginSDG,
+                unrealizedFxReval: monthProfitBreakdown.unrealizedFxRevalSDG,
                 lowStockCount: lowStock
             }
         })

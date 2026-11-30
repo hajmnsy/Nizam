@@ -268,29 +268,49 @@ export async function POST(request: Request) {
         const customerId = json.customerId ? parseInt(json.customerId) : null
 
         const [setting, productRecords] = await Promise.all([
-            prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true } }),
+            prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true, aedExchangeRate: true } }),
             prisma.product.findMany({
                 where: {
                     id: { in: (json.items || []).map((i: any) => parseInt(i.productId)) }
                 }
             })
         ])
+        const fallbackSetting =
+            !setting?.exchangeRate || !setting?.aedExchangeRate
+                ? await prisma.setting.findFirst({
+                      where: { exchangeRate: { gt: 0 } },
+                      select: { exchangeRate: true, aedExchangeRate: true }
+                  })
+                : null
         const activeRate =
             (parseFloat(json.saleExchangeRate) > 0 ? parseFloat(json.saleExchangeRate) : 0) ||
             setting?.exchangeRate ||
+            fallbackSetting?.exchangeRate ||
             parseFloat(json.currencyRate) ||
             1
+        const activeAedRate =
+            (parseFloat(json.saleAedRate) > 0 ? parseFloat(json.saleAedRate) : 0) ||
+            setting?.aedExchangeRate ||
+            fallbackSetting?.aedExchangeRate ||
+            0
         const productMap = new Map(productRecords.map(p => [p.id, p]))
 
-        // Floating Credit Pricing Fields (FIXED | FLOATING_USD | FLOATING_ITEM_PRICE)
+        // Floating Credit Pricing Fields (FIXED | FLOATING_USD | FLOATING_AED | FLOATING_ITEM_PRICE)
         const creditPricingMode =
             finalStatus === 'CREDIT' ? normalizeCreditPricingMode(json.creditPricingMode) : 'FIXED'
         const saleExchangeRate = activeRate > 0 ? activeRate : 1
+        const saleAedRate = activeAedRate > 0 ? activeAedRate : 0
         const totalUSD = saleExchangeRate > 0 ? Number((total / saleExchangeRate).toFixed(4)) : 0
         const paidUSD = saleExchangeRate > 0 ? Number((adjustedPaidAmount / saleExchangeRate).toFixed(4)) : 0
         const remainingUSD =
             finalStatus === 'CREDIT' && saleExchangeRate > 0
                 ? Math.max(0, Number((totalUSD - paidUSD).toFixed(4)))
+                : 0
+        const totalAED = saleAedRate > 0 ? Number((total / saleAedRate).toFixed(4)) : 0
+        const paidAED = saleAedRate > 0 ? Number((adjustedPaidAmount / saleAedRate).toFixed(4)) : 0
+        const remainingAED =
+            finalStatus === 'CREDIT' && saleAedRate > 0
+                ? Math.max(0, Number((totalAED - paidAED).toFixed(4)))
                 : 0
         const remainingRatio =
             finalStatus === 'CREDIT' && total > 0
@@ -411,6 +431,10 @@ export async function POST(request: Request) {
                     totalUSD,
                     paidUSD,
                     remainingUSD,
+                    saleAedRate,
+                    totalAED,
+                    paidAED,
+                    remainingAED,
                     remainingRatio,
                     status: finalStatus,
                     paymentMethod,
@@ -456,13 +480,17 @@ export async function POST(request: Request) {
                                   create: {
                                       amount: adjustedPaidAmount,
                                       amountUSD: paidUSD,
-                                      exchangeRateUsed: saleExchangeRate,
+                                      amountAED: saleAedRate > 0 ? paidAED : null,
+                                      exchangeRateUsed:
+                                          creditPricingMode === 'FLOATING_AED' && saleAedRate > 0
+                                              ? saleAedRate
+                                              : saleExchangeRate,
                                       paymentMethod,
                                       bankName: json.bankName?.trim() || null,
                                       bankRef: json.bankRef?.trim() || null,
                                       notes:
                                           finalStatus === 'CREDIT' && creditPricingMode !== 'FIXED'
-                                              ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : 'آجل متحرك بسعر الصنف'})`
+                                              ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : creditPricingMode === 'FLOATING_AED' ? 'آجل متحرك بالدرهم الإماراتي' : 'آجل متحرك بسعر الصنف'})`
                                               : null,
                                       createdById: auth?.userId ?? null
                                   }
@@ -658,14 +686,15 @@ export async function GET(request: Request) {
             }),
             prisma.setting.findFirst({
                 where: { exchangeRate: { gt: 0 } },
-                select: { exchangeRate: true }
+                select: { exchangeRate: true, aedExchangeRate: true }
             })
         ])
 
         const liveExchangeRate = settingRate?.exchangeRate || 0
+        const liveAedRate = settingRate?.aedExchangeRate || 0
         const enrichedSales = sales.map(s => ({
             ...s,
-            liveValuation: computeLiveCreditValuation(s, liveExchangeRate)
+            liveValuation: computeLiveCreditValuation(s, { usdRate: liveExchangeRate, aedRate: liveAedRate })
         }))
 
         return NextResponse.json(enrichedSales)
