@@ -7,10 +7,11 @@ import Button from '@/components/ui/Button'
 import {
     Package, CheckCircle, Clock, Search, Layers,
     RotateCcw, AlertTriangle, ArrowRight, User, Truck,
-    Filter, RefreshCw, Eye, Check, ChevronRight
+    Filter, RefreshCw, Eye, Check, ChevronRight, QrCode
 } from 'lucide-react'
 import Link from 'next/link'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
+import BarcodeScannerModal from '@/components/BarcodeScannerModal'
 
 interface Category {
     id: number
@@ -83,9 +84,13 @@ export default function WarehouseDashboard() {
     // Filters for Deliveries Tab
     const [deliveryStatusFilter, setDeliveryStatusFilter] = useState<'ALL' | 'PENDING' | 'PARTIAL'>('ALL')
 
-    // Delivery Correction Modal State
+    // Delivery Correction Modal & Barcode Scanner State
     const [modalOpen, setModalOpen] = useState(false)
     const [selectedSaleForDelivery, setSelectedSaleForDelivery] = useState<any | null>(null)
+    const [scannerOpen, setScannerOpen] = useState(false)
+    const [scannedBranches, setScannedBranches] = useState<any[] | undefined>(undefined)
+    const [scannedStockByItem, setScannedStockByItem] = useState<Record<number, Record<number, number>> | undefined>(undefined)
+    const [scanNotice, setScanNotice] = useState<string | null>(null)
 
     const fetchData = async () => {
         setRefreshing(true)
@@ -124,6 +129,30 @@ export default function WarehouseDashboard() {
 
     useEffect(() => {
         fetchData()
+
+        // Auto-open scanned invoice when phone native camera navigates to /warehouse?scan=SMF-...
+        if (typeof window !== 'undefined') {
+            const urlParams = new URLSearchParams(window.location.search)
+            const scanCode = urlParams.get('scan')
+            if (scanCode && scanCode.trim()) {
+                setActiveTab('DELIVERIES')
+                fetch(`/api/sales/lookup?code=${encodeURIComponent(scanCode.trim())}`, { cache: 'no-store' })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data && data.sale) {
+                            setSelectedSaleForDelivery(data.sale)
+                            setScannedBranches(data.branches || undefined)
+                            setScannedStockByItem(data.stockByItem || undefined)
+                            setModalOpen(true)
+                            setScanNotice(`تم فتح الفاتورة #${data.sale.invoiceNumber || data.sale.id} تلقائياً عبر الباركود (${scanCode})`)
+                            window.history.replaceState({}, '', '/warehouse')
+                        } else if (data?.error) {
+                            setScanNotice(`⚠️ ${data.error}`)
+                        }
+                    })
+                    .catch(() => {})
+            }
+        }
     }, [])
 
     // KPI Metrics
@@ -267,7 +296,15 @@ export default function WarehouseDashboard() {
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2 self-stretch sm:self-auto">
+                    <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+                        <Button
+                            onClick={() => setScannerOpen(true)}
+                            className="bg-blue-600 hover:bg-blue-700 text-white font-black text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-md"
+                        >
+                            <QrCode size={16} />
+                            <span>📷 مسح باركود الفاتورة (كاميرا / صورة)</span>
+                        </Button>
+
                         <Button
                             variant="outline"
                             size="sm"
@@ -285,6 +322,13 @@ export default function WarehouseDashboard() {
                         </div>
                     </div>
                 </div>
+
+                {scanNotice && (
+                    <div className="mb-4 bg-blue-50 border border-blue-300 text-blue-950 px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-between gap-2">
+                        <span>{scanNotice}</span>
+                        <button type="button" onClick={() => setScanNotice(null)} className="text-blue-600 hover:text-blue-900 font-black">✕</button>
+                    </div>
+                )}
 
                 {/* 4 Core Warehouse KPI Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
@@ -768,12 +812,14 @@ export default function WarehouseDashboard() {
                                                 <Button
                                                     onClick={() => {
                                                         setSelectedSaleForDelivery(order)
+                                                        setScannedBranches(undefined)
+                                                        setScannedStockByItem(undefined)
                                                         setModalOpen(true)
                                                     }}
                                                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-2 flex items-center justify-center gap-1.5 shadow-xs"
                                                 >
                                                     <Check size={14} />
-                                                    <span>تسليم وصرف (كلي/جزئي)</span>
+                                                    <span>تسليم / تغيير المخزن</span>
                                                 </Button>
 
                                                 <Link href={`/warehouse/${order.id}`}>
@@ -791,14 +837,31 @@ export default function WarehouseDashboard() {
                 )}
             </div>
 
-            {/* Delivery Correction Modal */}
+            {/* Barcode / Photo Scanner Modal */}
+            <BarcodeScannerModal
+                isOpen={scannerOpen}
+                onClose={() => setScannerOpen(false)}
+                onInvoiceFound={({ sale, branches: bList, stockByItem: sMap }) => {
+                    setSelectedSaleForDelivery(sale)
+                    setScannedBranches(bList)
+                    setScannedStockByItem(sMap)
+                    setModalOpen(true)
+                    setScanNotice(`تمت قراءة باركود الفاتورة #${sale.invoiceNumber || sale.id} بنجاح (${sale.deliveryCode || ''})`)
+                }}
+            />
+
+            {/* Delivery Correction & Warehouse Transfer Modal */}
             <DeliveryCorrectionModal
                 isOpen={modalOpen}
                 onClose={() => {
                     setModalOpen(false)
                     setSelectedSaleForDelivery(null)
+                    setScannedBranches(undefined)
+                    setScannedStockByItem(undefined)
                 }}
                 sale={selectedSaleForDelivery}
+                initialBranches={scannedBranches}
+                initialStockByItem={scannedStockByItem}
                 onSuccess={handleDeliverySuccess}
             />
 

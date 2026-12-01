@@ -14,6 +14,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import CreditPaymentModal from '@/components/CreditPaymentModal'
+import InvoiceBarcode from '@/components/InvoiceBarcode'
 
 function numberToArabicWords(number: number): string {
     if (number === 0) return 'صفر';
@@ -124,6 +125,7 @@ interface SaleItem {
 interface Sale {
     id: number
     invoiceNumber?: number | null
+    deliveryCode?: string | null
     customer: string
     customerId?: number | null
     customerRel?: {
@@ -1186,36 +1188,49 @@ ${invoiceUrl}
                         </div>
                     </div>
 
-                    {/* 3. Client & Metadata Grid */}
-                    <div className={`relative z-10 grid grid-cols-1 ${isForeignCurrency ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 mb-4 text-xs print:gap-1.5 print:mb-1.5 print:text-[10px]`}>
-                        {/* Box 1: Customer */}
-                        <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md">
-                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">العميل المكرم:</span>
-                            <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
-                                {sale.customer || 'عميل نقدي'}
-                            </span>
+                    {/* 3. Client, Branch & Unique Delivery Verification Barcode Grid */}
+                    <div className="relative z-10 flex flex-col sm:flex-row items-stretch justify-between gap-2.5 mb-4 text-xs print:flex-row print:gap-1.5 print:mb-1.5 print:text-[10px]">
+                        <div className={`flex-1 grid grid-cols-1 ${isForeignCurrency ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5 print:grid-cols-2 print:gap-1.5`}>
+                            {/* Box 1: Customer */}
+                            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
+                                <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">العميل المكرم:</span>
+                                <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
+                                    {sale.customer || 'عميل نقدي'}
+                                </span>
+                            </div>
+
+                            {/* Box 2: Issuing & Payment Branch */}
+                            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
+                                <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">
+                                    فرع إصدار وسداد الفاتورة:
+                                </span>
+                                <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
+                                    {branchDisplayName}
+                                </span>
+                            </div>
+
+                            {/* Box 3: Currency & Rate - ONLY SHOWN IF NOT SDG */}
+                            {isForeignCurrency && (
+                                <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
+                                    <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">العملة وسعر الصرف:</span>
+                                    <span className="font-black text-slate-800 block print:text-xs">
+                                        {sale.currency === 'USD' ? 'دولار ($ USD)' : 'درهم (AED د.إ)'}
+                                    </span>
+                                    <span className="text-[10px] text-indigo-700 font-bold block mt-0.5 print:text-[8px] print:mt-0">
+                                        الصرف: {sale.currencyRate?.toLocaleString()} ج.س
+                                    </span>
+                                </div>
+                            )}
                         </div>
 
-                        {/* Box 2: Issuing & Payment Branch */}
-                        <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md">
-                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">
-                                فرع إصدار وسداد الفاتورة:
-                            </span>
-                            <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
-                                {branchDisplayName}
-                            </span>
-                        </div>
-
-                        {/* Box 3: Currency & Rate - ONLY SHOWN IF NOT SDG */}
-                        {isForeignCurrency && (
-                            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md">
-                                <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[9px] print:mb-0">العملة وسعر الصرف:</span>
-                                <span className="font-black text-slate-800 block print:text-xs">
-                                    {sale.currency === 'USD' ? 'دولار ($ USD)' : 'درهم (AED د.إ)'}
-                                </span>
-                                <span className="text-[10px] text-indigo-700 font-bold block mt-0.5 print:text-[8.5px] print:mt-0">
-                                    الصرف: {sale.currencyRate?.toLocaleString()} ج.س
-                                </span>
+                        {/* Unique Scannable Delivery Barcode (QR + Code128) for Warehouse Verification */}
+                        {sale.status !== 'QUOTATION' && (
+                            <div className="shrink-0 flex items-center justify-center sm:justify-end">
+                                <InvoiceBarcode
+                                    code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
+                                    saleId={sale.id}
+                                    compact
+                                />
                             </div>
                         )}
                     </div>

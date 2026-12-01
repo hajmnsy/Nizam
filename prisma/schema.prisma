@@ -49,6 +49,7 @@ model Product {
 model Sale {
   id               Int                   @id @default(autoincrement())
   clientLocalId    String?               @unique
+  deliveryCode     String?               @unique
   invoiceNumber    Int?
   customer         String?
   customerId       Int?

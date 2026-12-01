@@ -7,6 +7,7 @@ import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
+import { generateDeliveryCode } from '@/lib/barcode'
 
 export async function POST(request: Request) {
     try {
@@ -465,9 +466,12 @@ export async function POST(request: Request) {
                 }
             }
 
+            const deliveryCode = generateDeliveryCode(branchId, invoiceNumber || Math.floor(Date.now() % 100000))
+
             const sale = await tx.sale.create({
                 data: {
                     clientLocalId,
+                    deliveryCode,
                     invoiceNumber,
                     customer: json.customer || 'عميل نقدي',
                     customerId,

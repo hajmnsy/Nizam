@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
+import InvoiceBarcode from '@/components/InvoiceBarcode'
 
 interface SaleItem {
     id: number
@@ -26,6 +27,7 @@ interface SaleItem {
 interface Sale {
     id: number
     invoiceNumber?: number | null
+    deliveryCode?: string | null
     customer: string
     createdAt: string
     status: string
@@ -33,6 +35,8 @@ interface Sale {
     deliveredAt?: string
     deliveredBy?: string
     deliveryNotes?: string
+    branchId?: number
+    dispatchBranchId?: number | null
     items: SaleItem[]
 }
 
@@ -205,11 +209,17 @@ export default function WarehouseOrderDetails() {
 
                             <Button
                                 onClick={() => setModalOpen(true)}
-                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 text-sm font-black shadow-md flex items-center justify-center gap-2 mb-2"
+                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 text-sm font-black shadow-md flex items-center justify-center gap-2 mb-3"
                             >
                                 <Check size={18} />
-                                <span>تسليم وتصحيح الأصناف (كلي/جزئي)</span>
+                                <span>تسليم / تغيير المخزن وتصحيح الأصناف</span>
                             </Button>
+
+                            {order.deliveryCode && (
+                                <div className="flex justify-center py-2 border-t border-slate-100">
+                                    <InvoiceBarcode code={order.deliveryCode} saleId={order.id} compact />
+                                </div>
+                            )}
 
                             <p className="text-[11px] text-slate-400 text-center">
                                 سيتم تحديث رصيد البضاعة المباعة والمتبقية بالمخزن فور الحفظ.
