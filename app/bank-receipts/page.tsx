@@ -375,9 +375,27 @@ export default function BankReceiptsCenter() {
                                                         <span className="block text-[10px] text-slate-400 font-normal">({r.rawRef})</span>
                                                     )}
                                                 </td>
-                                                <td className="p-3 text-slate-800">{r.bankName}</td>
+                                                <td className="p-3 text-slate-800">
+                                                    <div>{r.bankName}</div>
+                                                    {r.recipientName && (
+                                                        <span className="block text-[10px] text-indigo-700 font-bold">
+                                                            المستلم: {r.recipientName}
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td className="p-3 font-mono text-emerald-700 font-black">
-                                                    {Math.round(r.amount).toLocaleString()} ج.س
+                                                    {r.currency && r.currency !== 'SDG' ? (
+                                                        <div>
+                                                            <div>
+                                                                {Number(r.amount || 0).toLocaleString()} {r.currency}
+                                                            </div>
+                                                            <span className="block text-[10px] text-slate-500 font-bold">
+                                                                = {Math.round(Number(r.amount || 0) * (Number(r.exchangeRate || 1) || 1)).toLocaleString()} ج.س
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <span>{Math.round(r.amount).toLocaleString()} ج.س</span>
+                                                    )}
                                                 </td>
                                                 <td className="p-3">
                                                     <div className="flex flex-col gap-1 items-start">

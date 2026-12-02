@@ -8,6 +8,7 @@ import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDa
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { generateDeliveryCode } from '@/lib/barcode'
+import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 
 export async function POST(request: Request) {
     try {
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
         let cashAmount = Math.max(0, parseFloat(json.cashAmount || '0') || 0)
         let bankAmount = Math.max(0, parseFloat(json.bankAmount || '0') || 0)
         let chequeAmount = Math.max(0, parseFloat(json.chequeAmount || '0') || 0)
+        let balanceAmount = Math.max(0, parseFloat(json.balanceAmount || '0') || 0)
 
         let rawPaidAmount = total
         if (status === 'QUOTATION') {
@@ -66,6 +68,7 @@ export async function POST(request: Request) {
             cashAmount = 0
             bankAmount = 0
             chequeAmount = 0
+            balanceAmount = 0
         } else {
             if (json.paidAmount !== undefined && json.paidAmount !== null) {
                 rawPaidAmount = Math.max(0, Math.round(parseFloat(json.paidAmount) || 0))
@@ -75,20 +78,31 @@ export async function POST(request: Request) {
                 cashAmount = rawPaidAmount
                 bankAmount = 0
                 chequeAmount = 0
+                balanceAmount = 0
             } else if (paymentMethod === 'BANK') {
                 bankAmount = rawPaidAmount
                 cashAmount = 0
                 chequeAmount = 0
+                balanceAmount = 0
             } else if (paymentMethod === 'CHEQUE') {
                 chequeAmount = rawPaidAmount
                 cashAmount = 0
                 bankAmount = 0
+                balanceAmount = 0
+            } else if (paymentMethod === 'CUSTOMER_BALANCE') {
+                const requestedBal = balanceAmount > 0 ? Math.round(balanceAmount) : rawPaidAmount
+                balanceAmount = Math.min(total, Math.max(0, requestedBal))
+                rawPaidAmount = balanceAmount
+                cashAmount = 0
+                bankAmount = 0
+                chequeAmount = 0
             } else if (paymentMethod === 'CREDIT') {
                 cashAmount = rawPaidAmount
                 bankAmount = 0
                 chequeAmount = 0
+                balanceAmount = 0
             } else if (paymentMethod === 'MULTIPLE') {
-                const sumSplit = cashAmount + bankAmount + chequeAmount
+                const sumSplit = cashAmount + bankAmount + chequeAmount + balanceAmount
                 if (sumSplit === 0 && rawPaidAmount > 0) {
                     cashAmount = rawPaidAmount
                 }
@@ -122,16 +136,26 @@ export async function POST(request: Request) {
             // Recompute rawPaidAmount authoritatively from the reconciled breakdown
             if (paymentMethod === 'BANK') {
                 rawPaidAmount = Math.round(bankAmount)
+            } else if (paymentMethod === 'CUSTOMER_BALANCE') {
+                rawPaidAmount = Math.round(balanceAmount)
             } else if (paymentMethod === 'MULTIPLE') {
-                rawPaidAmount = Math.round(cashAmount + bankAmount + chequeAmount)
+                rawPaidAmount = Math.round(cashAmount + bankAmount + chequeAmount + balanceAmount)
 
                 // Auto-normalize MULTIPLE if only 1 (or 0) payment channel actually has a positive amount
                 const activeChannels =
                     (cashAmount > 0 ? 1 : 0) +
                     (bankAmount > 0 ? 1 : 0) +
-                    (chequeAmount > 0 ? 1 : 0)
+                    (chequeAmount > 0 ? 1 : 0) +
+                    (balanceAmount > 0 ? 1 : 0)
                 if (activeChannels === 1) {
-                    paymentMethod = bankAmount > 0 ? 'BANK' : cashAmount > 0 ? 'CASH' : 'CHEQUE'
+                    paymentMethod =
+                        balanceAmount > 0
+                            ? 'CUSTOMER_BALANCE'
+                            : bankAmount > 0
+                            ? 'BANK'
+                            : cashAmount > 0
+                            ? 'CASH'
+                            : 'CHEQUE'
                 } else if (activeChannels === 0) {
                     paymentMethod = 'CREDIT'
                 }
@@ -319,6 +343,47 @@ export async function POST(request: Request) {
         const defaultDispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
         const customerId = json.customerId ? parseInt(json.customerId) : null
 
+        // Verify sufficient customer balance whenever deducting from customer's deposited account
+        if (finalStatus !== 'QUOTATION' && (paymentMethod === 'CUSTOMER_BALANCE' || balanceAmount > 0)) {
+            if (!customerId) {
+                return NextResponse.json(
+                    { error: 'يجب اختيار عميل مسجل لاستخدام خاصية الخصم من رصيد العميل' },
+                    { status: 400 }
+                )
+            }
+            const custRecord = await prisma.customer.findUnique({
+                where: { id: customerId },
+                include: {
+                    deposits: { select: { amount: true, currency: true, currencyRate: true } },
+                    sales: {
+                        select: {
+                            status: true,
+                            paymentMethod: true,
+                            total: true,
+                            paidAmount: true,
+                            remainingAmount: true,
+                            balanceAmount: true
+                        }
+                    }
+                }
+            })
+            if (!custRecord) {
+                return NextResponse.json({ error: 'العميل المحدد غير موجود في النظام' }, { status: 404 })
+            }
+            const custSummary = computeCustomerAccountSummary({
+                deposits: custRecord.deposits,
+                sales: custRecord.sales
+            })
+            if (balanceAmount > Math.max(0, custSummary.remainingBalance) + 1) {
+                return NextResponse.json(
+                    {
+                        error: `رصيد العميل المتاح (${Math.max(0, custSummary.remainingBalance).toLocaleString()} ج.س) غير كافٍ لخصم ${balanceAmount.toLocaleString()} ج.س`
+                    },
+                    { status: 400 }
+                )
+            }
+        }
+
         const [setting, productRecords] = await Promise.all([
             prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true, aedExchangeRate: true } }),
             prisma.product.findMany({
@@ -499,6 +564,7 @@ export async function POST(request: Request) {
                     bankAmount,
                     supplierTransferAmount,
                     chequeAmount,
+                    balanceAmount,
                     bankName: json.bankName?.trim() || null,
                     bankRef: json.bankRef?.trim() || null,
                     bankTransfers: json.bankTransfers
@@ -549,6 +615,11 @@ export async function POST(request: Request) {
                                       bankRef: json.bankRef?.trim() || null,
                                       notes:
                                           [
+                                              paymentMethod === 'CUSTOMER_BALANCE'
+                                                  ? `خصم من رصيد العميل المودع (${balanceAmount.toLocaleString()} ج.س)`
+                                                  : paymentMethod === 'MULTIPLE' && balanceAmount > 0
+                                                  ? `يشمل خصم من رصيد العميل: ${balanceAmount.toLocaleString()} ج.س`
+                                                  : '',
                                               finalStatus === 'CREDIT' && creditPricingMode !== 'FIXED'
                                                   ? `دفعة مقدمة عند البيع (${creditPricingMode === 'FLOATING_USD' ? 'آجل متحرك بالدولار' : creditPricingMode === 'FLOATING_AED' ? 'آجل متحرك بالدرهم الإماراتي' : 'آجل متحرك بسعر الصنف'})`
                                                   : '',

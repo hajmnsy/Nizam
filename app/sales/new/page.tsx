@@ -8,7 +8,7 @@ import {
     ArrowLeft, Plus, Trash2, Search, Minus, FileText,
     Calendar, User, Eye, EyeOff, X, Check, CreditCard,
     Building2, RefreshCw, ShoppingCart, UserCheck, AlertTriangle,
-    Wifi, WifiOff, UploadCloud, Printer, CheckCircle, Zap, Banknote
+    Wifi, WifiOff, UploadCloud, Printer, CheckCircle, Zap, Banknote, Wallet
 } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useEffect, useMemo, useRef } from 'react'
@@ -382,10 +382,12 @@ export default function NewSale() {
 
     const [discount, setDiscount] = useState<string>('')
     const [paidAmountInput, setPaidAmountInput] = useState<string>('')
-    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'>('CASH')
+    const [balanceDeductInput, setBalanceDeductInput] = useState<string>('')
+    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE'>('CASH')
     const [splitCash, setSplitCash] = useState<string>('')
     const [splitBank, setSplitBank] = useState<string>('')
     const [splitCheque, setSplitCheque] = useState<string>('')
+    const [splitBalance, setSplitBalance] = useState<string>('')
 
     const [currency, setCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [currencyRate, setCurrencyRate] = useState<string>('1')
@@ -600,12 +602,27 @@ export default function NewSale() {
     const finalTotal = Math.max(0, Math.round(subtotal - (parseFloat(discount) || 0)))
 
     // Authoritative Split & Bank Transfer Calculations
+    const availableCustomerBalance = Math.max(0, Math.round(selectedCustomer?.remainingBalance || 0))
     const splitCashNum = Math.max(0, parseFloat(splitCash) || 0)
     const splitBankNum = Math.max(0, parseFloat(splitBank) || 0)
     const splitChequeNum = Math.max(0, parseFloat(splitCheque) || 0)
+    const splitBalanceNum = Math.min(availableCustomerBalance, Math.max(0, parseFloat(splitBalance) || 0))
+    const directBalanceNum = Math.min(
+        finalTotal,
+        availableCustomerBalance,
+        Math.max(0, Math.round(parseFloat(balanceDeductInput) || 0))
+    )
     const hasAnyExplicitTransferAmount = bankTransfers.some(
         t => t.amount.trim() !== '' && !isNaN(parseFloat(t.amount))
     )
+
+    // Reset CUSTOMER_BALANCE mode if customer is cleared or has no available balance
+    useEffect(() => {
+        if (paymentMethod === 'CUSTOMER_BALANCE' && availableCustomerBalance <= 0) {
+            setPaymentMethod('CASH')
+            setBalanceDeductInput('')
+        }
+    }, [paymentMethod, availableCustomerBalance])
 
     // Actual bank amount paid: explicit receipt amounts ALWAYS take precedence over splitBank!
     const resolvedBankAmount = useMemo(() => {
@@ -630,31 +647,34 @@ export default function NewSale() {
     )
 
     // Auto-normalize paymentMethod if user chose MULTIPLE but only actually paid via 1 (or 0) method
-    const normalizedPaymentMethod = useMemo<'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'>(() => {
+    const normalizedPaymentMethod = useMemo<'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE'>(() => {
         if (paymentMethod !== 'MULTIPLE') return paymentMethod
         const activeCount =
             (splitCashNum > 0 ? 1 : 0) +
             (resolvedBankAmount > 0 ? 1 : 0) +
-            (splitChequeNum > 0 ? 1 : 0)
+            (splitChequeNum > 0 ? 1 : 0) +
+            (splitBalanceNum > 0 ? 1 : 0)
         if (activeCount >= 2) return 'MULTIPLE'
         if (activeCount === 1) {
+            if (splitBalanceNum > 0) return 'CUSTOMER_BALANCE'
             if (resolvedBankAmount > 0) return 'BANK'
             if (splitCashNum > 0) return 'CASH'
             return 'CHEQUE'
         }
         return 'CREDIT'
-    }, [paymentMethod, splitCashNum, resolvedBankAmount, splitChequeNum])
+    }, [paymentMethod, splitCashNum, resolvedBankAmount, splitChequeNum, splitBalanceNum])
 
     // Live effective paid amount based on authoritative values
     const effectivePaidAmount = useMemo(() => {
         if (paymentMethod === 'CASH' || paymentMethod === 'CHEQUE') return finalTotal
         if (paymentMethod === 'BANK') return resolvedBankAmount
+        if (paymentMethod === 'CUSTOMER_BALANCE') return directBalanceNum
         if (paymentMethod === 'CREDIT') return Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
         if (paymentMethod === 'MULTIPLE') {
-            return Math.round(splitCashNum + resolvedBankAmount + splitChequeNum)
+            return Math.round(splitCashNum + resolvedBankAmount + splitChequeNum + splitBalanceNum)
         }
         return finalTotal
-    }, [paymentMethod, finalTotal, resolvedBankAmount, paidAmountInput, splitCashNum, splitChequeNum])
+    }, [paymentMethod, finalTotal, resolvedBankAmount, directBalanceNum, paidAmountInput, splitCashNum, splitChequeNum, splitBalanceNum])
 
     // Calculated remaining amount
     const remainingAmount = useMemo(() => {
@@ -687,7 +707,7 @@ export default function NewSale() {
 
     const handleSubmit = async (
         status: 'PAID' | 'QUOTATION' | 'CREDIT' = 'PAID',
-        overrideMethod?: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE'
+        overrideMethod?: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE'
     ) => {
         if (cart.length === 0) return alert('الرجاء إضافة منتجات للسلة أولاً')
 
@@ -705,17 +725,32 @@ export default function NewSale() {
         let calcCash = 0
         let calcBank = 0
         let calcCheque = 0
-        let savedPaymentMethod: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' = requestedMethod
+        let calcBalance = 0
+        let savedPaymentMethod: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE' = requestedMethod
 
         if (status === 'QUOTATION') {
             calcCash = 0
             calcBank = 0
             calcCheque = 0
+            calcBalance = 0
         } else if (requestedMethod === 'CASH') {
             calcCash = finalTotal
         } else if (requestedMethod === 'CHEQUE') {
             calcCheque = finalTotal
-        } else if (requestedMethod === 'CREDIT' || status === 'CREDIT') {
+        } else if (requestedMethod === 'CUSTOMER_BALANCE') {
+            if (!selectedCustomerId || availableCustomerBalance <= 0) {
+                setLoading(false)
+                alert('⚠️ يجب اختيار عميل لديه رصيد مودع متاح لاستخدام الخصم من الرصيد!')
+                return
+            }
+            calcBalance = Math.min(finalTotal, availableCustomerBalance, Math.max(0, Math.round(parseFloat(balanceDeductInput) || 0)))
+            if (calcBalance <= 0) {
+                setLoading(false)
+                alert('⚠️ يرجى إدخال مبلغ صحيح للخصم من رصيد العميل!')
+                return
+            }
+            savedPaymentMethod = 'CUSTOMER_BALANCE'
+        } else if (requestedMethod === 'CREDIT') {
             calcCash = Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
             savedPaymentMethod = 'CREDIT'
         } else if (requestedMethod === 'BANK') {
@@ -724,11 +759,23 @@ export default function NewSale() {
             calcCash = Math.round(splitCashNum)
             calcBank = Math.round(resolvedBankAmount)
             calcCheque = Math.round(splitChequeNum)
+            calcBalance = Math.round(splitBalanceNum)
 
             // Auto-normalize when only 1 (or 0) payment method actually has a non-zero amount
-            const activeCount = (calcCash > 0 ? 1 : 0) + (calcBank > 0 ? 1 : 0) + (calcCheque > 0 ? 1 : 0)
+            const activeCount =
+                (calcCash > 0 ? 1 : 0) +
+                (calcBank > 0 ? 1 : 0) +
+                (calcCheque > 0 ? 1 : 0) +
+                (calcBalance > 0 ? 1 : 0)
             if (activeCount === 1) {
-                savedPaymentMethod = calcBank > 0 ? 'BANK' : calcCash > 0 ? 'CASH' : 'CHEQUE'
+                savedPaymentMethod =
+                    calcBalance > 0
+                        ? 'CUSTOMER_BALANCE'
+                        : calcBank > 0
+                        ? 'BANK'
+                        : calcCash > 0
+                        ? 'CASH'
+                        : 'CHEQUE'
             } else if (activeCount === 0) {
                 savedPaymentMethod = 'CREDIT'
             } else {
@@ -736,7 +783,7 @@ export default function NewSale() {
             }
         }
 
-        const finalPaid = status === 'QUOTATION' ? 0 : Math.round(calcCash + calcBank + calcCheque)
+        const finalPaid = status === 'QUOTATION' ? 0 : Math.round(calcCash + calcBank + calcCheque + calcBalance)
         const finalStatus: 'PAID' | 'QUOTATION' | 'CREDIT' =
             status === 'QUOTATION'
                 ? 'QUOTATION'
@@ -805,6 +852,7 @@ export default function NewSale() {
             cashAmount: calcCash,
             bankAmount: calcBank,
             chequeAmount: calcCheque,
+            balanceAmount: calcBalance,
             currency: currency,
             currencyRate: parseFloat(currencyRate) || 1,
             creditPricingMode: finalStatus === 'CREDIT' ? creditPricingMode : 'FIXED',
@@ -845,9 +893,11 @@ export default function NewSale() {
             setDiscount('')
             setBankTransfers([{ id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }])
             setPaidAmountInput('')
+            setBalanceDeductInput('')
             setSplitCash('')
             setSplitBank('')
             setSplitCheque('')
+            setSplitBalance('')
             setOfflineQueueCount(getOfflineSalesQueue().length)
         }
 
@@ -1341,9 +1391,9 @@ export default function NewSale() {
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        const deduct = Math.min(finalTotal, selectedCustomer.remainingBalance)
-                                                        setPaymentMethod('CREDIT')
-                                                        setPaidAmountInput(deduct.toString())
+                                                        const deduct = Math.min(finalTotal, Math.max(0, selectedCustomer.remainingBalance))
+                                                        setPaymentMethod('CUSTOMER_BALANCE')
+                                                        setBalanceDeductInput(deduct.toString())
                                                         if (cart.length > 0) setShowCheckoutModal(true)
                                                     }}
                                                     className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold shadow-2xs"
@@ -1561,6 +1611,8 @@ export default function NewSale() {
                                                 }`}>
                                                     {hasBlockingDuplicateReceipt
                                                         ? '⛔ إشعار مكرر'
+                                                        : paymentMethod === 'CUSTOMER_BALANCE'
+                                                        ? '💳 خصم من الرصيد'
                                                         : paymentMethod === 'BANK'
                                                         ? '🏦 بنكك'
                                                         : paymentMethod === 'CREDIT'
@@ -1804,21 +1856,37 @@ export default function NewSale() {
                                 {selectedCustomer && selectedCustomer.remainingBalance !== 0 && (
                                     <div>
                                         {selectedCustomer.remainingBalance > 0 ? (
-                                            <div className="bg-emerald-50 border border-emerald-300 px-3 py-2 rounded-xl flex items-center justify-between text-xs text-emerald-950">
-                                                <div className="flex items-center gap-2">
+                                            <div className="bg-emerald-50 border border-emerald-300 px-3 py-2 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     <span className="text-base">💰</span>
-                                                    <span className="font-bold">رصيد العميل المودع: <strong className="font-mono text-emerald-700 text-sm">{selectedCustomer.remainingBalance.toLocaleString()}</strong> ج.س</span>
+                                                    <span className="font-bold">
+                                                        رصيد العميل المودع:{' '}
+                                                        <strong className="font-mono text-emerald-700 text-sm">
+                                                            {selectedCustomer.remainingBalance.toLocaleString()}
+                                                        </strong>{' '}
+                                                        ج.س
+                                                    </span>
+                                                    {selectedCustomer.depositsByCurrency?.USD > 0 && (
+                                                        <span className="text-[10px] font-mono font-black bg-white border border-emerald-300 text-emerald-800 px-1.5 py-0.5 rounded">
+                                                            (يشمل ${Number(selectedCustomer.depositsByCurrency.USD).toLocaleString()} USD)
+                                                        </span>
+                                                    )}
+                                                    {selectedCustomer.depositsByCurrency?.AED > 0 && (
+                                                        <span className="text-[10px] font-mono font-black bg-white border border-teal-300 text-teal-800 px-1.5 py-0.5 rounded">
+                                                            (يشمل {Number(selectedCustomer.depositsByCurrency.AED).toLocaleString()} د.إ)
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        const deduct = Math.min(finalTotal, selectedCustomer.remainingBalance)
-                                                        setPaymentMethod('CREDIT')
-                                                        setPaidAmountInput(deduct.toString())
+                                                        const deduct = Math.min(finalTotal, Math.max(0, selectedCustomer.remainingBalance))
+                                                        setPaymentMethod('CUSTOMER_BALANCE')
+                                                        setBalanceDeductInput(deduct.toString())
                                                     }}
-                                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black shadow-2xs"
+                                                    className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-[11px] font-black shadow-2xs"
                                                 >
-                                                    استخدام الرصيد
+                                                    خصم من رصيد العميل
                                                 </button>
                                             </div>
                                         ) : (
@@ -1833,7 +1901,7 @@ export default function NewSale() {
                                 {/* 1. Payment Method Selector */}
                                 <div>
                                     <label className="text-xs font-black text-slate-700 block mb-1.5">طريقة الدفع:</label>
-                                    <div className="grid grid-cols-5 gap-1.5 p-1.5 bg-slate-100 rounded-xl border border-slate-200">
+                                    <div className={`grid ${availableCustomerBalance > 0 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'} gap-1.5 p-1.5 bg-slate-100 rounded-xl border border-slate-200`}>
                                         <button
                                             type="button"
                                             onClick={() => setPaymentMethod('CASH')}
@@ -1859,6 +1927,25 @@ export default function NewSale() {
                                             <Building2 size={16} />
                                             <span>بنكك / تحويل</span>
                                         </button>
+
+                                        {availableCustomerBalance > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPaymentMethod('CUSTOMER_BALANCE')
+                                                    const deduct = Math.min(finalTotal, availableCustomerBalance)
+                                                    setBalanceDeductInput(deduct.toString())
+                                                }}
+                                                className={`py-2.5 px-1 rounded-lg text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                                    paymentMethod === 'CUSTOMER_BALANCE'
+                                                        ? 'bg-teal-600 text-white shadow-sm'
+                                                        : 'bg-teal-50/80 text-teal-800 border border-teal-200 hover:bg-teal-100'
+                                                }`}
+                                            >
+                                                <Wallet size={16} />
+                                                <span>خصم من الرصيد</span>
+                                            </button>
+                                        )}
 
                                         <button
                                             type="button"
@@ -1900,6 +1987,63 @@ export default function NewSale() {
                                         </button>
                                     </div>
                                 </div>
+
+                                {/* 1.5. Customer Balance Deduction Panel (when CUSTOMER_BALANCE is selected) */}
+                                {paymentMethod === 'CUSTOMER_BALANCE' && selectedCustomer && (
+                                    <div className="bg-teal-50/90 border-2 border-teal-300 p-3.5 rounded-xl space-y-2.5 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-black text-teal-950 flex items-center gap-1.5">
+                                                <Wallet size={15} className="text-teal-700" />
+                                                <span>سداد بالخصم من رصيد العميل ({selectedCustomer.name})</span>
+                                            </span>
+                                            <span className="font-mono font-black text-teal-800 bg-white border border-teal-200 px-2 py-0.5 rounded-lg">
+                                                المتاح: {availableCustomerBalance.toLocaleString()} ج.س
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label className="text-[11px] font-black text-teal-900 block mb-1">
+                                                    المبلغ المخصوم من رصيد العميل (ج.س):
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    max={Math.min(finalTotal, availableCustomerBalance)}
+                                                    value={balanceDeductInput}
+                                                    onChange={(e) => setBalanceDeductInput(e.target.value)}
+                                                    className="h-10 w-full text-sm font-black bg-white border-2 border-teal-400 focus:border-teal-600 rounded-xl px-3 outline-none font-mono text-teal-900"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[11px] font-black text-teal-900 block mb-1">
+                                                    رصيد العميل المتبقي بعد الفاتورة:
+                                                </label>
+                                                <div className="h-10 flex items-center px-3 rounded-xl font-black text-sm font-mono bg-white border border-teal-200 text-emerald-700">
+                                                    {Math.max(0, availableCustomerBalance - directBalanceNum).toLocaleString()} ج.س
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {remainingAmount > 0 && (
+                                            <div className="bg-amber-50 border border-amber-300 rounded-lg p-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950 font-bold">
+                                                <span>
+                                                    المبلغ المخصوم أقل من إجمالي الفاتورة بـ <strong className="font-mono">{remainingAmount.toLocaleString()} ج.س</strong> (سيُقيد كآجل، أو يمكنك إكماله كاش/بنكك).
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSplitBalance(String(directBalanceNum))
+                                                        setPaymentMethod('MULTIPLE')
+                                                    }}
+                                                    className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-black text-[10px] shrink-0"
+                                                >
+                                                    إكمال المتبقي كاش / بنكك (مجزأ) ←
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {/* 2. Discount, Paid Now & Remaining Grid */}
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2086,7 +2230,7 @@ export default function NewSale() {
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="grid grid-cols-3 gap-2">
+                                        <div className={`grid ${availableCustomerBalance > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2`}>
                                             <div>
                                                 <div className="flex justify-between items-center mb-1">
                                                     <label className="text-[11px] font-bold text-slate-600">كاش</label>
@@ -2150,6 +2294,33 @@ export default function NewSale() {
                                                     className="w-full h-9 px-2 bg-white border border-slate-300 rounded-lg text-xs font-black font-mono outline-none focus:border-blue-500"
                                                 />
                                             </div>
+                                            {availableCustomerBalance > 0 && (
+                                                <div>
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <label className="text-[11px] font-bold text-teal-700">خصم من الرصيد</label>
+                                                        {remainingAmount > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const nextBal = Math.min(availableCustomerBalance, splitBalanceNum + remainingAmount)
+                                                                    setSplitBalance(String(nextBal))
+                                                                }}
+                                                                className="text-[10px] font-bold text-teal-700 hover:underline"
+                                                            >
+                                                                +المتاح
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    <input
+                                                        type="number"
+                                                        max={availableCustomerBalance}
+                                                        value={splitBalance}
+                                                        onChange={(e) => setSplitBalance(e.target.value)}
+                                                        placeholder="0"
+                                                        className="w-full h-9 px-2 bg-teal-50/60 border border-teal-300 rounded-lg text-xs font-black font-mono outline-none focus:border-teal-600 text-teal-900"
+                                                    />
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 )}
@@ -2446,7 +2617,7 @@ export default function NewSale() {
                                         <span>
                                             {normalizedPaymentMethod === 'CREDIT'
                                                 ? 'لم يتم إدخال مبالغ مدفوعة بعد — ستُحفظ الفاتورة كـ «بيع آجل بالكامل».'
-                                                : `تم إدخال وسيلة دفع واحدة فقط (${normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'كاش' : 'شيك'}) — ستُصنّف الفاتورة تلقائياً كـ «${normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'نقداً كاش' : 'شيك مصرفي'}» وليس سداداً مجزأً${remainingAmount > 0 ? ` مع تقييد المتبقي (${remainingAmount.toLocaleString()} ج.س) كآجل` : ''}.`}
+                                                : `تم إدخال وسيلة دفع واحدة فقط (${normalizedPaymentMethod === 'CUSTOMER_BALANCE' ? 'خصم من رصيد العميل' : normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'كاش' : 'شيك'}) — ستُصنّف الفاتورة تلقائياً كـ «${normalizedPaymentMethod === 'CUSTOMER_BALANCE' ? 'خصم من رصيد العميل' : normalizedPaymentMethod === 'BANK' ? 'تحويل بنكي' : normalizedPaymentMethod === 'CASH' ? 'نقداً كاش' : 'شيك مصرفي'}» وليس سداداً مجزأً${remainingAmount > 0 ? ` مع تقييد المتبقي (${remainingAmount.toLocaleString()} ج.س) كآجل` : ''}.`}
                                         </span>
                                     </div>
                                 )}
@@ -2509,6 +2680,8 @@ export default function NewSale() {
                                         ? 'bg-rose-700 text-white opacity-90 cursor-not-allowed'
                                         : remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT'
                                         ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                                        : normalizedPaymentMethod === 'CUSTOMER_BALANCE'
+                                        ? 'bg-teal-600 hover:bg-teal-700 text-white'
                                         : normalizedPaymentMethod === 'CASH'
                                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                                         : normalizedPaymentMethod === 'BANK'
@@ -2523,13 +2696,17 @@ export default function NewSale() {
                                 ) : hasBankSplitMismatch ? (
                                     '⛔ مبالغ الإشعارات لا تطابق التحويل البنكي'
                                 ) : remainingAmount > 0 ? (
-                                    normalizedPaymentMethod === 'BANK'
+                                    normalizedPaymentMethod === 'CUSTOMER_BALANCE'
+                                        ? `⏳ خصم من الرصيد (${effectivePaidAmount.toLocaleString()} ج.س) والمتبقي ${remainingAmount.toLocaleString()} ج.س آجل`
+                                        : normalizedPaymentMethod === 'BANK'
                                         ? `⏳ اعتماد تحويل بنكي جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
                                         : normalizedPaymentMethod === 'MULTIPLE'
                                         ? `⏳ اعتماد سداد مجزأ جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
                                         : `⏳ اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
                                 ) : (
-                                    normalizedPaymentMethod === 'CASH'
+                                    normalizedPaymentMethod === 'CUSTOMER_BALANCE'
+                                        ? `💳 اعتماد الخصم من رصيد العميل (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                        : normalizedPaymentMethod === 'CASH'
                                         ? `✓ اعتماد السداد النقدي (${finalTotal.toLocaleString()} ج.س)`
                                         : normalizedPaymentMethod === 'BANK'
                                         ? `💳 اعتماد التحويل البنكي (${effectivePaidAmount.toLocaleString()} ج.س)`

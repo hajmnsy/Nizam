@@ -30,7 +30,15 @@ export async function GET(
                     name: true,
                     phone: true,
                     sales: {
-                        select: { id: true, total: true, paidAmount: true, remainingAmount: true, status: true }
+                        select: {
+                            id: true,
+                            total: true,
+                            paidAmount: true,
+                            remainingAmount: true,
+                            balanceAmount: true,
+                            paymentMethod: true,
+                            status: true
+                        }
                     },
                     deposits: {
                         select: { id: true, amount: true, currency: true, currencyRate: true }
@@ -258,6 +266,7 @@ export async function PUT(
             let nextCashAmount = Math.max(0, parseFloat(json.cashAmount ?? String(originalSale.cashAmount || 0)) || 0)
             let nextBankAmount = Math.max(0, parseFloat(json.bankAmount ?? String(originalSale.bankAmount || 0)) || 0)
             let nextChequeAmount = Math.max(0, parseFloat(json.chequeAmount ?? String(originalSale.chequeAmount || 0)) || 0)
+            let nextBalanceAmount = Math.max(0, parseFloat(json.balanceAmount ?? String((originalSale as any).balanceAmount || 0)) || 0)
 
             let rawPaidAmount = newTotal
             if (targetStatus === 'QUOTATION') {
@@ -265,6 +274,7 @@ export async function PUT(
                 nextCashAmount = 0
                 nextBankAmount = 0
                 nextChequeAmount = 0
+                nextBalanceAmount = 0
             } else {
                 if (json.paidAmount !== undefined && json.paidAmount !== null) {
                     rawPaidAmount = Math.max(0, Math.round(parseFloat(json.paidAmount) || 0))
@@ -276,18 +286,29 @@ export async function PUT(
                     nextCashAmount = rawPaidAmount
                     nextBankAmount = 0
                     nextChequeAmount = 0
+                    nextBalanceAmount = 0
                 } else if (effectivePaymentMethod === 'BANK') {
                     nextBankAmount = rawPaidAmount
                     nextCashAmount = 0
                     nextChequeAmount = 0
+                    nextBalanceAmount = 0
                 } else if (effectivePaymentMethod === 'CHEQUE') {
                     nextChequeAmount = rawPaidAmount
                     nextCashAmount = 0
                     nextBankAmount = 0
+                    nextBalanceAmount = 0
+                } else if (effectivePaymentMethod === 'CUSTOMER_BALANCE') {
+                    const reqBal = nextBalanceAmount > 0 ? Math.round(nextBalanceAmount) : rawPaidAmount
+                    nextBalanceAmount = Math.min(newTotal, Math.max(0, reqBal))
+                    rawPaidAmount = nextBalanceAmount
+                    nextCashAmount = 0
+                    nextBankAmount = 0
+                    nextChequeAmount = 0
                 } else if (effectivePaymentMethod === 'CREDIT') {
                     nextCashAmount = rawPaidAmount
                     nextBankAmount = 0
                     nextChequeAmount = 0
+                    nextBalanceAmount = 0
                 }
 
                 // Reconcile bankAmount from explicit bankTransfers entries so partial receipts NEVER mark an invoice as PAID
@@ -309,14 +330,24 @@ export async function PUT(
 
                 if (effectivePaymentMethod === 'BANK') {
                     rawPaidAmount = Math.round(nextBankAmount)
+                } else if (effectivePaymentMethod === 'CUSTOMER_BALANCE') {
+                    rawPaidAmount = Math.round(nextBalanceAmount)
                 } else if (effectivePaymentMethod === 'MULTIPLE') {
-                    rawPaidAmount = Math.round(nextCashAmount + nextBankAmount + nextChequeAmount)
+                    rawPaidAmount = Math.round(nextCashAmount + nextBankAmount + nextChequeAmount + nextBalanceAmount)
                     const activeChannels =
                         (nextCashAmount > 0 ? 1 : 0) +
                         (nextBankAmount > 0 ? 1 : 0) +
-                        (nextChequeAmount > 0 ? 1 : 0)
+                        (nextChequeAmount > 0 ? 1 : 0) +
+                        (nextBalanceAmount > 0 ? 1 : 0)
                     if (activeChannels === 1) {
-                        effectivePaymentMethod = nextBankAmount > 0 ? 'BANK' : nextCashAmount > 0 ? 'CASH' : 'CHEQUE'
+                        effectivePaymentMethod =
+                            nextBalanceAmount > 0
+                                ? 'CUSTOMER_BALANCE'
+                                : nextBankAmount > 0
+                                ? 'BANK'
+                                : nextCashAmount > 0
+                                ? 'CASH'
+                                : 'CHEQUE'
                     } else if (activeChannels === 0) {
                         effectivePaymentMethod = 'CREDIT'
                     }
@@ -470,6 +501,7 @@ export async function PUT(
                         cashAmount: nextCashAmount,
                         bankAmount: nextBankAmount,
                         chequeAmount: nextChequeAmount,
+                        balanceAmount: nextBalanceAmount,
                         ...(json.bankSender !== undefined && { bankSender: json.bankSender?.trim() || null }),
                         ...(json.bankRecipient !== undefined && { bankRecipient: json.bankRecipient?.trim() || null }),
                         ...(json.chequeNumber !== undefined && { chequeNumber: json.chequeNumber?.trim() || null }),

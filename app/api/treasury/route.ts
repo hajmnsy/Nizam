@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
+import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
 
 export async function GET(request: Request) {
     try {
@@ -53,6 +54,8 @@ export async function GET(request: Request) {
                     bankKey: true,
                     bankName: true,
                     amount: true,
+                    currency: true,
+                    exchangeRate: true,
                     destinationType: true,
                     supplierId: true,
                     supplierName: true,
@@ -81,7 +84,7 @@ export async function GET(request: Request) {
         const todayChequeSales = todaySales.reduce((sum, s) => sum + (s.chequeAmount || 0), 0)
         const todayCashDeposits = todayDeposits
             .filter(d => d.paymentMethod === 'CASH')
-            .reduce((sum, d) => sum + (d.amount || 0), 0)
+            .reduce((sum, d) => sum + getDepositAmountSDG(d), 0)
         const todayTotalExpenses = todayExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
 
         const expectedDrawerCash = Math.round(todayCashSales + todayCashDeposits - todayTotalExpenses)
@@ -90,20 +93,21 @@ export async function GET(request: Request) {
         const supplierDirectMap = new Map<string, { supplierId: number | null; supplierName: string; totalAmount: number; todayAmount: number; count: number }>()
 
         for (const r of allBankReceipts) {
+            const amtSDG = getReceiptAmountSDG(r)
             const isToday = r.createdAt >= todayStart && r.createdAt <= todayEnd
             if (r.destinationType === 'SUPPLIER') {
                 const key = r.supplierId ? `sup-${r.supplierId}` : (r.supplierName || 'مورد')
                 const existing = supplierDirectMap.get(key)
                 if (existing) {
-                    existing.totalAmount += r.amount || 0
-                    if (isToday) existing.todayAmount += r.amount || 0
+                    existing.totalAmount += amtSDG
+                    if (isToday) existing.todayAmount += amtSDG
                     existing.count += 1
                 } else {
                     supplierDirectMap.set(key, {
                         supplierId: r.supplierId ?? null,
                         supplierName: r.supplierName || 'مورد',
-                        totalAmount: r.amount || 0,
-                        todayAmount: isToday ? (r.amount || 0) : 0,
+                        totalAmount: amtSDG,
+                        todayAmount: isToday ? amtSDG : 0,
                         count: 1
                     })
                 }
@@ -112,15 +116,15 @@ export async function GET(request: Request) {
 
             const existing = bankAccountsMap.get(r.bankKey)
             if (existing) {
-                existing.balance += r.amount || 0
-                if (isToday) existing.todayAmount += r.amount || 0
+                existing.balance += amtSDG
+                if (isToday) existing.todayAmount += amtSDG
                 existing.count += 1
             } else {
                 bankAccountsMap.set(r.bankKey, {
                     bankKey: r.bankKey,
                     bankName: r.bankName,
-                    balance: r.amount || 0,
-                    todayAmount: isToday ? (r.amount || 0) : 0,
+                    balance: amtSDG,
+                    todayAmount: isToday ? amtSDG : 0,
                     count: 1
                 })
             }

@@ -395,7 +395,7 @@ export default function SalesList() {
             const dateStr = new Date(sale.createdAt).toLocaleDateString('ar-SD')
             const timeStr = new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })
             const branchName = (sale as any).branch?.name || 'فرع الشركة'
-            const paymentMethodStr = (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : (sale as any).paymentMethod === 'CREDIT' ? 'آجل' : 'نقدي'
+            const paymentMethodStr = (sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? 'خصم من رصيد العميل' : (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : (sale as any).paymentMethod === 'CREDIT' ? 'آجل' : 'نقدي'
             const financialStatusStr = sale.status === 'PAID' ? 'مسددة' : sale.status === 'CREDIT' ? 'آجلة' : 'عرض سعر'
             const deliveryStatusStr = sale.status === 'QUOTATION' ? '-' : (sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام والصرف' : 'بانتظار الاستلام')
             const deliveredByStr = sale.deliveredBy || '-'
@@ -1057,7 +1057,11 @@ export default function SalesList() {
 
                                                 {/* Payment Method Details */}
                                                 <div className="mt-1 flex flex-wrap gap-1">
-                                                    {(sale as any).paymentMethod === 'BANK' ? (
+                                                    {(sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? (
+                                                        <span className="text-[10px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded font-black border border-teal-300">
+                                                            💳 خصم من رصيد العميل
+                                                        </span>
+                                                    ) : (sale as any).paymentMethod === 'BANK' ? (
                                                         <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200/80 flex items-center gap-1">
                                                             <span>بنك: {(sale as any).bankName || 'تحويل'}</span>
                                                             {(sale as any).bankRef && (

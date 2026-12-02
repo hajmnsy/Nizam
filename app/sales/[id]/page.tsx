@@ -15,6 +15,7 @@ import { useParams, useRouter } from 'next/navigation'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import CreditPaymentModal from '@/components/CreditPaymentModal'
 import InvoiceBarcode from '@/components/InvoiceBarcode'
+import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 
 function numberToArabicWords(number: number): string {
     if (number === 0) return 'صفر';
@@ -132,7 +133,7 @@ interface Sale {
         id: number
         name: string
         phone?: string | null
-        sales?: Array<{ id: number; total: number; paidAmount?: number; remainingAmount?: number; status: string }>
+        sales?: Array<{ id: number; total: number; paidAmount?: number; remainingAmount?: number; balanceAmount?: number; paymentMethod?: string; status: string }>
         deposits?: Array<{ id: number; amount: number; currency: string; currencyRate?: number }>
     } | null
     total: number
@@ -195,6 +196,7 @@ interface Sale {
     cashAmount?: number
     bankAmount?: number
     chequeAmount?: number
+    balanceAmount?: number
     createdAt: string
     status: string
     deliveryStatus?: string | null
@@ -513,6 +515,14 @@ export default function InvoiceDetails() {
             recipient: sale.chequeRecipient || '-',
             amount: Number(sale.chequeAmount || sale.paidAmount || sale.total || 0)
         })
+    } else if (sale.paymentMethod === 'CUSTOMER_BALANCE') {
+        paymentRows.push({
+            type: 'خصم من رصيد العميل (أمانات)',
+            refNumber: '-',
+            sender: sale.customer || 'العميل',
+            recipient: 'حساب أمانات العميل',
+            amount: Number(sale.balanceAmount || sale.paidAmount || (sale.status === 'PAID' ? sale.total : 0))
+        })
     } else if (sale.paymentMethod === 'CREDIT') {
         if ((sale.paidAmount || 0) > 0) {
             paymentRows.push({
@@ -524,6 +534,15 @@ export default function InvoiceDetails() {
             })
         }
     } else if (sale.paymentMethod === 'MULTIPLE') {
+        if ((sale.balanceAmount || 0) > 0) {
+            paymentRows.push({
+                type: 'خصم من رصيد العميل (أمانات)',
+                refNumber: '-',
+                sender: sale.customer || 'العميل',
+                recipient: 'حساب أمانات العميل',
+                amount: Number(sale.balanceAmount)
+            })
+        }
         if ((sale.cashAmount || 0) > 0) {
             paymentRows.push({
                 type: 'نقداً (كاش)',
@@ -591,11 +610,12 @@ export default function InvoiceDetails() {
     const remainingCurrency = isForeignCurrency && currencyRate > 0 ? (remainingSDG / currencyRate) : 0
     const overpaidCurrency = isForeignCurrency && currencyRate > 0 ? (overpaidSDG / currencyRate) : 0
 
-    const customerAccountBalance = sale.customerRel ? (() => {
-        const totSales = (sale.customerRel.sales || []).reduce((s, x) => s + (x.total || 0), 0)
-        const totDeposits = (sale.customerRel.deposits || []).reduce((s, d) => s + (d.amount || 0), 0)
-        return totDeposits - totSales
-    })() : null
+    const customerAccountBalance = sale.customerRel
+        ? computeCustomerAccountSummary({
+              deposits: sale.customerRel.deposits || [],
+              sales: sale.customerRel.sales || []
+          }).remainingBalance
+        : null
 
     // Calculate total rows to dynamically optimize print density for a single A4 sheet
     const totalPrintRows = (sale?.items?.length || 0) + (paymentRows?.length || 1);
@@ -1387,6 +1407,8 @@ ${invoiceUrl}
                                     <span className={`text-xs font-black px-2.5 py-0.5 rounded ${
                                         sale.paymentMethod === 'CASH'
                                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                            : sale.paymentMethod === 'CUSTOMER_BALANCE'
+                                            ? 'bg-teal-100 text-teal-900 border border-teal-300'
                                             : sale.paymentMethod === 'BANK'
                                             ? 'bg-blue-100 text-blue-800 border border-blue-300'
                                             : sale.paymentMethod === 'CHEQUE'
@@ -1394,10 +1416,11 @@ ${invoiceUrl}
                                             : 'bg-amber-100 text-amber-800 border border-amber-300'
                                     }`}>
                                         {sale.paymentMethod === 'CASH' && 'نقداً (كاش)'}
+                                        {sale.paymentMethod === 'CUSTOMER_BALANCE' && 'خصم من رصيد العميل'}
                                         {sale.paymentMethod === 'BANK' && (bankTransfersList.length > 1 ? `تحويلات بنكية (${bankTransfersList.length} إشعارات)` : 'تحويل بنكي')}
                                         {sale.paymentMethod === 'CHEQUE' && 'شيك مصرفي'}
                                         {sale.paymentMethod === 'CREDIT' && 'بيع آجل'}
-                                        {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقداً / بنك / شيك)'}
+                                        {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقداً / بنك / رصيد / شيك)'}
                                     </span>
                                 </div>
                                 <div className="text-[11px] font-bold text-slate-600">
@@ -1583,6 +1606,8 @@ ${invoiceUrl}
                                                     <td className="p-1 border border-slate-300 text-center font-bold">
                                                         {p.paymentMethod === 'BANK'
                                                             ? `${p.destinationType === 'SUPPLIER' ? `🏭 لمورد (${p.supplierName || 'مورد'}) — ` : ''}بنكك ${p.bankRef ? `#${p.bankRef}` : ''}`
+                                                            : p.paymentMethod === 'CUSTOMER_BALANCE'
+                                                            ? 'خصم من رصيد العميل'
                                                             : 'كاش'}
                                                     </td>
                                                     <td className="p-1 border border-slate-300 text-center font-mono font-black">{p.amount.toLocaleString()}</td>

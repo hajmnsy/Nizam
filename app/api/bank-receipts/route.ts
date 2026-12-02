@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { normalizeBankRef } from '@/lib/bankReceipt'
+import { getReceiptAmountSDG } from '@/lib/customerBalance'
 
 export async function GET(request: Request) {
     try {
@@ -67,6 +68,8 @@ export async function GET(request: Request) {
                     bankKey: true,
                     bankName: true,
                     amount: true,
+                    currency: true,
+                    exchangeRate: true,
                     destinationType: true,
                     supplierName: true,
                     receiptDate: true
@@ -81,22 +84,23 @@ export async function GET(request: Request) {
         let supplierDirectCount = 0
 
         for (const r of allReceiptsForSummary) {
-            totalAmountSDG += r.amount || 0
+            const amtSDG = getReceiptAmountSDG(r)
+            totalAmountSDG += amtSDG
             if (r.destinationType === 'SUPPLIER') {
-                supplierDirectAmountSDG += r.amount || 0
+                supplierDirectAmountSDG += amtSDG
                 supplierDirectCount += 1
             } else {
-                companyAmountSDG += r.amount || 0
+                companyAmountSDG += amtSDG
             }
             const existing = byBankMap.get(r.bankKey)
             if (existing) {
-                existing.totalAmount += r.amount || 0
+                existing.totalAmount += amtSDG
                 existing.count += 1
             } else {
                 byBankMap.set(r.bankKey, {
                     bankKey: r.bankKey,
                     bankName: r.bankName,
-                    totalAmount: r.amount || 0,
+                    totalAmount: amtSDG,
                     count: 1
                 })
             }

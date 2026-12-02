@@ -78,6 +78,7 @@ model Sale {
   bankAmount             Float                 @default(0)
   supplierTransferAmount Float                 @default(0)
   chequeAmount           Float                 @default(0)
+  balanceAmount          Float                 @default(0)
   bankName         String?
   bankRef          String?
   bankTransfers    String?               @db.Text
@@ -406,23 +407,26 @@ model Customer {
 }
 
 model CustomerDeposit {
-  id            Int                   @id @default(autoincrement())
-  customerId    Int
-  customer      Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  amount        Float
-  currency      String                @default("SDG")
-  currencyRate  Float                 @default(1)
-  paymentMethod String                @default("CASH")
-  bankName      String?
-  bankRef       String?
-  chequeNumber  String?
-  chequeBank    String?
-  description   String?
-  date          DateTime              @default(now())
-  createdAt     DateTime              @default(now())
-  branchId      Int                   @default(1)
-  branch        Branch                @relation(fields: [branchId], references: [id])
-  bankReceipts  BankReceiptRegistry[]
+  id               Int                   @id @default(autoincrement())
+  customerId       Int
+  customer         Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount           Float
+  currency         String                @default("SDG")
+  currencyRate     Float                 @default(1)
+  paymentMethod    String                @default("CASH")
+  bankName         String?
+  bankRef          String?
+  recipientAccount String?
+  senderName       String?
+  receiptImage     String?               @db.Text
+  chequeNumber     String?
+  chequeBank       String?
+  description      String?
+  date             DateTime              @default(now())
+  createdAt        DateTime              @default(now())
+  branchId         Int                   @default(1)
+  branch           Branch                @relation(fields: [branchId], references: [id])
+  bankReceipts     BankReceiptRegistry[]
 
   @@index([customerId])
   @@index([branchId])

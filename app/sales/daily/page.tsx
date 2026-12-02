@@ -30,6 +30,7 @@ interface Sale {
     cashAmount?: number
     bankAmount?: number
     chequeAmount?: number
+    balanceAmount?: number
     status: string
     createdAt: string
     items: SaleItem[]
@@ -91,10 +92,17 @@ export default function DailyReport() {
 
     // Detailed Treasury breakdown calculations
     const totalCashInSafe = sales.reduce((sum, s) => {
+        if (s.paymentMethod === 'CUSTOMER_BALANCE') return sum;
         if (s.cashAmount !== undefined && s.cashAmount !== null && s.cashAmount > 0) return sum + s.cashAmount;
-        if (s.paymentMethod === 'BANK' || s.paymentMethod === 'CHEQUE') return sum;
+        if (s.paymentMethod === 'BANK' || s.paymentMethod === 'CHEQUE' || s.paymentMethod === 'MULTIPLE') return sum;
         if (s.status === 'PAID' && (s.paidAmount === null || s.paidAmount === undefined)) return sum + s.total;
         return sum + (s.paidAmount || 0);
+    }, 0)
+
+    const totalBalanceUsed = sales.reduce((sum, s) => {
+        if (s.balanceAmount !== undefined && s.balanceAmount !== null && s.balanceAmount > 0) return sum + s.balanceAmount;
+        if (s.paymentMethod === 'CUSTOMER_BALANCE') return sum + (s.paidAmount || (s.status === 'PAID' ? s.total : 0));
+        return sum;
     }, 0)
 
     const totalBankTransfer = sales.reduce((sum, s) => {
@@ -290,6 +298,13 @@ export default function DailyReport() {
                                 </div>
                             </div>
 
+                            {totalBalanceUsed > 0 && (
+                                <div className={`mb-6 bg-teal-50 border border-teal-300 px-4 py-3 rounded-xl flex items-center justify-between text-xs font-black text-teal-950 ${!printSummaryBoxes ? 'print:hidden' : ''}`}>
+                                    <span>💳 إجمالي المبيعات المسددة بالخصم من أرصدة وأمانات العملاء (لا تدخل الخزنة النقدية):</span>
+                                    <span className="font-mono text-base text-teal-800">{totalBalanceUsed.toLocaleString()} ج.س</span>
+                                </div>
+                            )}
+
                             <div className="flex flex-col gap-10">
                                 {/* Aggregated Items Table */}
                                 <div className={!printAggregated ? 'print:hidden' : ''}>
@@ -366,14 +381,18 @@ export default function DailyReport() {
                                                 <tr key={s.id} className="border-b border-slate-100">
                                                     <td className="p-3 font-mono font-bold text-slate-700">#{s.invoiceNumber || s.id}</td>
                                                     <td className="p-3">
-                                                        {s.paymentMethod === 'BANK' ? (
+                                                        {s.paymentMethod === 'CUSTOMER_BALANCE' ? (
+                                                            <span className="text-teal-800 bg-teal-50 px-2 py-0.5 rounded text-xs font-bold border border-teal-300">💳 خصم من الرصيد</span>
+                                                        ) : s.paymentMethod === 'BANK' ? (
                                                             <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-xs font-bold border border-blue-200">🏦 بنك</span>
                                                         ) : s.paymentMethod === 'CHEQUE' ? (
                                                             <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded text-xs font-bold border border-purple-200">📑 شيك</span>
                                                         ) : s.paymentMethod === 'MULTIPLE' ? (
-                                                            <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded text-xs font-bold border border-amber-200" title={`كاش: ${s.cashAmount || 0} | بنك: ${s.bankAmount || 0} | شيك: ${s.chequeAmount || 0}`}>
-                                                                🔀 مجزأ (كاش:{s.cashAmount || 0} / بنك:{s.bankAmount || 0} / شيك:{s.chequeAmount || 0})
+                                                            <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded text-xs font-bold border border-amber-200" title={`كاش: ${s.cashAmount || 0} | بنك: ${s.bankAmount || 0} | شيك: ${s.chequeAmount || 0} | رصيد: ${s.balanceAmount || 0}`}>
+                                                                🔀 مجزأ (كاش:{s.cashAmount || 0} / بنك:{s.bankAmount || 0} / شيك:{s.chequeAmount || 0}{s.balanceAmount ? ` / رصيد:${s.balanceAmount}` : ''})
                                                             </span>
+                                                        ) : s.paymentMethod === 'CREDIT' ? (
+                                                            <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-xs font-bold border border-rose-200">⏳ آجل</span>
                                                         ) : (
                                                             <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs font-bold border border-emerald-200">💵 كاش</span>
                                                         )}

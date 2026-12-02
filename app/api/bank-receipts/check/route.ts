@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
+import { getReceiptAmountSDG } from '@/lib/customerBalance'
 
 export async function GET(request: Request) {
     try {
@@ -79,13 +80,16 @@ export async function GET(request: Request) {
                 normalizedRef: primary.normalizedRef,
                 receiptDate: primary.receiptDate,
                 bankName: primary.bankName,
-                amount: primary.amount,
+                amount: getReceiptAmountSDG(primary),
+                rawAmount: primary.amount,
                 currency: primary.currency,
+                exchangeRate: primary.exchangeRate,
                 sourceType: primary.sourceType,
                 saleId: primary.saleId,
                 invoiceNumber: primary.invoiceNumber,
                 customerName: primary.customerName || 'عميل نقدي',
                 senderName: primary.senderName,
+                recipientName: primary.recipientName,
                 branchName: primary.branch?.name || 'الفرع',
                 cashierName: primary.createdBy?.fullName || primary.createdBy?.username || 'النظام',
                 createdAt: primary.createdAt

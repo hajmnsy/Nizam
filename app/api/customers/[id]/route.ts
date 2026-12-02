@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -28,22 +28,14 @@ export async function GET(request: Request, { params }: { params: { id: string }
             return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 })
         }
 
-        const totalSales = customer.sales.reduce((sum, s) => sum + s.total, 0)
-        const totalDeposits = customer.deposits.reduce((sum, d) => sum + d.amount, 0)
-        const remainingBalance = totalDeposits - totalSales
-
-        const depositsByCurrency: Record<string, number> = { SDG: 0, USD: 0, AED: 0 }
-        customer.deposits.forEach(d => {
-            const curr = d.currency || 'SDG'
-            depositsByCurrency[curr] = (depositsByCurrency[curr] || 0) + d.amount
+        const summary = computeCustomerAccountSummary({
+            deposits: customer.deposits,
+            sales: customer.sales
         })
 
         return NextResponse.json({
             ...customer,
-            totalSales,
-            totalDeposits,
-            remainingBalance,
-            depositsByCurrency
+            ...summary
         })
     } catch (error) {
         console.error('Error fetching customer details:', error)

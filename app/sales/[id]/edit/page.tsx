@@ -80,10 +80,11 @@ export default function EditSale() {
     const [paidAmountInput, setPaidAmountInput] = useState<string>('')
     const [currency, setCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [currencyRate, setCurrencyRate] = useState<string>('1')
-    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK' | 'CHEQUE' | 'MULTIPLE'>('CASH')
+    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE'>('CASH')
     const [splitCash, setSplitCash] = useState<string>('')
     const [splitBank, setSplitBank] = useState<string>('')
     const [splitCheque, setSplitCheque] = useState<string>('')
+    const [splitBalance, setSplitBalance] = useState<string>('')
     const [chequeNumber, setChequeNumber] = useState<string>('')
     const [chequeBank, setChequeBank] = useState<string>('')
     const [chequeSender, setChequeSender] = useState<string>('')
@@ -179,6 +180,7 @@ export default function EditSale() {
                 if (saleData.cashAmount !== undefined && saleData.cashAmount !== null) setSplitCash(saleData.cashAmount.toString())
                 if (saleData.bankAmount !== undefined && saleData.bankAmount !== null) setSplitBank(saleData.bankAmount.toString())
                 if (saleData.chequeAmount !== undefined && saleData.chequeAmount !== null) setSplitCheque(saleData.chequeAmount.toString())
+                if (saleData.balanceAmount !== undefined && saleData.balanceAmount !== null) setSplitBalance(saleData.balanceAmount.toString())
                 if (saleData.chequeNumber) setChequeNumber(saleData.chequeNumber)
                 if (saleData.chequeBank) setChequeBank(saleData.chequeBank)
                 if (saleData.chequeSender) setChequeSender(saleData.chequeSender)
@@ -323,11 +325,15 @@ export default function EditSale() {
         let calcCash = 0
         let calcBank = 0
         let calcCheque = 0
+        let calcBalance = 0
         let savedMethod: string = paymentMethod
 
-        if (status === 'CREDIT') {
+        if (status === 'CREDIT' && paymentMethod !== 'CUSTOMER_BALANCE' && paymentMethod !== 'BANK' && paymentMethod !== 'MULTIPLE') {
             calcCash = Math.max(0, Math.round(parseFloat(paidAmountInput) || 0))
             savedMethod = 'CREDIT'
+        } else if (paymentMethod === 'CUSTOMER_BALANCE') {
+            calcBalance = Math.min(Math.round(finalTotal), Math.max(0, Math.round(parseFloat(splitBalance) || parseFloat(paidAmountInput) || finalTotal)))
+            savedMethod = 'CUSTOMER_BALANCE'
         } else if (paymentMethod === 'CASH') {
             calcCash = Math.round(finalTotal)
         } else if (paymentMethod === 'CHEQUE') {
@@ -353,16 +359,17 @@ export default function EditSale() {
                 ? splitBankVal
                 : 0
             calcCheque = Math.max(0, Math.round(parseFloat(splitCheque) || 0))
+            calcBalance = Math.max(0, Math.round(parseFloat(splitBalance) || 0))
 
-            const activeCount = (calcCash > 0 ? 1 : 0) + (calcBank > 0 ? 1 : 0) + (calcCheque > 0 ? 1 : 0)
+            const activeCount = (calcCash > 0 ? 1 : 0) + (calcBank > 0 ? 1 : 0) + (calcCheque > 0 ? 1 : 0) + (calcBalance > 0 ? 1 : 0)
             if (activeCount === 1) {
-                savedMethod = calcBank > 0 ? 'BANK' : calcCash > 0 ? 'CASH' : 'CHEQUE'
+                savedMethod = calcBalance > 0 ? 'CUSTOMER_BALANCE' : calcBank > 0 ? 'BANK' : calcCash > 0 ? 'CASH' : 'CHEQUE'
             } else if (activeCount === 0) {
                 savedMethod = 'CREDIT'
             }
         }
 
-        const finalPaid = Math.round(calcCash + calcBank + calcCheque)
+        const finalPaid = Math.round(calcCash + calcBank + calcCheque + calcBalance)
         const finalStatus: 'PAID' | 'CREDIT' = finalPaid >= finalTotal && finalTotal > 0 ? 'PAID' : 'CREDIT'
         const isBankActive = savedMethod === 'BANK' || (savedMethod === 'MULTIPLE' && calcBank > 0)
 
@@ -414,6 +421,7 @@ export default function EditSale() {
                     cashAmount: calcCash,
                     bankAmount: calcBank,
                     chequeAmount: calcCheque,
+                    balanceAmount: calcBalance,
                     bankName: finalBankName,
                     bankRef: finalBankRef,
                     bankTransfers: JSON.stringify(activeTransfers),
@@ -856,6 +864,17 @@ export default function EditSale() {
                                             }`}
                                         >
                                             مجزأ
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('CUSTOMER_BALANCE')}
+                                            className={`py-1.5 px-1 rounded-lg text-xs font-black transition-all ${
+                                                paymentMethod === 'CUSTOMER_BALANCE'
+                                                    ? 'bg-teal-600 text-white shadow-md'
+                                                    : 'text-teal-800 hover:bg-teal-50'
+                                            }`}
+                                        >
+                                            خصم من الرصيد
                                         </button>
                                     </div>
                                 </div>
