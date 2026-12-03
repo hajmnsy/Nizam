@@ -252,7 +252,7 @@ export default function NewPurchase() {
                                 <span>فاتورة مشتريات وتوريد شحنة جديدة</span>
                             </h1>
                             <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                                استلام وتسعير الشحنات، الخصم من ودائع المصانع، واحتساب تكلفة المخزن وسعر البيع
+                                تسجيل فاتورة الشراء مع المصنع والخصم من الودائع (دخول الكميات الفعلية للمخزون يتم عبر صفحة «الوارد المستلم»)
                             </p>
                         </div>
                     </div>
@@ -636,7 +636,7 @@ export default function NewPurchase() {
                             className="w-full md:w-auto px-10 py-4 bg-purple-600 hover:bg-purple-700 text-white font-black text-base rounded-2xl shadow-xl shadow-purple-500/20 flex justify-center items-center gap-2"
                         >
                             {submitting ? <Loader2 className="animate-spin" /> : <Save size={20} />}
-                            <span>اعتماد الشحنة وتحديث المخزن</span>
+                            <span>حفظ فاتورة المشتريات (بانتظار الوارد المستلم)</span>
                         </Button>
                     </div>
                 </form>

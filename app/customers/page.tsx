@@ -15,7 +15,6 @@ import {
     DollarSign,
     Loader2,
     X,
-    Eye,
     Edit2,
     Trash2,
     Calendar,
@@ -26,10 +25,8 @@ import {
     ShieldCheck,
     AlertTriangle,
     RefreshCw,
-    Camera,
     Building2,
-    ExternalLink,
-    Image as ImageIcon
+    ExternalLink
 } from 'lucide-react'
 import { getDepositAmountSDG, getSaleBalanceDeductedSDG } from '@/lib/customerBalance'
 
@@ -55,10 +52,24 @@ interface Customer {
     deposits?: any[]
 }
 
+interface DepositTransferRow {
+    id: number
+    bankName: string
+    customBankName: string
+    bankRef: string
+    amount: string
+    date: string
+    sender: string
+    recipient: string
+    destinationType: 'COMPANY' | 'SUPPLIER'
+    supplierId: string
+}
+
 interface ReceiptCheckState {
     checking?: boolean
     validFormat?: boolean
     isDuplicate?: boolean
+    intraDuplicate?: boolean
     usedOnDifferentDay?: boolean
     previousDayReceipt?: any
     normalizedRef?: string
@@ -109,53 +120,42 @@ function getTodaySudanStr(): string {
     return new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
 }
 
-async function compressReceiptImage(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => {
-            const img = new window.Image()
-            img.onload = () => {
-                const maxDim = 960
-                let { width, height } = img
-                if (width > maxDim || height > maxDim) {
-                    if (width > height) {
-                        height = Math.round((height * maxDim) / width)
-                        width = maxDim
-                    } else {
-                        width = Math.round((width * maxDim) / height)
-                        height = maxDim
-                    }
-                }
-                const canvas = document.createElement('canvas')
-                canvas.width = width
-                canvas.height = height
-                const ctx = canvas.getContext('2d')
-                if (!ctx) {
-                    resolve(String(reader.result || ''))
-                    return
-                }
-                ctx.fillStyle = '#ffffff'
-                ctx.fillRect(0, 0, width, height)
-                ctx.drawImage(img, 0, 0, width, height)
-                resolve(canvas.toDataURL('image/jpeg', 0.78))
-            }
-            img.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'))
-            img.src = String(reader.result || '')
-        }
-        reader.onerror = () => reject(new Error('تعذر قراءة الملف'))
-        reader.readAsDataURL(file)
-    })
+function normalizeClientRef(val: string): string {
+    const arabic = '٠١٢٣٤٥٦٧٨٩'
+    const eastern = '۰۱۲۳۴۵۶۷۸۹'
+    let out = val || ''
+    for (let i = 0; i < 10; i++) {
+        out = out.replace(new RegExp(arabic[i], 'g'), String(i)).replace(new RegExp(eastern[i], 'g'), String(i))
+    }
+    const digitsOnly = out.replace(/\D/g, '')
+    if (digitsOnly.length >= 5) return digitsOnly.slice(-5)
+    if (digitsOnly.length >= 3) return digitsOnly
+    const alnum = out.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+    return alnum.length >= 5 ? alnum.slice(-5) : alnum
+}
+
+function createTransferRow(defaultDate: string): DepositTransferRow {
+    return {
+        id: Date.now() + Math.floor(Math.random() * 10000),
+        bankName: 'بنك الخرطوم (بنكك)',
+        customBankName: '',
+        bankRef: '',
+        amount: '',
+        date: defaultDate,
+        sender: '',
+        recipient: '',
+        destinationType: 'COMPANY',
+        supplierId: ''
+    }
 }
 
 export default function CustomersPage() {
     const [customers, setCustomers] = useState<Customer[]>([])
+    const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
     const [liveUsdRate, setLiveUsdRate] = useState<number>(0)
     const [liveAedRate, setLiveAedRate] = useState<number>(0)
-
-    // Lightbox for viewing attached receipt images
-    const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null)
 
     const createEmptyAddForm = () => ({
         name: '',
@@ -167,12 +167,7 @@ export default function CustomersPage() {
         depositCurrency: 'SDG',
         depositCurrencyRate: '1',
         depositPaymentMethod: 'CASH',
-        depositBankName: 'بنك الخرطوم (بنكك)',
-        customDepositBankName: '',
-        depositBankRef: '',
         depositRecipientAccount: '',
-        depositSenderName: '',
-        depositReceiptImage: '',
         depositDate: getTodaySudanStr(),
         depositChequeNumber: '',
         depositChequeBank: ''
@@ -183,12 +178,7 @@ export default function CustomersPage() {
         currency: 'SDG',
         currencyRate: '1',
         paymentMethod: 'BANK',
-        bankName: 'بنك الخرطوم (بنكك)',
-        customBankName: '',
-        bankRef: '',
         recipientAccount: '',
-        senderName: '',
-        receiptImage: '',
         chequeNumber: '',
         chequeBank: '',
         description: 'إيداع بالحساب',
@@ -199,7 +189,8 @@ export default function CustomersPage() {
     const [showAddModal, setShowAddModal] = useState(false)
     const [saving, setSaving] = useState(false)
     const [formData, setFormData] = useState(createEmptyAddForm)
-    const [initReceiptCheck, setInitReceiptCheck] = useState<ReceiptCheckState | null>(null)
+    const [initTransfers, setInitTransfers] = useState<DepositTransferRow[]>(() => [createTransferRow(getTodaySudanStr())])
+    const [initChecks, setInitChecks] = useState<Record<number, ReceiptCheckState>>({})
 
     // Edit Customer Modal
     const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
@@ -207,21 +198,26 @@ export default function CustomersPage() {
     // Deposit Modal
     const [depositModalCustomer, setDepositModalCustomer] = useState<Customer | null>(null)
     const [depositData, setDepositData] = useState(createEmptyDepositForm)
+    const [depositTransfers, setDepositTransfers] = useState<DepositTransferRow[]>(() => [createTransferRow(getTodaySudanStr())])
+    const [depositChecks, setDepositChecks] = useState<Record<number, ReceiptCheckState>>({})
     const [savingDeposit, setSavingDeposit] = useState(false)
-    const [depositReceiptCheck, setDepositReceiptCheck] = useState<ReceiptCheckState | null>(null)
 
     // Statement Modal
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
     const [loadingDetails, setLoadingDetails] = useState(false)
     const [customerDetails, setCustomerDetails] = useState<any>(null)
 
-    // Collect previously used receiving accounts for instant autocomplete suggestions
+    // Collect previously used receiving accounts for quick suggestions
     const recentRecipientAccounts = useMemo(() => {
         const set = new Set<string>()
         customers.forEach(c => {
             ;(c.deposits || []).forEach((d: any) => {
                 if (d.recipientAccount && String(d.recipientAccount).trim()) {
-                    set.add(String(d.recipientAccount).trim())
+                    String(d.recipientAccount)
+                        .split('|')
+                        .map(s => s.trim())
+                        .filter(Boolean)
+                        .forEach(a => set.add(a))
                 }
             })
         })
@@ -251,6 +247,12 @@ export default function CustomersPage() {
                 if (data?.aedRate > 0) setLiveAedRate(Number(data.aedRate))
             })
             .catch(() => {})
+        fetch('/api/suppliers', { cache: 'no-store' })
+            .then(res => res.json())
+            .then(list => {
+                if (Array.isArray(list)) setSuppliers(list)
+            })
+            .catch(() => {})
     }, [])
 
     const defaultRateForCurrency = (curr: string): string => {
@@ -259,103 +261,191 @@ export default function CustomersPage() {
         return '1'
     }
 
-    // Reusable bank receipt checker (live & on-demand)
-    const runReceiptCheck = async (
-        ref: string,
-        bank: string,
-        date: string,
-        setter: (state: ReceiptCheckState | null) => void
+    // Single-row manual/auto verifier
+    const verifySingleRow = async (
+        row: DepositTransferRow,
+        allRows: DepositTransferRow[],
+        fallbackDate: string,
+        setChecks: React.Dispatch<React.SetStateAction<Record<number, ReceiptCheckState>>>
     ) => {
-        const cleaned = ref.trim()
-        if (cleaned.length < 3) {
-            setter(null)
+        const norm = normalizeClientRef(row.bankRef)
+        const effDate = row.date || fallbackDate
+        if (!norm || norm.length < 3) {
+            setChecks(prev => {
+                if (!prev[row.id]) return prev
+                const copy = { ...prev }
+                delete copy[row.id]
+                return copy
+            })
             return
         }
-        setter({ checking: true })
+
+        // Intra-deposit duplicate check (same 5 digits + same date across rows)
+        const dupCount = allRows.filter(
+            r => normalizeClientRef(r.bankRef) === norm && (r.date || fallbackDate) === effDate
+        ).length
+        if (dupCount > 1) {
+            setChecks(prev => ({
+                ...prev,
+                [row.id]: {
+                    checking: false,
+                    validFormat: true,
+                    isDuplicate: true,
+                    intraDuplicate: true,
+                    normalizedRef: norm,
+                    receiptDate: effDate
+                }
+            }))
+            return
+        }
+
+        setChecks(prev => ({
+            ...prev,
+            [row.id]: { ...prev[row.id], checking: true, intraDuplicate: false, normalizedRef: norm }
+        }))
+
         try {
+            const bName = row.bankName === 'أخرى (تحديد يدوي)' ? (row.customBankName || 'تحويل بنكي') : row.bankName
             const res = await fetch(
-                `/api/bank-receipts/check?ref=${encodeURIComponent(cleaned)}&bank=${encodeURIComponent(bank)}&date=${encodeURIComponent(date)}`,
+                `/api/bank-receipts/check?ref=${encodeURIComponent(row.bankRef)}&bank=${encodeURIComponent(bName)}&date=${encodeURIComponent(effDate)}`,
                 { cache: 'no-store' }
             )
             const data = await res.json()
             if (res.ok) {
-                setter({
-                    checking: false,
-                    validFormat: data.validFormat,
-                    isDuplicate: data.isDuplicate,
-                    usedOnDifferentDay: data.usedOnDifferentDay,
-                    previousDayReceipt: data.previousDayReceipt,
-                    normalizedRef: data.normalizedRef,
-                    receiptDate: data.receiptDate,
-                    existingReceipt: data.existingReceipt
-                })
+                setChecks(prev => ({
+                    ...prev,
+                    [row.id]: {
+                        checking: false,
+                        validFormat: data.validFormat,
+                        isDuplicate: data.isDuplicate,
+                        intraDuplicate: false,
+                        usedOnDifferentDay: data.usedOnDifferentDay,
+                        previousDayReceipt: data.previousDayReceipt,
+                        normalizedRef: data.normalizedRef,
+                        receiptDate: data.receiptDate,
+                        existingReceipt: data.existingReceipt
+                    }
+                }))
             } else {
-                setter({ checking: false, error: data.error || 'تعذر فحص رقم الإشعار' })
+                setChecks(prev => ({
+                    ...prev,
+                    [row.id]: { checking: false, error: data.error || 'تعذر فحص رقم الإشعار' }
+                }))
             }
         } catch {
-            setter({ checking: false, error: 'تعذر الاتصال بخادم فحص الإشعارات' })
+            setChecks(prev => ({
+                ...prev,
+                [row.id]: { checking: false, error: 'تعذر الاتصال بخادم فحص الإشعارات' }
+            }))
         }
     }
 
-    // Auto-live check for Add Deposit Modal
+    // Auto-live check for Add Deposit Modal rows
     useEffect(() => {
-        if (!depositModalCustomer) {
-            setDepositReceiptCheck(null)
+        if (!depositModalCustomer || depositData.paymentMethod !== 'BANK') {
+            setDepositChecks({})
             return
         }
-        const cleaned = depositData.bankRef.trim()
-        if (cleaned.length < 3) {
-            setDepositReceiptCheck(null)
-            return
-        }
-        const bankLabel =
-            depositData.bankName === 'أخرى (تحديد يدوي)'
-                ? depositData.customBankName || 'تحويل بنكي'
-                : depositData.bankName
-        const timer = setTimeout(() => {
-            runReceiptCheck(cleaned, bankLabel, depositData.date, setDepositReceiptCheck)
-        }, 280)
-        return () => clearTimeout(timer)
-    }, [depositModalCustomer, depositData.bankRef, depositData.bankName, depositData.customBankName, depositData.date])
+        const timers = depositTransfers.map(row =>
+            setTimeout(() => verifySingleRow(row, depositTransfers, depositData.date, setDepositChecks), 260)
+        )
+        return () => timers.forEach(clearTimeout)
+    }, [depositModalCustomer, depositData.paymentMethod, depositData.date, depositTransfers])
 
-    // Auto-live check for Add Customer Initial Deposit
+    // Auto-live check for Add Customer Initial Deposit rows
     useEffect(() => {
-        if (!showAddModal) {
-            setInitReceiptCheck(null)
+        if (!showAddModal || formData.depositPaymentMethod !== 'BANK') {
+            setInitChecks({})
             return
         }
-        const cleaned = formData.depositBankRef.trim()
-        if (cleaned.length < 3) {
-            setInitReceiptCheck(null)
-            return
-        }
-        const bankLabel =
-            formData.depositBankName === 'أخرى (تحديد يدوي)'
-                ? formData.customDepositBankName || 'تحويل بنكي'
-                : formData.depositBankName
-        const timer = setTimeout(() => {
-            runReceiptCheck(cleaned, bankLabel, formData.depositDate, setInitReceiptCheck)
-        }, 280)
-        return () => clearTimeout(timer)
-    }, [showAddModal, formData.depositBankRef, formData.depositBankName, formData.customDepositBankName, formData.depositDate])
+        const timers = initTransfers.map(row =>
+            setTimeout(() => verifySingleRow(row, initTransfers, formData.depositDate, setInitChecks), 260)
+        )
+        return () => timers.forEach(clearTimeout)
+    }, [showAddModal, formData.depositPaymentMethod, formData.depositDate, initTransfers])
+
+    const depositTransfersSum = useMemo(
+        () => Number(depositTransfers.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0).toFixed(2)),
+        [depositTransfers]
+    )
+    const depositHasExplicitAmounts = useMemo(
+        () => depositTransfers.some(r => r.amount.trim() !== '' && !isNaN(parseFloat(r.amount)) && parseFloat(r.amount) > 0),
+        [depositTransfers]
+    )
+    const depositHasBlockingDup = useMemo(
+        () => depositData.paymentMethod === 'BANK' && depositTransfers.some(r => depositChecks[r.id]?.isDuplicate || depositChecks[r.id]?.intraDuplicate),
+        [depositData.paymentMethod, depositTransfers, depositChecks]
+    )
+
+    const initTransfersSum = useMemo(
+        () => Number(initTransfers.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0).toFixed(2)),
+        [initTransfers]
+    )
+    const initHasExplicitAmounts = useMemo(
+        () => initTransfers.some(r => r.amount.trim() !== '' && !isNaN(parseFloat(r.amount)) && parseFloat(r.amount) > 0),
+        [initTransfers]
+    )
+    const initHasBlockingDup = useMemo(
+        () => formData.depositPaymentMethod === 'BANK' && initTransfers.some(r => initChecks[r.id]?.isDuplicate || initChecks[r.id]?.intraDuplicate),
+        [formData.depositPaymentMethod, initTransfers, initChecks]
+    )
+
+    const serializeTransfers = (rows: DepositTransferRow[], fallbackAmount: number, fallbackDate: string, fallbackRecipient: string) => {
+        const hasAnyAmt = rows.some(r => r.amount.trim() !== '' && !isNaN(parseFloat(r.amount)) && parseFloat(r.amount) > 0)
+        return rows.map(r => {
+            const isSup = r.destinationType === 'SUPPLIER' && Boolean(r.supplierId)
+            const supObj = isSup ? suppliers.find(s => String(s.id) === String(r.supplierId)) : null
+            const parsedAmt = parseFloat(r.amount)
+            const amt =
+                !isNaN(parsedAmt) && parsedAmt > 0
+                    ? Number(parsedAmt.toFixed(2))
+                    : !hasAnyAmt && rows.length === 1
+                    ? fallbackAmount
+                    : 0
+            return {
+                bank: r.bankName === 'أخرى (تحديد يدوي)' ? (r.customBankName.trim() || 'تحويل بنكي') : r.bankName,
+                ref: r.bankRef.trim(),
+                amount: amt,
+                date: r.date || fallbackDate,
+                sender: r.sender.trim(),
+                recipient: isSup ? (supObj?.name || '') : (r.recipient.trim() || fallbackRecipient.trim()),
+                destinationType: isSup ? 'SUPPLIER' : 'COMPANY',
+                supplierId: isSup ? parseInt(r.supplierId, 10) : null,
+                supplierName: supObj?.name || null
+            }
+        })
+    }
 
     const handleCreateCustomer = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!formData.name.trim()) return alert('الرجاء إدخال اسم العميل')
-        if (initReceiptCheck?.isDuplicate) {
-            return alert('⛔ رقم الإشعار مكرر في نفس التاريخ — يرجى مراجعته قبل الحفظ!')
+        if (initHasBlockingDup) {
+            return alert('⛔ يوجد إشعار مكرر — يرجى مراجعته قبل الحفظ!')
         }
-        const initAmt = parseFloat(formData.initialDeposit || '0')
+
+        const effectiveInitAmount =
+            formData.depositPaymentMethod === 'BANK' && initHasExplicitAmounts && (initTransfers.length > 1 || !formData.initialDeposit)
+                ? initTransfersSum
+                : parseFloat(formData.initialDeposit || '0') || 0
+
         const initRate = formData.depositCurrency === 'SDG' ? 1 : parseFloat(formData.depositCurrencyRate || '0')
-        if (initAmt > 0 && formData.depositCurrency !== 'SDG' && (!initRate || initRate <= 0)) {
+        if (effectiveInitAmount > 0 && formData.depositCurrency !== 'SDG' && (!initRate || initRate <= 0)) {
             return alert('يرجى إدخال سعر صرف صحيح مقابل الجنيه السوداني')
+        }
+
+        if (effectiveInitAmount > 0 && formData.depositPaymentMethod === 'BANK') {
+            const missingSup = initTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
+            if (missingSup) {
+                return alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد المورد المستفيد أولاً!')
+            }
         }
 
         setSaving(true)
         try {
-            const finalBankName = formData.depositPaymentMethod === 'BANK'
-                ? (formData.depositBankName === 'أخرى (تحديد يدوي)' ? formData.customDepositBankName : formData.depositBankName)
-                : null
+            const serialized =
+                effectiveInitAmount > 0 && formData.depositPaymentMethod === 'BANK'
+                    ? serializeTransfers(initTransfers, effectiveInitAmount, formData.depositDate, formData.depositRecipientAccount)
+                    : []
 
             const payload = {
                 name: formData.name,
@@ -363,15 +453,12 @@ export default function CustomersPage() {
                 company: formData.company,
                 address: formData.address,
                 notes: formData.notes,
-                initialDeposit: formData.initialDeposit,
+                initialDeposit: effectiveInitAmount,
                 depositCurrency: formData.depositCurrency,
                 depositCurrencyRate: initRate || 1,
                 depositPaymentMethod: formData.depositPaymentMethod,
-                depositBankName: finalBankName,
-                depositBankRef: formData.depositBankRef.trim() || null,
+                depositBankTransfers: serialized,
                 depositRecipientAccount: formData.depositRecipientAccount.trim() || null,
-                depositSenderName: formData.depositSenderName.trim() || null,
-                depositReceiptImage: formData.depositReceiptImage || null,
                 depositDate: formData.depositDate,
                 depositChequeNumber: formData.depositChequeNumber,
                 depositChequeBank: formData.depositChequeBank
@@ -386,7 +473,8 @@ export default function CustomersPage() {
             if (res.ok) {
                 setShowAddModal(false)
                 setFormData(createEmptyAddForm())
-                setInitReceiptCheck(null)
+                setInitTransfers([createTransferRow(getTodaySudanStr())])
+                setInitChecks({})
                 fetchCustomers()
             } else {
                 const err = await res.json()
@@ -457,38 +545,65 @@ export default function CustomersPage() {
     }
 
     const openDepositModal = (customer: Customer) => {
+        const today = getTodaySudanStr()
         setDepositModalCustomer(customer)
-        setDepositReceiptCheck(null)
         setDepositData(createEmptyDepositForm())
+        setDepositTransfers([createTransferRow(today)])
+        setDepositChecks({})
     }
 
     const handleAddDeposit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (!depositModalCustomer || !depositData.amount) return
-        if (depositReceiptCheck?.isDuplicate) {
-            return alert('⛔ إشعار مكرر بنفس تاريخ السداد! يرجى التحقق من رقم الإشعار أولاً.')
+        if (!depositModalCustomer) return
+        if (depositHasBlockingDup) {
+            return alert('⛔ يوجد إشعار مكرر بنفس التاريخ! يرجى تصحيح رقم الإشعار أولاً.')
         }
+
+        const effectiveAmount =
+            depositData.paymentMethod === 'BANK' && depositHasExplicitAmounts && (depositTransfers.length > 1 || !depositData.amount)
+                ? depositTransfersSum
+                : parseFloat(depositData.amount || '0') || 0
+
+        if (!effectiveAmount || effectiveAmount <= 0) {
+            return alert('يرجى إدخال مبلغ إيداع صحيح أكبر من صفر')
+        }
+
         const rateNum = depositData.currency === 'SDG' ? 1 : parseFloat(depositData.currencyRate || '0')
         if (depositData.currency !== 'SDG' && (!rateNum || rateNum <= 0)) {
             return alert('يرجى إدخال سعر صرف صحيح مقابل الجنيه السوداني')
         }
 
+        if (depositData.paymentMethod === 'BANK') {
+            const missingSup = depositTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
+            if (missingSup) {
+                return alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى اختيار المورد المستفيد أولاً!')
+            }
+            if (
+                depositTransfers.length > 1 &&
+                depositData.amount.trim() !== '' &&
+                depositHasExplicitAmounts &&
+                Math.abs((parseFloat(depositData.amount) || 0) - depositTransfersSum) > 0.01
+            ) {
+                return alert(
+                    `⛔ مجموع الإشعارات المدخلة (${depositTransfersSum.toLocaleString()}) لا يطابق مبلغ التوريدة المدخل بالأعلى (${(parseFloat(depositData.amount) || 0).toLocaleString()}). يرجى مطابقة المبلغ أو النقر على زر اعتماد مجموع الإشعارات.`
+                )
+            }
+        }
+
         setSavingDeposit(true)
         try {
-            const finalBankName = depositData.paymentMethod === 'BANK'
-                ? (depositData.bankName === 'أخرى (تحديد يدوي)' ? depositData.customBankName : depositData.bankName)
-                : null
+            const serialized =
+                depositData.paymentMethod === 'BANK'
+                    ? serializeTransfers(depositTransfers, effectiveAmount, depositData.date, depositData.recipientAccount)
+                    : []
 
             const payload = {
-                amount: parseFloat(depositData.amount),
+                amount: effectiveAmount,
                 currency: depositData.currency,
                 currencyRate: rateNum || 1,
                 paymentMethod: depositData.paymentMethod,
-                bankName: finalBankName,
-                bankRef: depositData.bankRef.trim() || null,
+                bankTransfers: serialized,
                 recipientAccount: depositData.recipientAccount.trim() || null,
-                senderName: depositData.senderName.trim() || null,
-                receiptImage: depositData.receiptImage || null,
                 chequeNumber: depositData.paymentMethod === 'CHEQUE' ? depositData.chequeNumber : null,
                 chequeBank: depositData.paymentMethod === 'CHEQUE' ? depositData.chequeBank : null,
                 description: depositData.description,
@@ -504,8 +619,9 @@ export default function CustomersPage() {
             if (res.ok) {
                 const targetCustomer = depositModalCustomer
                 setDepositModalCustomer(null)
-                setDepositReceiptCheck(null)
+                setDepositChecks({})
                 setDepositData(createEmptyDepositForm())
+                setDepositTransfers([createTransferRow(getTodaySudanStr())])
                 fetchCustomers()
                 if (selectedCustomer && selectedCustomer.id === targetCustomer.id) {
                     openStatementModal(targetCustomer)
@@ -537,26 +653,12 @@ export default function CustomersPage() {
             })
     }
 
-    const handleReceiptPhotoSelect = async (
-        file: File | null,
-        onDone: (dataUrl: string) => void
-    ) => {
-        if (!file) return
-        try {
-            const compressed = await compressReceiptImage(file)
-            onDone(compressed)
-        } catch (err: any) {
-            alert(err?.message || 'تعذر تحميل صورة الإشعار')
-        }
-    }
-
     const filteredCustomers = customers.filter(c =>
         c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (c.company && c.company.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (c.phone && c.phone.includes(searchTerm))
     )
 
-    // Overall KPI Summaries (Authoritative SDG totals including converted USD/AED deposits!)
     const grandTotalDeposits = customers.reduce((sum, c) => sum + (c.totalDeposits || 0), 0)
     const grandRemainingBalance = customers.reduce((sum, c) => sum + (c.remainingBalance || 0), 0)
     const grandUSDDeposits = customers.reduce((sum, c) => sum + (c.depositsByCurrency?.USD || 0), 0)
@@ -572,31 +674,39 @@ export default function CustomersPage() {
         return Array.from(new Set([...base, ...recentRecipientAccounts]))
     }
 
-    const renderReceiptCheckFeedback = (check: ReceiptCheckState | null) => {
+    const renderRowCheckFeedback = (check?: ReceiptCheckState) => {
         if (!check) return null
         if (check.checking) {
             return (
-                <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 bg-white/80 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 bg-white/80 px-2 py-1 rounded-lg border border-slate-200">
                     <RefreshCw size={12} className="animate-spin text-blue-600" />
-                    <span>جاري فحص رقم الإشعار في سجل الإشعارات لجميع الفروع...</span>
+                    <span>جاري فحص رقم الإشعار في سجل الفروع...</span>
                 </div>
             )
         }
         if (check.error) {
             return (
-                <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded-lg">
+                <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-1 rounded-lg">
                     ⚠️ {check.error}
+                </div>
+            )
+        }
+        if (check.intraDuplicate) {
+            return (
+                <div className="bg-rose-100 border border-rose-400 text-rose-900 rounded-lg p-2 text-[11px] font-black flex items-center gap-1.5">
+                    <AlertTriangle size={14} className="text-rose-700 shrink-0" />
+                    <span>⛔ تم إدخال نفس آخر 5 أرقام ({check.normalizedRef}) بتاريخ ({check.receiptDate}) مرتين داخل هذه التوريدة!</span>
                 </div>
             )
         }
         if (check.isDuplicate && check.existingReceipt) {
             const ex = check.existingReceipt
             return (
-                <div className="bg-rose-600 text-white rounded-xl p-2.5 text-xs space-y-1.5 shadow-sm">
+                <div className="bg-rose-600 text-white rounded-xl p-2 text-xs space-y-1 shadow-sm">
                     <div className="flex items-center justify-between gap-2 font-black flex-wrap">
                         <span className="flex items-center gap-1.5">
-                            <AlertTriangle size={15} />
-                            <span>🚨 إشعار مكرر بتاريخ ({ex.receiptDate}) — آخر 5 أرقام ({ex.normalizedRef})!</span>
+                            <AlertTriangle size={14} />
+                            <span>🚨 إشعار مكرر بتاريخ ({ex.receiptDate}) — ({ex.normalizedRef})!</span>
                         </span>
                         {ex.saleId && (
                             <Link
@@ -609,28 +719,27 @@ export default function CustomersPage() {
                             </Link>
                         )}
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px] bg-rose-950/35 p-2 rounded-lg font-bold">
+                    <div className="grid grid-cols-2 gap-1 text-[10px] bg-rose-950/35 p-1.5 rounded-lg font-bold">
                         <span>العميل: {ex.customerName}</span>
                         <span>المبلغ: {Math.round(Number(ex.amount || 0)).toLocaleString()} ج.س</span>
                         <span>البنك: {ex.bankName}</span>
                         <span>الفرع: {ex.branchName}</span>
-                        {ex.recipientName && <span className="col-span-2">الحساب المستلم: {ex.recipientName}</span>}
                     </div>
                 </div>
             )
         }
         if (check.validFormat && !check.isDuplicate) {
             return (
-                <div className="bg-emerald-50 border border-emerald-400 text-emerald-900 rounded-xl p-2 text-[11px] font-black space-y-0.5">
+                <div className="bg-emerald-50 border border-emerald-400 text-emerald-900 rounded-lg px-2.5 py-1.5 text-[11px] font-black space-y-0.5">
                     <div className="flex items-center gap-1.5">
-                        <ShieldCheck size={15} className="text-emerald-600 shrink-0" />
+                        <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
                         <span>
-                            ✓ إشعار سليم ومتاح لتاريخ ({check.receiptDate}) — آخر 5 أرقام المعتمدة: ({check.normalizedRef})
+                            ✓ إشعار سليم لتاريخ ({check.receiptDate}) — ({check.normalizedRef})
                         </span>
                     </div>
                     {check.usedOnDifferentDay && check.previousDayReceipt && (
                         <div className="text-[10px] text-amber-800 font-bold pr-5">
-                            ملاحظة: وردت نفس الأرقام في يوم سابق ({check.previousDayReceipt.receiptDate}) وهذا مسموح طالما التاريخ مختلف.
+                            ملاحظة: وردت في يوم سابق ({check.previousDayReceipt.receiptDate}) وهذا مسموح لتغير التاريخ.
                         </div>
                     )}
                 </div>
@@ -639,10 +748,296 @@ export default function CustomersPage() {
         return null
     }
 
-    const renderPaymentMethodLabel = (s: any) => {
-        if (s.paymentMethod === 'CUSTOMER_BALANCE') {
-            return '💳 خصم من رصيد العميل'
+    const renderBankTransfersEditor = (params: {
+        rows: DepositTransferRow[]
+        setRows: React.Dispatch<React.SetStateAction<DepositTransferRow[]>>
+        checks: Record<number, ReceiptCheckState>
+        setChecks: React.Dispatch<React.SetStateAction<Record<number, ReceiptCheckState>>>
+        defaultDate: string
+        currency: string
+        mainAmount: string
+        onSyncMainAmount: (sum: number) => void
+        datalistId: string
+    }) => {
+        const { rows, setRows, checks, setChecks, defaultDate, currency, mainAmount, onSyncMainAmount, datalistId } = params
+        const rowsSum = Number(rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0).toFixed(2))
+        const hasAnyAmt = rows.some(r => r.amount.trim() !== '' && !isNaN(parseFloat(r.amount)) && parseFloat(r.amount) > 0)
+        const mainNum = parseFloat(mainAmount || '0') || 0
+        const hasMismatch = rows.length > 1 && hasAnyAmt && mainNum > 0 && Math.abs(mainNum - rowsSum) > 0.01
+        const currLabel = currency === 'USD' ? 'USD' : currency === 'AED' ? 'د.إ' : 'ج.س'
+
+        const updateRow = (id: number, field: keyof DepositTransferRow, value: string) => {
+            setRows(prev => prev.map(r => (r.id === id ? { ...r, [field]: value } : r)))
         }
+
+        const addRow = () => {
+            setRows(prev => [...prev, createTransferRow(defaultDate)])
+        }
+
+        const removeRow = (id: number) => {
+            if (rows.length <= 1) return
+            setRows(prev => prev.filter(r => r.id !== id))
+            setChecks(prev => {
+                const copy = { ...prev }
+                delete copy[id]
+                return copy
+            })
+        }
+
+        return (
+            <div className="bg-blue-50/80 border border-blue-200 p-3 rounded-2xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
+                        <ShieldCheck size={15} className="text-blue-600" />
+                        <span>إشعارات التوريدة البنكية ({rows.length}) — فحص فوري + تحويل لمورد</span>
+                    </span>
+                    <button
+                        type="button"
+                        onClick={addRow}
+                        className="text-[11px] font-black text-blue-800 bg-white border border-blue-300 hover:bg-blue-100 px-2.5 py-1 rounded-xl shadow-2xs flex items-center gap-1 transition-colors"
+                    >
+                        <Plus size={13} />
+                        <span>إضافة إشعار آخر</span>
+                    </button>
+                </div>
+
+                <datalist id={datalistId}>
+                    {getReceivingAccountSuggestions('BANK').map(acc => (
+                        <option key={acc} value={acc} />
+                    ))}
+                </datalist>
+
+                <div className="space-y-2.5">
+                    {rows.map((row, idx) => {
+                        const st = checks[row.id]
+                        const isDup = Boolean(st?.isDuplicate || st?.intraDuplicate)
+                        const isClean = Boolean(st?.validFormat && !st?.checking && !isDup)
+
+                        return (
+                            <div
+                                key={row.id}
+                                className={`p-2.5 rounded-xl border space-y-2 transition-all text-xs ${
+                                    isDup
+                                        ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500/20'
+                                        : row.destinationType === 'SUPPLIER'
+                                        ? 'bg-purple-50/80 border-purple-400'
+                                        : isClean
+                                        ? 'bg-emerald-50/50 border-emerald-400'
+                                        : 'bg-white border-blue-200'
+                                }`}
+                            >
+                                {/* Row Header: Destination Selector (Company vs Direct-to-Supplier) + Delete */}
+                                <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-slate-200/80">
+                                    <span className="text-[10px] font-black text-slate-600">إشعار #{idx + 1} — وجهة التحويل:</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    updateRow(row.id, 'destinationType', 'COMPANY')
+                                                    updateRow(row.id, 'supplierId', '')
+                                                }}
+                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
+                                                    row.destinationType !== 'SUPPLIER'
+                                                        ? 'bg-blue-600 text-white shadow-2xs'
+                                                        : 'text-slate-600 hover:bg-white'
+                                                }`}
+                                            >
+                                                🏢 حساب الشركة
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateRow(row.id, 'destinationType', 'SUPPLIER')}
+                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
+                                                    row.destinationType === 'SUPPLIER'
+                                                        ? 'bg-purple-600 text-white shadow-2xs'
+                                                        : 'text-purple-800 hover:bg-purple-100'
+                                                }`}
+                                            >
+                                                🏭 حساب مورد لنا
+                                            </button>
+                                        </div>
+                                        {rows.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeRow(row.id)}
+                                                className="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50"
+                                                title="حذف هذا الإشعار"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Destination Details: Supplier Dropdown OR Company Receiving Account */}
+                                {row.destinationType === 'SUPPLIER' ? (
+                                    <div className="bg-purple-100/70 border border-purple-300 rounded-lg p-2 space-y-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-1">
+                                            <label className="text-[10px] font-black text-purple-950">
+                                                المورد المستفيد من التحويل المباشر *:
+                                            </label>
+                                            <span className="text-[9.5px] font-bold text-purple-800">
+                                                يُضاف لرصيد العميل ويُقيد تلقائياً بحساب المورد ولا يدخل بنك الشركة
+                                            </span>
+                                        </div>
+                                        <select
+                                            value={row.supplierId}
+                                            onChange={(e) => updateRow(row.id, 'supplierId', e.target.value)}
+                                            className="w-full h-9 text-xs font-black px-2 bg-white border-2 border-purple-300 focus:border-purple-600 rounded-lg outline-none text-purple-950"
+                                        >
+                                            <option value="">-- اختر المورد / المصنع المحوَّل لحسابه --</option>
+                                            {suppliers.map(sup => (
+                                                <option key={sup.id} value={sup.id}>
+                                                    {sup.name}{sup.company ? ` (${sup.company})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {suppliers.length === 0 && (
+                                            <p className="text-[10px] text-rose-700 font-bold">
+                                                لا يوجد موردون مسجلون بعد — أضف المورد أولاً من صفحة «الموردين».
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                            الحساب المستلم (حساب الشركة):
+                                        </label>
+                                        <input
+                                            type="text"
+                                            list={datalistId}
+                                            value={row.recipient}
+                                            onChange={(e) => updateRow(row.id, 'recipient', e.target.value)}
+                                            placeholder="مثال: حساب المصنع - بنك الخرطوم (بنكك)..."
+                                            className="w-full h-8 border border-slate-300 rounded-lg px-2.5 bg-slate-50 focus:bg-white text-xs font-bold outline-none focus:border-blue-500"
+                                        />
+                                    </div>
+                                )}
+
+                                {/* Bank, Ref + Check Button, Amount, Date */}
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                    <div className="sm:col-span-5">
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">البنك / التطبيق</label>
+                                        <select
+                                            value={row.bankName}
+                                            onChange={(e) => updateRow(row.id, 'bankName', e.target.value)}
+                                            className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-bold outline-none"
+                                        >
+                                            {POPULAR_BANKS.map(b => (
+                                                <option key={b} value={b}>{b}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="sm:col-span-4">
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">المبلغ ({currLabel})</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            value={row.amount}
+                                            onChange={(e) => updateRow(row.id, 'amount', e.target.value)}
+                                            placeholder={rows.length === 1 && mainAmount ? mainAmount : '0'}
+                                            className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-black font-mono outline-none focus:border-blue-500"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-3">
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">تاريخ السداد</label>
+                                        <input
+                                            type="date"
+                                            value={row.date}
+                                            onChange={(e) => updateRow(row.id, 'date', e.target.value)}
+                                            className="w-full h-9 border border-slate-300 rounded-lg px-1.5 bg-slate-50 focus:bg-white text-[11px] font-bold font-mono outline-none"
+                                        />
+                                    </div>
+                                </div>
+
+                                {row.bankName === 'أخرى (تحديد يدوي)' && (
+                                    <Input
+                                        value={row.customBankName}
+                                        onChange={(e) => updateRow(row.id, 'customBankName', e.target.value)}
+                                        placeholder="اكتب اسم البنك يدوياً..."
+                                        className="h-8 text-xs font-bold bg-white"
+                                    />
+                                )}
+
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                    <div className="sm:col-span-7">
+                                        <label className="block text-[10px] font-black text-blue-950 mb-0.5">
+                                            رقم الإشعار (آخر 5 أرقام أو الرقم الكامل):
+                                        </label>
+                                        <div className="flex gap-1">
+                                            <input
+                                                type="text"
+                                                value={row.bankRef}
+                                                onChange={(e) => updateRow(row.id, 'bankRef', e.target.value)}
+                                                placeholder="مثال: 04821"
+                                                className={`flex-1 h-9 px-2.5 border rounded-lg text-xs font-black font-mono outline-none ${
+                                                    isDup
+                                                        ? 'bg-white border-rose-500 text-rose-800'
+                                                        : isClean
+                                                        ? 'bg-white border-emerald-500 text-emerald-900'
+                                                        : 'bg-slate-50 border-slate-300 focus:bg-white focus:border-blue-500'
+                                                }`}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => verifySingleRow(row, rows, defaultDate, setChecks)}
+                                                disabled={row.bankRef.trim().length < 3 || Boolean(st?.checking)}
+                                                className="h-9 px-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black shrink-0 disabled:opacity-50 flex items-center gap-1"
+                                            >
+                                                <ShieldCheck size={13} />
+                                                <span>فحص</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div className="sm:col-span-5">
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">اسم المحوّل (اختياري)</label>
+                                        <input
+                                            type="text"
+                                            value={row.sender}
+                                            onChange={(e) => updateRow(row.id, 'sender', e.target.value)}
+                                            placeholder="اسم المرسل..."
+                                            className="w-full h-9 px-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white text-xs font-bold outline-none"
+                                        />
+                                    </div>
+                                </div>
+
+                                {renderRowCheckFeedback(st)}
+                            </div>
+                        )
+                    })}
+                </div>
+
+                {/* Live Multi-Receipt Summary & Sync */}
+                {rows.length > 1 && (
+                    <div className={`p-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                        hasMismatch
+                            ? 'bg-amber-50 border-amber-400 text-amber-950'
+                            : 'bg-white border-blue-200 text-blue-950'
+                    }`}>
+                        <span className="font-black">
+                            مجموع مبالغ الإشعارات ({rows.length} إشعارات):{' '}
+                            <strong className="font-mono text-sm text-emerald-700">
+                                {rowsSum.toLocaleString()} {currLabel}
+                            </strong>
+                        </span>
+                        {hasAnyAmt && Math.abs(mainNum - rowsSum) > 0.01 && (
+                            <button
+                                type="button"
+                                onClick={() => onSyncMainAmount(rowsSum)}
+                                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black"
+                            >
+                                اعتماد المجموع ({rowsSum.toLocaleString()}) كمبلغ للتوريدة
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
+        )
+    }
+
+    const renderPaymentMethodLabel = (s: any) => {
+        if (s.paymentMethod === 'CUSTOMER_BALANCE') return '💳 خصم من رصيد العميل'
         if (s.paymentMethod === 'BANK') {
             return `تحويل بنكي (${s.bankName || 'بنك'}${s.bankRef ? ` - إشعار #${s.bankRef}` : ''})`
         }
@@ -654,9 +1049,7 @@ export default function CustomersPage() {
                 ? `مجزأ (خصم رصيد ${Number(s.balanceAmount).toLocaleString()} + أخرى)`
                 : 'سداد مجزأ'
         }
-        if (s.paymentMethod === 'CREDIT') {
-            return 'بيع آجل'
-        }
+        if (s.paymentMethod === 'CREDIT') return 'بيع آجل'
         return 'نقداً كاش (خزينة)'
     }
 
@@ -673,14 +1066,16 @@ export default function CustomersPage() {
                             إدارة حسابات العملاء والإيداعات
                         </h1>
                         <p className="text-slate-500 font-medium text-sm mt-1">
-                            متابعة ودائع وأمانات العملاء بالعملات (جنيه / دولار / درهم) بسعر الصرف الفعلي، فحص الإشعارات، وكشف الحساب بدقة.
+                            متابعة ودائع وأمانات العملاء بالعملات (جنيه / دولار / درهم)، تعدد الإشعارات، التحويل المباشر لحساب الموردين، وكشف الحساب بدقة.
                         </p>
                     </div>
 
                     <Button
                         onClick={() => {
+                            const today = getTodaySudanStr()
                             setFormData(createEmptyAddForm())
-                            setInitReceiptCheck(null)
+                            setInitTransfers([createTransferRow(today)])
+                            setInitChecks({})
                             setShowAddModal(true)
                         }}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-emerald-500/20"
@@ -869,7 +1264,7 @@ export default function CustomersPage() {
                                                             onClick={() => openDepositModal(customer)}
                                                             size="sm"
                                                             className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-emerald-200/60 shadow-sm flex items-center gap-1"
-                                                            title="تسجيل إيداع مالي جديد للعميل"
+                                                            title="تسجيل إيداع / توريدة جديدة للعميل"
                                                         >
                                                             <Wallet size={14} />
                                                             <span>+ إيداع</span>
@@ -910,7 +1305,7 @@ export default function CustomersPage() {
                 {/* Add Customer Modal */}
                 {showAddModal && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-xl bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
+                        <Card className="w-full max-w-2xl bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Users className="text-emerald-600" size={24} />
@@ -971,7 +1366,7 @@ export default function CustomersPage() {
                                         إيداع رصيد وأمانة افتتاحية (اختياري)
                                     </span>
 
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                         <div>
                                             <label className="block text-[11px] font-bold text-slate-700 mb-1">العملة</label>
                                             <select
@@ -984,7 +1379,7 @@ export default function CustomersPage() {
                                                         depositCurrencyRate: defaultRateForCurrency(curr)
                                                     }))
                                                 }}
-                                                className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none"
+                                                className="w-full h-10 border border-slate-300 rounded-xl px-2.5 bg-white text-xs font-bold outline-none"
                                             >
                                                 <option value="SDG">جنيه سوداني (SDG)</option>
                                                 <option value="USD">دولار أمريكي (USD $)</option>
@@ -1000,6 +1395,19 @@ export default function CustomersPage() {
                                                 onChange={(e) => setFormData(prev => ({ ...prev, initialDeposit: e.target.value }))}
                                                 placeholder="0.00"
                                                 className="h-10 font-bold text-xs font-mono bg-white text-emerald-700"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-700 mb-1">تاريخ السداد</label>
+                                            <Input
+                                                type="date"
+                                                value={formData.depositDate}
+                                                onChange={(e) => {
+                                                    const nd = e.target.value
+                                                    setFormData(prev => ({ ...prev, depositDate: nd }))
+                                                    setInitTransfers(prev => prev.map(r => ({ ...r, date: r.date === formData.depositDate ? nd : r.date })))
+                                                }}
+                                                className="h-10 text-xs font-bold font-mono bg-white"
                                             />
                                         </div>
                                     </div>
@@ -1018,152 +1426,59 @@ export default function CustomersPage() {
                                                 className="h-9 font-black text-xs font-mono bg-slate-50"
                                             />
                                             <p className="text-[11px] text-emerald-800 font-black font-mono">
-                                                يعادل بالجنيه: {Math.round((parseFloat(formData.initialDeposit) || 0) * (parseFloat(formData.depositCurrencyRate) || 0)).toLocaleString()} ج.س
+                                                يعادل بالجنيه: {Math.round((parseFloat(formData.initialDeposit) || initTransfersSum || 0) * (parseFloat(formData.depositCurrencyRate) || 0)).toLocaleString()} ج.س
                                             </p>
                                         </div>
                                     )}
 
-                                    {parseFloat(formData.initialDeposit || '0') > 0 && (
+                                    {(parseFloat(formData.initialDeposit || '0') > 0 || (formData.depositPaymentMethod === 'BANK' && initHasExplicitAmounts)) && (
                                         <div className="space-y-3 pt-1 border-t border-emerald-200">
-                                            <div className="grid grid-cols-2 gap-2.5">
-                                                <div>
-                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">طريقة الإيداع</label>
-                                                    <select
-                                                        value={formData.depositPaymentMethod}
-                                                        onChange={(e) => setFormData(prev => ({ ...prev, depositPaymentMethod: e.target.value }))}
-                                                        className="w-full h-10 border border-slate-300 rounded-xl px-2.5 bg-white text-xs font-bold outline-none"
-                                                    >
-                                                        <option value="CASH">نقداً كاش</option>
-                                                        <option value="BANK">تحويل بنكي (بإشعار)</option>
-                                                        <option value="CHEQUE">شيك مصرفي</option>
-                                                    </select>
-                                                </div>
-                                                <div>
-                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">تاريخ السداد / الإيداع</label>
-                                                    <Input
-                                                        type="date"
-                                                        value={formData.depositDate}
-                                                        onChange={(e) => setFormData(prev => ({ ...prev, depositDate: e.target.value }))}
-                                                        className="h-10 text-xs font-bold font-mono bg-white"
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* Receiving Account */}
                                             <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                                    الحساب المستلم (حساب البنك أو الخزينة المستلمة)
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    list="init-receiving-accounts"
-                                                    value={formData.depositRecipientAccount}
-                                                    onChange={(e) => setFormData(prev => ({ ...prev, depositRecipientAccount: e.target.value }))}
-                                                    placeholder="اختر أو اكتب اسم/رقم الحساب المستلم..."
-                                                    className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none focus:border-emerald-500"
-                                                />
-                                                <datalist id="init-receiving-accounts">
-                                                    {getReceivingAccountSuggestions(formData.depositPaymentMethod).map(acc => (
-                                                        <option key={acc} value={acc} />
-                                                    ))}
-                                                </datalist>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">طريقة الإيداع</label>
+                                                <select
+                                                    value={formData.depositPaymentMethod}
+                                                    onChange={(e) => setFormData(prev => ({ ...prev, depositPaymentMethod: e.target.value }))}
+                                                    className="w-full h-10 border border-slate-300 rounded-xl px-2.5 bg-white text-xs font-bold outline-none"
+                                                >
+                                                    <option value="CASH">نقداً كاش</option>
+                                                    <option value="BANK">تحويل بنكي (إشعار واحد أو أكثر / لمورد)</option>
+                                                    <option value="CHEQUE">شيك مصرفي</option>
+                                                </select>
                                             </div>
 
-                                            {formData.depositPaymentMethod === 'BANK' && (
-                                                <div className="bg-blue-50/80 border border-blue-200 p-3 rounded-xl space-y-2.5">
-                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                        <div>
-                                                            <label className="block text-[10px] font-bold text-slate-700 mb-1">اسم البنك</label>
-                                                            <select
-                                                                value={formData.depositBankName}
-                                                                onChange={(e) => setFormData(prev => ({ ...prev, depositBankName: e.target.value }))}
-                                                                className="w-full h-9 border border-blue-300 rounded-lg px-2 bg-white text-xs font-bold outline-none"
-                                                            >
-                                                                {POPULAR_BANKS.map(b => (
-                                                                    <option key={b} value={b}>{b}</option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-[10px] font-bold text-slate-700 mb-1">اسم المحوّل (اختياري)</label>
-                                                            <Input
-                                                                value={formData.depositSenderName}
-                                                                onChange={(e) => setFormData(prev => ({ ...prev, depositSenderName: e.target.value }))}
-                                                                placeholder="اسم المرسل..."
-                                                                className="h-9 text-xs font-bold bg-white"
-                                                            />
-                                                        </div>
-                                                    </div>
-
-                                                    {formData.depositBankName === 'أخرى (تحديد يدوي)' && (
-                                                        <Input
-                                                            value={formData.customDepositBankName}
-                                                            onChange={(e) => setFormData(prev => ({ ...prev, customDepositBankName: e.target.value }))}
-                                                            placeholder="اكتب اسم البنك..."
-                                                            className="h-9 text-xs font-bold bg-white"
-                                                        />
-                                                    )}
-
-                                                    <div>
-                                                        <label className="block text-[10px] font-black text-blue-950 mb-1">
-                                                            رقم الإشعار (آخر 5 أرقام أو الرقم الكامل) — مع فحص فوري:
-                                                        </label>
-                                                        <div className="flex gap-1.5">
-                                                            <Input
-                                                                value={formData.depositBankRef}
-                                                                onChange={(e) => setFormData(prev => ({ ...prev, depositBankRef: e.target.value }))}
-                                                                placeholder="مثال: 04821"
-                                                                className="h-9 text-xs font-black bg-white font-mono flex-1"
-                                                            />
-                                                            <Button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    const b = formData.depositBankName === 'أخرى (تحديد يدوي)' ? (formData.customDepositBankName || 'تحويل بنكي') : formData.depositBankName
-                                                                    runReceiptCheck(formData.depositBankRef, b, formData.depositDate, setInitReceiptCheck)
-                                                                }}
-                                                                className="h-9 px-3 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black rounded-lg shrink-0 flex items-center gap-1"
-                                                            >
-                                                                <ShieldCheck size={14} />
-                                                                <span>فحص الإشعار</span>
-                                                            </Button>
-                                                        </div>
-                                                    </div>
-
-                                                    {renderReceiptCheckFeedback(initReceiptCheck)}
-
-                                                    {/* Optional Receipt Photo Attachment */}
-                                                    <div className="flex items-center justify-between gap-2 pt-1">
-                                                        <label className="inline-flex items-center gap-1.5 text-[11px] font-black text-blue-800 bg-white border border-blue-300 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg cursor-pointer">
-                                                            <Camera size={14} />
-                                                            <span>{formData.depositReceiptImage ? 'تغيير صورة الإشعار' : 'إرفاق صورة الإشعار (اختياري)'}</span>
-                                                            <input
-                                                                type="file"
-                                                                accept="image/*"
-                                                                className="hidden"
-                                                                onChange={(e) => handleReceiptPhotoSelect(e.target.files?.[0] || null, (src) => setFormData(prev => ({ ...prev, depositReceiptImage: src })))}
-                                                            />
-                                                        </label>
-                                                        {formData.depositReceiptImage && (
-                                                            <div className="flex items-center gap-1.5">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setPreviewImage({ src: formData.depositReceiptImage, title: 'معاينة صورة الإشعار' })}
-                                                                    className="text-[11px] font-black text-emerald-700 hover:underline flex items-center gap-1"
-                                                                >
-                                                                    <Eye size={13} /> معاينة
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setFormData(prev => ({ ...prev, depositReceiptImage: '' }))}
-                                                                    className="text-[11px] font-bold text-rose-600 hover:underline"
-                                                                >
-                                                                    حذف
-                                                                </button>
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                            {formData.depositPaymentMethod !== 'BANK' && (
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                                        الحساب المستلم (الخزينة المستلمة)
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        list="init-cash-accounts"
+                                                        value={formData.depositRecipientAccount}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, depositRecipientAccount: e.target.value }))}
+                                                        placeholder="اختر أو اكتب اسم الخزينة المستلمة..."
+                                                        className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none"
+                                                    />
+                                                    <datalist id="init-cash-accounts">
+                                                        {getReceivingAccountSuggestions(formData.depositPaymentMethod).map(acc => (
+                                                            <option key={acc} value={acc} />
+                                                        ))}
+                                                    </datalist>
                                                 </div>
                                             )}
+
+                                            {formData.depositPaymentMethod === 'BANK' &&
+                                                renderBankTransfersEditor({
+                                                    rows: initTransfers,
+                                                    setRows: setInitTransfers,
+                                                    checks: initChecks,
+                                                    setChecks: setInitChecks,
+                                                    defaultDate: formData.depositDate,
+                                                    currency: formData.depositCurrency,
+                                                    mainAmount: formData.initialDeposit,
+                                                    onSyncMainAmount: (sum) => setFormData(prev => ({ ...prev, initialDeposit: String(sum) })),
+                                                    datalistId: 'init-bank-accounts-list'
+                                                })}
 
                                             {formData.depositPaymentMethod === 'CHEQUE' && (
                                                 <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200">
@@ -1211,10 +1526,10 @@ export default function CustomersPage() {
                                     </Button>
                                     <Button
                                         type="submit"
-                                        disabled={saving || Boolean(initReceiptCheck?.isDuplicate)}
+                                        disabled={saving || initHasBlockingDup}
                                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md disabled:opacity-50"
                                     >
-                                        {saving ? 'جاري الحفظ...' : initReceiptCheck?.isDuplicate ? '⛔ إشعار مكرر' : 'حفظ العميل'}
+                                        {saving ? 'جاري الحفظ...' : initHasBlockingDup ? '⛔ إشعار مكرر' : 'حفظ العميل'}
                                     </Button>
                                 </div>
                             </form>
@@ -1310,15 +1625,15 @@ export default function CustomersPage() {
                     </div>
                 )}
 
-                {/* Add Deposit Modal (تسجيل إيداع لعميل — مع إشعار وفحص وتاريخ سداد وحساب مستلم) */}
+                {/* Add Deposit Modal (توريدة / إيداع لعميل — متعدد الإشعارات + فحص + تحويل مباشر لمورد + تاريخ السداد + الحساب المستلم) */}
                 {depositModalCustomer && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+                        <Card className="w-full max-w-2xl bg-white rounded-3xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <div>
                                     <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                         <Wallet className="text-emerald-600" size={24} />
-                                        تسجيل إيداع لـ: {depositModalCustomer.name}
+                                        تسجيل توريدة / إيداع لـ: {depositModalCustomer.name}
                                     </h3>
                                     <p className="text-[11px] font-bold text-slate-500 mt-0.5">
                                         الرصيد الحالي: <strong className="font-mono text-emerald-700">{depositModalCustomer.remainingBalance.toLocaleString()} ج.س</strong>
@@ -1352,14 +1667,14 @@ export default function CustomersPage() {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">المبلغ المودع *</label>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">إجمالي مبلغ التوريدة *</label>
                                         <Input
                                             type="number"
                                             step="any"
                                             value={depositData.amount}
                                             onChange={(e) => setDepositData(prev => ({ ...prev, amount: e.target.value }))}
-                                            required
-                                            placeholder="0.00"
+                                            required={depositData.paymentMethod !== 'BANK' || !depositHasExplicitAmounts}
+                                            placeholder={depositHasExplicitAmounts ? String(depositTransfersSum) : '0.00'}
                                             className="h-11 font-black text-base font-mono text-emerald-700"
                                             autoFocus
                                         />
@@ -1372,14 +1687,20 @@ export default function CustomersPage() {
                                         <Input
                                             type="date"
                                             value={depositData.date}
-                                            onChange={(e) => setDepositData(prev => ({ ...prev, date: e.target.value }))}
+                                            onChange={(e) => {
+                                                const nd = e.target.value
+                                                setDepositData(prev => ({ ...prev, date: nd }))
+                                                setDepositTransfers(prev =>
+                                                    prev.map(r => ({ ...r, date: r.date === depositData.date ? nd : r.date }))
+                                                )
+                                            }}
                                             required
                                             className="h-11 font-bold text-xs font-mono"
                                         />
                                     </div>
                                 </div>
 
-                                {/* Foreign Currency Exchange Rate & Live SDG Equivalent */}
+                                {/* Foreign Currency Exchange Rate */}
                                 {depositData.currency !== 'SDG' && (
                                     <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-1.5">
                                         <div className="flex items-center justify-between gap-2">
@@ -1387,7 +1708,7 @@ export default function CustomersPage() {
                                                 سعر الصرف مقابل الجنيه السوداني *
                                             </label>
                                             <span className="text-[11px] font-mono font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
-                                                = {Math.round((parseFloat(depositData.amount) || 0) * (parseFloat(depositData.currencyRate) || 0)).toLocaleString()} ج.س
+                                                = {Math.round(((parseFloat(depositData.amount) || depositTransfersSum || 0)) * (parseFloat(depositData.currencyRate) || 0)).toLocaleString()} ج.س
                                             </span>
                                         </div>
                                         <Input
@@ -1407,7 +1728,7 @@ export default function CustomersPage() {
                                     <label className="block text-xs font-bold text-slate-700 mb-1">وسيلة الدفع والإيداع</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {[
-                                            { id: 'BANK', label: 'تحويل بنكي (بإشعار)' },
+                                            { id: 'BANK', label: 'تحويل بنكي (متعدد الإشعارات / مورد)' },
                                             { id: 'CASH', label: 'نقداً كاش' },
                                             { id: 'CHEQUE', label: 'شيك مصرفي' }
                                         ].map((m) => (
@@ -1415,7 +1736,7 @@ export default function CustomersPage() {
                                                 key={m.id}
                                                 type="button"
                                                 onClick={() => setDepositData(prev => ({ ...prev, paymentMethod: m.id }))}
-                                                className={`py-2.5 rounded-xl text-xs font-black border transition-all ${
+                                                className={`py-2.5 px-2 rounded-xl text-xs font-black border transition-all ${
                                                     depositData.paymentMethod === m.id
                                                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                                                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -1427,172 +1748,58 @@ export default function CustomersPage() {
                                     </div>
                                 </div>
 
-                                {/* Receiving Account (الحساب المستلم) — Always Visible & Prominent */}
-                                <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl space-y-2">
-                                    <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5">
-                                        <Building2 size={14} className="text-indigo-600" />
-                                        <span>الحساب المستلم (حساب البنك أو الخزينة التي استلمت المبلغ):</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        list="deposit-receiving-accounts"
-                                        value={depositData.recipientAccount}
-                                        onChange={(e) => setDepositData(prev => ({ ...prev, recipientAccount: e.target.value }))}
-                                        placeholder={
-                                            depositData.paymentMethod === 'BANK'
-                                                ? 'مثال: حساب المصنع - بنكك أو اسم صاحب الحساب المستلم...'
-                                                : 'مثال: خزينة فرع السوق / الإدارة المالية...'
-                                        }
-                                        className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none focus:border-indigo-500"
-                                    />
-                                    <datalist id="deposit-receiving-accounts">
-                                        {getReceivingAccountSuggestions(depositData.paymentMethod).map(acc => (
-                                            <option key={acc} value={acc} />
-                                        ))}
-                                    </datalist>
-                                    <div className="flex flex-wrap gap-1">
-                                        {getReceivingAccountSuggestions(depositData.paymentMethod).slice(0, 4).map(acc => (
-                                            <button
-                                                key={acc}
-                                                type="button"
-                                                onClick={() => setDepositData(prev => ({ ...prev, recipientAccount: acc }))}
-                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-colors ${
-                                                    depositData.recipientAccount === acc
-                                                        ? 'bg-indigo-600 text-white border-indigo-600'
-                                                        : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
-                                                }`}
-                                            >
-                                                {acc}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Bank & Receipt Verification Panel (إضافة الإشعار + فحص الإشعار + صورة الإشعار) */}
-                                <div className={`border p-3 rounded-xl space-y-2.5 animate-fade-in ${
-                                    depositReceiptCheck?.isDuplicate
-                                        ? 'bg-rose-50 border-rose-400'
-                                        : 'bg-blue-50/70 border-blue-200'
-                                }`}>
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
-                                            <ShieldCheck size={15} className="text-blue-600" />
-                                            <span>
-                                                {depositData.paymentMethod === 'BANK'
-                                                    ? 'بيانات التحويل والإشعار البنكي (مع الفحص الفوري)'
-                                                    : 'إرفاق رقم أو صورة إشعار / سند قبض (اختياري)'}
-                                            </span>
-                                        </span>
-                                    </div>
-
-                                    {depositData.paymentMethod === 'BANK' && (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم البنك / التطبيق</label>
-                                                <select
-                                                    value={depositData.bankName}
-                                                    onChange={(e) => setDepositData(prev => ({ ...prev, bankName: e.target.value }))}
-                                                    className="w-full h-10 border border-blue-300 rounded-xl px-2.5 bg-white text-xs font-bold outline-none"
-                                                >
-                                                    {POPULAR_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم المحوّل / المرسل (اختياري)</label>
-                                                <Input
-                                                    value={depositData.senderName}
-                                                    onChange={(e) => setDepositData(prev => ({ ...prev, senderName: e.target.value }))}
-                                                    placeholder="اسم صاحب الحساب المحوّل منه..."
-                                                    className="h-10 text-xs font-bold bg-white"
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {depositData.paymentMethod === 'BANK' && depositData.bankName === 'أخرى (تحديد يدوي)' && (
-                                        <Input
-                                            value={depositData.customBankName}
-                                            onChange={(e) => setDepositData(prev => ({ ...prev, customBankName: e.target.value }))}
-                                            placeholder="اكتب اسم البنك يدوياً..."
-                                            className="h-9 text-xs font-bold bg-white"
+                                {/* Receiving Account (for CASH / CHEQUE) */}
+                                {depositData.paymentMethod !== 'BANK' && (
+                                    <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl space-y-2">
+                                        <label className="block text-xs font-black text-slate-800 flex items-center gap-1.5">
+                                            <Building2 size={14} className="text-indigo-600" />
+                                            <span>الحساب / الخزينة المستلمة:</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            list="deposit-cash-accounts"
+                                            value={depositData.recipientAccount}
+                                            onChange={(e) => setDepositData(prev => ({ ...prev, recipientAccount: e.target.value }))}
+                                            placeholder="مثال: خزينة فرع السوق / الإدارة المالية..."
+                                            className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none focus:border-indigo-500"
                                         />
-                                    )}
-
-                                    {/* Receipt Ref Input + Explicit Check Button */}
-                                    <div>
-                                        <label className="block text-[11px] font-black text-slate-700 mb-1">
-                                            رقم الإشعار / المرجع (آخر 5 أرقام أو الرقم الكامل):
-                                        </label>
-                                        <div className="flex gap-1.5">
-                                            <Input
-                                                value={depositData.bankRef}
-                                                onChange={(e) => setDepositData(prev => ({ ...prev, bankRef: e.target.value }))}
-                                                placeholder="أدخل آخر 5 أرقام أو رقم الإشعار كاملاً..."
-                                                className={`h-10 text-xs font-black bg-white font-mono flex-1 ${
-                                                    depositReceiptCheck?.isDuplicate
-                                                        ? 'border-rose-500 text-rose-800'
-                                                        : depositReceiptCheck?.validFormat
-                                                        ? 'border-emerald-500 text-emerald-900'
-                                                        : ''
-                                                }`}
-                                            />
-                                            <Button
-                                                type="button"
-                                                onClick={() => {
-                                                    const b = depositData.bankName === 'أخرى (تحديد يدوي)' ? (depositData.customBankName || 'تحويل بنكي') : depositData.bankName
-                                                    runReceiptCheck(depositData.bankRef, b, depositData.date, setDepositReceiptCheck)
-                                                }}
-                                                disabled={depositData.bankRef.trim().length < 3 || Boolean(depositReceiptCheck?.checking)}
-                                                className="h-10 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-black rounded-xl shrink-0 flex items-center gap-1 disabled:opacity-50"
-                                            >
-                                                <ShieldCheck size={14} />
-                                                <span>فحص الإشعار</span>
-                                            </Button>
+                                        <datalist id="deposit-cash-accounts">
+                                            {getReceivingAccountSuggestions(depositData.paymentMethod).map(acc => (
+                                                <option key={acc} value={acc} />
+                                            ))}
+                                        </datalist>
+                                        <div className="flex flex-wrap gap-1">
+                                            {getReceivingAccountSuggestions(depositData.paymentMethod).slice(0, 4).map(acc => (
+                                                <button
+                                                    key={acc}
+                                                    type="button"
+                                                    onClick={() => setDepositData(prev => ({ ...prev, recipientAccount: acc }))}
+                                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-colors ${
+                                                        depositData.recipientAccount === acc
+                                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                                            : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
+                                                    }`}
+                                                >
+                                                    {acc}
+                                                </button>
+                                            ))}
                                         </div>
                                     </div>
+                                )}
 
-                                    {renderReceiptCheckFeedback(depositReceiptCheck)}
-
-                                    {/* Optional Receipt Photo Attachment */}
-                                    <div className="pt-1 border-t border-blue-200/70 flex flex-wrap items-center justify-between gap-2">
-                                        <label className="inline-flex items-center gap-1.5 text-xs font-black text-blue-900 bg-white border border-blue-300 hover:bg-blue-100/60 px-3 py-1.5 rounded-xl cursor-pointer transition-colors">
-                                            <Camera size={14} />
-                                            <span>{depositData.receiptImage ? 'تغيير صورة الإشعار' : 'إرفاق / التقاط صورة الإشعار'}</span>
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                className="hidden"
-                                                onChange={(e) => handleReceiptPhotoSelect(e.target.files?.[0] || null, (src) => setDepositData(prev => ({ ...prev, receiptImage: src })))}
-                                            />
-                                        </label>
-                                        {depositData.receiptImage && (
-                                            <div className="flex items-center gap-2 bg-white px-2.5 py-1 rounded-xl border border-emerald-300">
-                                                <img
-                                                    src={depositData.receiptImage}
-                                                    alt="معاينة الإشعار"
-                                                    className="w-8 h-8 rounded object-cover border border-slate-200 cursor-pointer"
-                                                    onClick={() => setPreviewImage({ src: depositData.receiptImage, title: 'معاينة صورة الإشعار المرفق' })}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setPreviewImage({ src: depositData.receiptImage, title: 'معاينة صورة الإشعار المرفق' })}
-                                                    className="text-[11px] font-black text-blue-700 hover:underline"
-                                                >
-                                                    تكبير
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDepositData(prev => ({ ...prev, receiptImage: '' }))}
-                                                    className="text-[11px] font-bold text-rose-600 hover:underline"
-                                                >
-                                                    إزالة
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
+                                {/* Multi-Receipt & Direct-to-Supplier Bank Editor */}
+                                {depositData.paymentMethod === 'BANK' &&
+                                    renderBankTransfersEditor({
+                                        rows: depositTransfers,
+                                        setRows: setDepositTransfers,
+                                        checks: depositChecks,
+                                        setChecks: setDepositChecks,
+                                        defaultDate: depositData.date,
+                                        currency: depositData.currency,
+                                        mainAmount: depositData.amount,
+                                        onSyncMainAmount: (sum) => setDepositData(prev => ({ ...prev, amount: String(sum) })),
+                                        datalistId: 'deposit-bank-accounts-list'
+                                    })}
 
                                 {/* Cheque Details */}
                                 {depositData.paymentMethod === 'CHEQUE' && (
@@ -1625,7 +1832,7 @@ export default function CustomersPage() {
                                     <Input
                                         value={depositData.description}
                                         onChange={(e) => setDepositData(prev => ({ ...prev, description: e.target.value }))}
-                                        placeholder="مثال: إيداع نقدي مقدماً / تحويل بنكي..."
+                                        placeholder="مثال: توريدة بنكية مقدماً / تحويل لحساب مورد..."
                                         className="h-10 font-bold text-xs"
                                     />
                                 </div>
@@ -1640,10 +1847,10 @@ export default function CustomersPage() {
                                     </Button>
                                     <Button
                                         type="submit"
-                                        disabled={savingDeposit || Boolean(depositReceiptCheck?.isDuplicate)}
+                                        disabled={savingDeposit || depositHasBlockingDup}
                                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md disabled:opacity-50"
                                     >
-                                        {savingDeposit ? 'جاري التسجيل...' : depositReceiptCheck?.isDuplicate ? '⛔ إشعار مكرر — لا يمكن الحفظ' : 'تأكيد الإيداع'}
+                                        {savingDeposit ? 'جاري التسجيل...' : depositHasBlockingDup ? '⛔ إشعار مكرر — لا يمكن الحفظ' : 'تأكيد الإيداع'}
                                     </Button>
                                 </div>
                             </form>
@@ -1662,7 +1869,7 @@ export default function CustomersPage() {
                                         <span>كشف حساب العميل: {selectedCustomer.name}</span>
                                     </h3>
                                     <p className="text-xs text-slate-500 font-bold mt-1">
-                                        سجل الإيداعات بالعملات (بسعر الصرف المسجل) والحسابات المستلمة والإشعارات وفواتير السحب بدقة كاملة
+                                        سجل الإيداعات بالعملات والإشعارات والتحويلات المباشرة للموردين وفواتير السحب بدقة كاملة
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1734,7 +1941,7 @@ export default function CustomersPage() {
                                                 <tr className="bg-slate-100 border-b text-slate-700 font-black">
                                                     <th className="p-3">تاريخ السداد</th>
                                                     <th className="p-3">نوع العملية / البيان</th>
-                                                    <th className="p-3 text-center">طريقة الدفع والحساب المستلم</th>
+                                                    <th className="p-3 text-center">الإشعارات والوجهة / الحساب المستلم</th>
                                                     <th className="p-3 text-center">إيداع (له +)</th>
                                                     <th className="p-3 text-center">خصم / مديونية (عليه -)</th>
                                                 </tr>
@@ -1743,19 +1950,28 @@ export default function CustomersPage() {
                                                 {[
                                                     ...customerDetails.deposits.map((d: any) => {
                                                         const sdgVal = getDepositAmountSDG(d)
+                                                        let parsedRows: any[] = []
+                                                        if (d.bankTransfers) {
+                                                            try {
+                                                                const p = JSON.parse(d.bankTransfers)
+                                                                if (Array.isArray(p)) parsedRows = p
+                                                            } catch {}
+                                                        }
                                                         return {
                                                             type: 'DEPOSIT',
                                                             date: d.date || d.createdAt,
                                                             title: `إيداع: ${d.description || 'إيداع بالحساب'}`,
                                                             recipientAccount: d.recipientAccount,
                                                             senderName: d.senderName,
-                                                            receiptImage: d.receiptImage,
+                                                            destinationType: d.destinationType,
+                                                            supplierName: d.supplierName,
+                                                            parsedRows,
                                                             paymentMethod:
                                                                 d.paymentMethod === 'BANK'
                                                                     ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` — إشعار #${d.bankRef}` : ''})`
                                                                     : d.paymentMethod === 'CHEQUE'
                                                                     ? `شيك (${d.chequeBank || ''}${d.chequeNumber ? ` — شيك #${d.chequeNumber}` : ''})`
-                                                                    : `نقداً كاش${d.bankRef ? ` — سند #${d.bankRef}` : ''}`,
+                                                                    : 'نقداً كاش',
                                                             depositVal: d.amount,
                                                             depositSDG: sdgVal,
                                                             currency: d.currency || 'SDG',
@@ -1778,7 +1994,9 @@ export default function CustomersPage() {
                                                                 title: `فاتورة بيع #${s.invoiceNumber || s.id} (${s.items?.length || 0} صنف)`,
                                                                 recipientAccount: null,
                                                                 senderName: null,
-                                                                receiptImage: null,
+                                                                destinationType: null,
+                                                                supplierName: null,
+                                                                parsedRows: [] as any[],
                                                                 paymentMethod: renderPaymentMethodLabel(s),
                                                                 depositVal: 0,
                                                                 depositSDG: 0,
@@ -1820,23 +2038,40 @@ export default function CustomersPage() {
                                                             </td>
                                                             <td className="p-3 text-center text-slate-600 font-bold">
                                                                 <div className="flex flex-col items-center gap-1">
-                                                                    <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
-                                                                        {item.paymentMethod}
-                                                                    </span>
-                                                                    {item.recipientAccount && (
-                                                                        <span className="text-[10px] font-black text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
-                                                                            🏦 المستلم: {item.recipientAccount}
-                                                                        </span>
-                                                                    )}
-                                                                    {item.receiptImage && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setPreviewImage({ src: item.receiptImage, title: item.title })}
-                                                                            className="text-[10px] font-black text-blue-700 hover:text-blue-900 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded inline-flex items-center gap-1"
-                                                                        >
-                                                                            <ImageIcon size={11} />
-                                                                            <span>فحص صورة الإشعار</span>
-                                                                        </button>
+                                                                    {item.parsedRows && item.parsedRows.length > 0 ? (
+                                                                        item.parsedRows.map((tr: any, tIdx: number) => (
+                                                                            <div
+                                                                                key={tIdx}
+                                                                                className={`px-2 py-0.5 rounded text-[10px] border ${
+                                                                                    tr.destinationType === 'SUPPLIER'
+                                                                                        ? 'bg-purple-50 text-purple-900 border-purple-300'
+                                                                                        : 'bg-slate-100 text-slate-800 border-slate-200'
+                                                                                }`}
+                                                                            >
+                                                                                {tr.destinationType === 'SUPPLIER'
+                                                                                    ? `🏭 لمورد (${tr.supplierName || tr.recipient || 'مورد'})`
+                                                                                    : `🏢 ${tr.recipient || 'حساب الشركة'}`}{' '}
+                                                                                — {tr.bank}
+                                                                                {tr.ref ? ` #${tr.ref}` : ''}
+                                                                                {tr.amount ? ` (${Number(tr.amount).toLocaleString()})` : ''}
+                                                                            </div>
+                                                                        ))
+                                                                    ) : (
+                                                                        <>
+                                                                            <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                                                                                {item.paymentMethod}
+                                                                            </span>
+                                                                            {item.supplierName && (
+                                                                                <span className="text-[10px] font-black text-purple-900 bg-purple-100 border border-purple-300 px-2 py-0.5 rounded">
+                                                                                    🏭 تحويل مباشر للمورد: {item.supplierName}
+                                                                                </span>
+                                                                            )}
+                                                                            {!item.supplierName && item.recipientAccount && (
+                                                                                <span className="text-[10px] font-black text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
+                                                                                    🏦 المستلم: {item.recipientAccount}
+                                                                                </span>
+                                                                            )}
+                                                                        </>
                                                                     )}
                                                                 </div>
                                                             </td>
@@ -1878,40 +2113,6 @@ export default function CustomersPage() {
                                 </div>
                             )}
                         </Card>
-                    </div>
-                )}
-
-                {/* Receipt Image Lightbox Modal */}
-                {previewImage && (
-                    <div
-                        className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-                        onClick={() => setPreviewImage(null)}
-                    >
-                        <div
-                            className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden shadow-2xl flex flex-col"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
-                                <span className="font-black text-sm flex items-center gap-2">
-                                    <ImageIcon size={16} className="text-emerald-400" />
-                                    {previewImage.title}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setPreviewImage(null)}
-                                    className="p-1 hover:bg-white/10 rounded-lg text-slate-300 hover:text-white"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-                            <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto flex-1">
-                                <img
-                                    src={previewImage.src}
-                                    alt={previewImage.title}
-                                    className="max-w-full max-h-[75vh] rounded-xl shadow-md object-contain"
-                                />
-                            </div>
-                        </div>
                     </div>
                 )}
             </div>

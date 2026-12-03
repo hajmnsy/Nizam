@@ -7,7 +7,8 @@ import Button from '@/components/ui/Button'
 import {
     Package, CheckCircle, Clock, Search, Layers,
     RotateCcw, AlertTriangle, ArrowRight, User, Truck,
-    Filter, RefreshCw, Eye, Check, ChevronRight, QrCode
+    Filter, RefreshCw, Eye, Check, ChevronRight, QrCode,
+    ClipboardCheck, ArrowLeftRight
 } from 'lucide-react'
 import Link from 'next/link'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
@@ -304,6 +305,22 @@ export default function WarehouseDashboard() {
                             <QrCode size={16} />
                             <span>📷 مسح باركود الفاتورة (كاميرا / صورة)</span>
                         </Button>
+
+                        <Link
+                            href="/goods-receipts"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                            <ClipboardCheck size={15} />
+                            <span>الوارد المستلم</span>
+                        </Link>
+
+                        <Link
+                            href="/transfers"
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                            <ArrowLeftRight size={15} />
+                            <span>تحويل بين المخازن</span>
+                        </Link>
 
                         <Button
                             variant="outline"

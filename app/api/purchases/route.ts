@@ -1,43 +1,55 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
+import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(request: Request) {
     try {
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const json = await request.json()
-        
-        const branchId = getActiveBranchId()
-        const total = json.items.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0)
-        const supplierId = json.supplierId ? parseInt(json.supplierId) : null
+
+        if (!Array.isArray(json.items) || json.items.length === 0) {
+            return NextResponse.json({ error: 'يجب إضافة صنف واحد على الأقل لفاتورة المشتريات' }, { status: 400 })
+        }
+
+        const total = json.items.reduce(
+            (sum: number, item: any) => sum + Math.round(parseFloat(item.price) * parseInt(item.quantity, 10)),
+            0
+        )
+        const supplierId = json.supplierId ? parseInt(json.supplierId, 10) : null
         const currency = json.currency || 'SDG'
         const currencyRate = parseFloat(json.currencyRate) || 1
         const paymentMethod = json.paymentMethod || 'CASH'
-        const depositDeducted = parseFloat(json.depositDeducted || '0')
+        const depositDeducted = parseFloat(json.depositDeducted || '0') || 0
 
-        const result = await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async tx => {
             const purchase = await tx.purchase.create({
                 data: {
-                    invoiceNumber: json.invoiceNumber || null,
-                    supplier: json.supplier || 'مورد عام',
-                    supplierId: supplierId,
-                    total: total,
-                    currency: currency,
-                    currencyRate: currencyRate,
-                    paymentMethod: paymentMethod,
+                    invoiceNumber: json.invoiceNumber?.trim() || null,
+                    supplier: json.supplier?.trim() || 'مورد عام',
+                    supplierId,
+                    total,
+                    currency,
+                    currencyRate,
+                    paymentMethod,
                     bankName: json.bankName?.trim() || null,
                     bankRef: json.bankRef?.trim() || null,
                     chequeNumber: json.chequeNumber?.trim() || null,
                     chequeBank: json.chequeBank?.trim() || null,
-                    depositDeducted: depositDeducted,
+                    depositDeducted,
                     status: 'COMPLETED',
-                    createdAt: json.createdAt ? new Date(`${json.createdAt}T00:00:00.000+02:00`) : new Date(),
+                    receiptStatus: 'PENDING',
+                    stockApplied: false, // Stock ONLY enters warehouse upon confirmed Goods Receipt (الوارد المستلم)!
+                    createdAt: json.createdAt ? new Date(`${json.createdAt}T12:00:00.000+02:00`) : new Date(),
                     branchId,
                     items: {
                         create: json.items.map((item: any) => ({
-                            productId: parseInt(item.productId),
-                            quantity: parseInt(item.quantity),
+                            productId: parseInt(item.productId, 10),
+                            quantity: parseInt(item.quantity, 10),
                             price: parseFloat(item.price),
                             purchasePriceCurrency: item.purchasePriceCurrency ? parseFloat(item.purchasePriceCurrency) : null,
                             sellingPrice: item.sellingPrice ? parseFloat(item.sellingPrice) : null
@@ -45,73 +57,108 @@ export async function POST(request: Request) {
                     }
                 },
                 include: {
-                    items: true
+                    items: { include: { product: true } },
+                    branch: true
                 }
-            });
+            })
 
-            // Update stock quantity and optionally update selling price if provided
+            // Optionally update pricing metadata ONLY (NEVER increment Product.quantity here — GoodsReceipt owns stock!)
             for (const item of json.items) {
-                const updateData: any = {
-                    quantity: {
-                        increment: parseInt(item.quantity)
-                    }
-                }
+                const updateData: any = {}
                 if (item.sellingPrice && parseFloat(item.sellingPrice) > 0) {
                     updateData.price = parseFloat(item.sellingPrice)
                 }
-                if (currency === 'USD' && item.purchasePriceCurrency) {
+                if (currency === 'USD' && item.purchasePriceCurrency && parseFloat(item.purchasePriceCurrency) > 0) {
                     updateData.purchasePriceUSD = parseFloat(item.purchasePriceCurrency)
                 }
-
-                await tx.product.update({
-                    where: { id: parseInt(item.productId) },
-                    data: updateData
-                })
+                if (Object.keys(updateData).length > 0) {
+                    await tx.product.update({
+                        where: { id: parseInt(item.productId, 10) },
+                        data: updateData
+                    })
+                }
             }
 
-            return purchase;
-        });
+            return purchase
+        })
 
-        return NextResponse.json(result)
+        await recordAuditLog({
+            action: 'CREATE_PURCHASE',
+            severity: 'INFO',
+            entityType: 'PURCHASE',
+            entityId: result.id,
+            summary: `تسجيل فاتورة مشتريات #${result.invoiceNumber || result.id} من (${result.supplier}) بمبلغ ${result.total.toLocaleString()} ج.س (بانتظار استلام الوارد الفعلي بالمخزن)`,
+            auth,
+            branchId
+        })
+
+        return NextResponse.json(result, { status: 201 })
     } catch (error: any) {
         console.error('Error creating purchase:', error)
-        return NextResponse.json({
-            error: 'Error creating purchase',
-            details: error instanceof Error ? error.message : String(error)
-        }, { status: 500 })
+        return NextResponse.json(
+            {
+                error: 'Error creating purchase',
+                details: error instanceof Error ? error.message : String(error)
+            },
+            { status: 500 }
+        )
     }
 }
 
 export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const dateParam = searchParams.get('date')
+    const allBranches = searchParams.get('allBranches') === 'true'
 
     try {
-        const branchId = getActiveBranchId()
-        let whereClause: any = { branchId }
+        const auth = await getAuthContext()
+        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const whereClause: any = allBranches ? {} : { branchId }
 
         const supplier = searchParams.get('supplier')
         if (supplier) {
-            whereClause.supplier = { contains: supplier }
+            whereClause.supplier = { contains: supplier, mode: 'insensitive' }
         }
 
         if (dateParam) {
             const startDate = new Date(`${dateParam}T00:00:00.000+02:00`)
             const endDate = new Date(`${dateParam}T23:59:59.999+02:00`)
-
-            whereClause.createdAt = {
-                gte: startDate,
-                lte: endDate
-            }
+            whereClause.createdAt = { gte: startDate, lte: endDate }
         }
 
         const purchases = await prisma.purchase.findMany({
             where: whereClause,
-            include: { items: { include: { product: true } } },
+            include: {
+                branch: { select: { id: true, name: true, code: true } },
+                items: { include: { product: true } },
+                goodsReceipts: {
+                    include: {
+                        warehouseBranch: { select: { id: true, name: true } },
+                        items: { include: { product: true } }
+                    },
+                    orderBy: { receivedAt: 'desc' }
+                }
+            },
             orderBy: { createdAt: 'desc' }
         })
-        return NextResponse.json(purchases)
+
+        const enriched = purchases.map(p => {
+            const orderedTotalQty = p.items.reduce((s, it) => s + (it.quantity || 0), 0)
+            const receivedTotalQty = p.goodsReceipts.reduce(
+                (s, gr) => s + gr.items.reduce((gs, git) => gs + (git.receivedQuantity || 0), 0),
+                0
+            )
+            return {
+                ...p,
+                orderedTotalQty,
+                receivedTotalQty,
+                varianceTotalQty: receivedTotalQty - orderedTotalQty
+            }
+        })
+
+        return NextResponse.json(enriched)
     } catch (error) {
+        console.error('Error fetching purchases:', error)
         return NextResponse.json({ error: 'Error fetching purchases' }, { status: 500 })
     }
 }

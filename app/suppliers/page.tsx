@@ -1041,6 +1041,7 @@ export default function SuppliersPage() {
                                                                 ? `🔄 حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
                                                                 : `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
                                                         saleId: d.saleId || null,
+                                                        customerDepositId: d.customerDepositId || null,
                                                         invoiceNumber: d.sale?.invoiceNumber || null,
                                                         method: d.paymentMethod === 'BANK'
                                                             ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` - إشعار #${d.bankRef}` : ''})`
@@ -1066,14 +1067,21 @@ export default function SuppliersPage() {
                                                             ) : item.type === 'CUSTOMER_DIRECT' ? (
                                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                                     <span className="text-purple-800">{item.title}</span>
-                                                                    {item.saleId && (
+                                                                    {item.saleId ? (
                                                                         <Link
                                                                             href={`/sales/${item.saleId}`}
                                                                             className="text-[10px] font-black bg-purple-600 text-white px-2 py-0.5 rounded-md hover:bg-purple-700"
                                                                         >
                                                                             عرض فاتورة #{item.invoiceNumber || item.saleId}
                                                                         </Link>
-                                                                    )}
+                                                                    ) : item.customerDepositId ? (
+                                                                        <Link
+                                                                            href="/customers"
+                                                                            className="text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-300 px-2 py-0.5 rounded-md hover:bg-purple-200"
+                                                                        >
+                                                                            توريدة عميل #{item.customerDepositId}
+                                                                        </Link>
+                                                                    ) : null}
                                                                 </div>
                                                             ) : item.type === 'DEPOSIT' ? (
                                                                 <span className="text-emerald-700 flex items-center gap-1">

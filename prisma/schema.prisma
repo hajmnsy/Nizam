@@ -36,10 +36,13 @@ model Product {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   category         Category         @relation(fields: [categoryId], references: [id])
-  saleItems        SaleItem[]
-  purchaseItems    PurchaseItem[]
-  returnItems      SaleReturnItem[]
-  branchId         Int              @default(1)
+  saleItems           SaleItem[]
+  purchaseItems       PurchaseItem[]
+  returnItems         SaleReturnItem[]
+  goodsReceiptItems   GoodsReceiptItem[]
+  transferSourceItems StockTransferItem[] @relation("TransferSourceProduct")
+  transferTargetItems StockTransferItem[] @relation("TransferTargetProduct")
+  branchId            Int                 @default(1)
   branch           Branch           @relation(fields: [branchId], references: [id])
 
   @@index([branchId])
@@ -407,75 +410,85 @@ model Customer {
 }
 
 model CustomerDeposit {
-  id               Int                   @id @default(autoincrement())
-  customerId       Int
-  customer         Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  amount           Float
-  currency         String                @default("SDG")
-  currencyRate     Float                 @default(1)
-  paymentMethod    String                @default("CASH")
-  bankName         String?
-  bankRef          String?
-  recipientAccount String?
-  senderName       String?
-  receiptImage     String?               @db.Text
-  chequeNumber     String?
-  chequeBank       String?
-  description      String?
-  date             DateTime              @default(now())
-  createdAt        DateTime              @default(now())
-  branchId         Int                   @default(1)
-  branch           Branch                @relation(fields: [branchId], references: [id])
-  bankReceipts     BankReceiptRegistry[]
+  id                     Int                   @id @default(autoincrement())
+  customerId             Int
+  customer               Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount                 Float
+  currency               String                @default("SDG")
+  currencyRate           Float                 @default(1)
+  paymentMethod          String                @default("CASH")
+  bankName               String?
+  bankRef                String?
+  bankTransfers          String?               @db.Text
+  destinationType        String                @default("COMPANY")
+  supplierId             Int?
+  supplierName           String?
+  supplierTransferAmount Float                 @default(0)
+  recipientAccount       String?
+  senderName             String?
+  receiptImage           String?               @db.Text
+  chequeNumber           String?
+  chequeBank             String?
+  description            String?
+  date                   DateTime              @default(now())
+  createdAt              DateTime              @default(now())
+  branchId               Int                   @default(1)
+  branch                 Branch                @relation(fields: [branchId], references: [id])
+  bankReceipts           BankReceiptRegistry[]
+  supplierDeposits       SupplierDeposit[]
 
   @@index([customerId])
   @@index([branchId])
 }
 
 model Supplier {
-  id        Int               @id @default(autoincrement())
-  name      String
-  phone     String?
-  address   String?
-  company   String?
-  notes     String?
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  branchId  Int               @default(1)
-  branch    Branch            @relation(fields: [branchId], references: [id])
-  purchases    Purchase[]
-  expenses     Expense[]
-  deposits     SupplierDeposit[]
-  bankReceipts BankReceiptRegistry[]
+  id            Int                   @id @default(autoincrement())
+  name          String
+  phone         String?
+  address       String?
+  company       String?
+  notes         String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  branchId      Int                   @default(1)
+  branch        Branch                @relation(fields: [branchId], references: [id])
+  purchases     Purchase[]
+  expenses      Expense[]
+  deposits      SupplierDeposit[]
+  bankReceipts  BankReceiptRegistry[]
+  goodsReceipts GoodsReceipt[]
 
   @@index([branchId])
 }
 
 model SupplierDeposit {
-  id            Int      @id @default(autoincrement())
-  supplierId    Int
-  supplier      Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-  amount        Float
-  currency      String   @default("USD")
-  currencyRate  Float    @default(1)
-  paymentMethod String   @default("BANK")
-  sourceType    String   @default("MANUAL")
-  saleId        Int?
-  sale          Sale?    @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  paymentId     Int?
-  customerName  String?
-  bankName      String?
-  bankRef       String?
-  chequeNumber  String?
-  chequeBank    String?
-  description   String?
-  date          DateTime @default(now())
-  createdAt     DateTime @default(now())
-  branchId      Int      @default(1)
-  branch        Branch   @relation(fields: [branchId], references: [id])
+  id                Int              @id @default(autoincrement())
+  supplierId        Int
+  supplier          Supplier         @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  amount            Float
+  currency          String           @default("USD")
+  currencyRate      Float            @default(1)
+  paymentMethod     String           @default("BANK")
+  sourceType        String           @default("MANUAL")
+  saleId            Int?
+  sale              Sale?            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  customerDepositId Int?
+  customerDeposit   CustomerDeposit? @relation(fields: [customerDepositId], references: [id], onDelete: Cascade)
+  paymentId         Int?
+  customerName      String?
+  bankName          String?
+  bankRef           String?
+  chequeNumber      String?
+  chequeBank        String?
+  description       String?
+  date              DateTime         @default(now())
+  createdAt         DateTime         @default(now())
+  branchId          Int              @default(1)
+  branch            Branch           @relation(fields: [branchId], references: [id])
 
   @@index([supplierId])
   @@index([saleId])
+  @@index([customerDepositId])
 }
 
 model Purchase {
@@ -494,8 +507,11 @@ model Purchase {
   chequeBank      String?
   depositDeducted Float          @default(0)
   status          String         @default("COMPLETED")
+  receiptStatus   String         @default("PENDING")
+  stockApplied    Boolean        @default(false)
   createdAt       DateTime       @default(now())
   items           PurchaseItem[]
+  goodsReceipts   GoodsReceipt[]
   branchId        Int            @default(1)
   branch          Branch         @relation(fields: [branchId], references: [id])
 
@@ -545,6 +561,10 @@ model Branch {
   shiftCloses              ShiftClose[]
   ownedTruckTrips          TruckTrip[]               @relation("TruckOwnerBranch")
   incomingTruckTrips       TruckTrip[]               @relation("TruckDestinationBranch")
+  ownedGoodsReceipts       GoodsReceipt[]            @relation("GoodsReceiptOwnerBranch")
+  warehouseGoodsReceipts   GoodsReceipt[]            @relation("GoodsReceiptWarehouseBranch")
+  outgoingTransfers        StockTransfer[]           @relation("TransferFromBranch")
+  incomingTransfers        StockTransfer[]           @relation("TransferToBranch")
 }
 
 model SaleReturn {
@@ -633,4 +653,91 @@ model TruckPayment {
   @@index([tripId, paidAt(sort: Desc)])
   @@index([branchId])
   @@index([category])
+}
+
+model GoodsReceipt {
+  id                Int                @id @default(autoincrement())
+  receiptNumber     Int
+  purchaseId        Int?
+  purchase          Purchase?          @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  supplierId        Int?
+  supplierRel       Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName      String?
+  warehouseBranchId Int                @default(4)
+  warehouseBranch   Branch             @relation("GoodsReceiptWarehouseBranch", fields: [warehouseBranchId], references: [id])
+  branchId          Int                @default(4)
+  branch            Branch             @relation("GoodsReceiptOwnerBranch", fields: [branchId], references: [id])
+  truckPlate        String?
+  driverName        String?
+  receivedBy        String?
+  receivedAt        DateTime           @default(now())
+  notes             String?            @db.Text
+  status            String             @default("CONFIRMED")
+  createdById       Int?
+  createdByName     String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  items             GoodsReceiptItem[]
+
+  @@index([branchId, receivedAt(sort: Desc)])
+  @@index([warehouseBranchId])
+  @@index([purchaseId])
+}
+
+model GoodsReceiptItem {
+  id               Int          @id @default(autoincrement())
+  receiptId        Int
+  receipt          GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  productId        Int
+  product          Product      @relation(fields: [productId], references: [id])
+  productName      String
+  orderedQuantity  Int          @default(0)
+  receivedQuantity Int
+  variance         Int          @default(0)
+  notes            String?
+
+  @@index([receiptId])
+  @@index([productId])
+}
+
+model StockTransfer {
+  id             Int                 @id @default(autoincrement())
+  transferNumber Int
+  fromBranchId   Int
+  fromBranch     Branch              @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranchId     Int
+  toBranch       Branch              @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  status         String              @default("COMPLETED")
+  vehicleNumber  String?
+  driverName     String?
+  transferDate   DateTime            @default(now())
+  receivedAt     DateTime?
+  receivedBy     String?
+  notes          String?             @db.Text
+  createdById    Int?
+  createdByName  String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  items          StockTransferItem[]
+
+  @@index([fromBranchId, transferDate(sort: Desc)])
+  @@index([toBranchId, transferDate(sort: Desc)])
+  @@index([status])
+}
+
+model StockTransferItem {
+  id              Int           @id @default(autoincrement())
+  transferId      Int
+  transfer        StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  sourceProductId Int
+  sourceProduct   Product       @relation("TransferSourceProduct", fields: [sourceProductId], references: [id])
+  targetProductId Int
+  targetProduct   Product       @relation("TransferTargetProduct", fields: [targetProductId], references: [id])
+  productName     String
+  quantity        Int
+  notes           String?
+
+  @@index([transferId])
+  @@index([sourceProductId])
+  @@index([targetProductId])
 }

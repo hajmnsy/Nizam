@@ -1,0 +1,62 @@
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
+import { recordAuditLog } from '@/lib/audit'
+import { recomputePurchaseReceiptStatus } from '@/lib/goodsReceipt'
+
+export async function DELETE(
+    request: Request,
+    { params }: { params: { id: string } }
+) {
+    try {
+        const auth = await getAuthContext()
+        const id = parseInt(params.id, 10)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.goodsReceipt.findUnique({
+            where: { id },
+            include: {
+                warehouseBranch: { select: { id: true, name: true } },
+                items: true
+            }
+        })
+
+        if (!existing) {
+            return NextResponse.json({ error: 'سند الوارد المستلم غير موجود' }, { status: 404 })
+        }
+
+        const nextPurchaseStatus = await prisma.$transaction(async tx => {
+            // Reverse exact stock increments from warehouseBranchId
+            for (const item of existing.items) {
+                await tx.product.update({
+                    where: { id: item.productId },
+                    data: { quantity: { decrement: item.receivedQuantity } }
+                })
+            }
+
+            await tx.goodsReceipt.delete({ where: { id } })
+
+            if (existing.purchaseId) {
+                return recomputePurchaseReceiptStatus(tx, existing.purchaseId)
+            }
+            return null
+        })
+
+        await recordAuditLog({
+            action: 'GOODS_RECEIPT_DELETE',
+            severity: 'WARNING',
+            entityType: 'GOODS_RECEIPT',
+            entityId: id,
+            summary: `حذف سند الوارد المستلم #${existing.receiptNumber} وخصم كمياته من مخزن (${existing.warehouseBranch?.name || existing.warehouseBranchId})`,
+            auth,
+            branchId: existing.warehouseBranchId
+        })
+
+        return NextResponse.json({ success: true, nextPurchaseStatus })
+    } catch (error: any) {
+        console.error('Error deleting goods receipt:', error)
+        return NextResponse.json({ error: error?.message || 'فشل حذف سند الوارد المستلم' }, { status: 500 })
+    }
+}

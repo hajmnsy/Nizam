@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck } from 'lucide-react'
+import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck, ClipboardCheck, ArrowLeftRight } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
 
@@ -263,9 +263,10 @@ export default function Navbar() {
     const primaryNavLinks = isWarehouseRole
         ? [
               { name: 'عمليات المخزن والتسليم', path: '/warehouse' },
+              { name: 'الوارد المستلم', path: '/goods-receipts' },
+              { name: 'التحويل بين المخازن', path: '/transfers' },
               { name: 'العربات واللوجستيات', path: '/logistics' },
               { name: 'أرصدة المخزون والفروع', path: '/inventory' },
-              { name: 'حركة الأصناف', path: '/reports/items' },
           ]
         : [
               { name: 'الرئيسية', path: '/' },
@@ -281,11 +282,14 @@ export default function Navbar() {
 
     const secondaryNavLinks = isWarehouseRole
         ? [
+              { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
               { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' },
           ]
         : [
               { name: 'المصروفات', path: '/expenses', icon: DollarSign, description: 'المنصرفات التشغيلية اليومية' },
               { name: 'المشتريات والموردين', path: '/purchases', icon: Wallet, description: 'فواتير التوريد وحسابات المصانع' },
+              { name: 'الوارد المستلم', path: '/goods-receipts', icon: ClipboardCheck, description: 'استلام البضاعة بالمخزن ومقارنة المشتريات' },
+              { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' },
               { name: 'الموردين', path: '/suppliers', icon: ShieldCheck, description: 'إدارة الموردين والأمانات' },
               { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
               { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },

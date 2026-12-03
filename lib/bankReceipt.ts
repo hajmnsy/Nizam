@@ -188,9 +188,9 @@ export function extractSupplierDirectTransfers(params: {
 
         const amt =
             row.amount !== '' && row.amount !== undefined && row.amount !== null && !isNaN(Number(row.amount)) && Number(row.amount) > 0
-                ? Math.round(Number(row.amount))
+                ? Number(Number(row.amount).toFixed(2))
                 : rawList.length === 1
-                ? Math.round(fallbackAmount)
+                ? Number(Number(fallbackAmount).toFixed(2))
                 : 0
 
         if (amt <= 0) continue
