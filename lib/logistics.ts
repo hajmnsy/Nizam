@@ -6,7 +6,7 @@ export type TruckPaymentCategory =
     | 'FUEL'
     | 'TOLLS'
     | 'UNLOADING'
-    | 'MAINTENANCE'
+    | 'ENTRY_PERMIT'
     | 'ALLOWANCE'
     | 'OTHER'
 
@@ -16,15 +16,16 @@ export const TRUCK_PAYMENT_CATEGORIES: Array<{
     shortLabel: string
     emoji: string
     colorClass: string
+    excludedFromAgreedCost?: boolean
 }> = [
-    { key: 'FREIGHT', label: 'تكلفة ترحيل (نولون / جزء من الترحيل)', shortLabel: 'ترحيل', emoji: '🚛', colorClass: 'bg-blue-50 text-blue-800 border-blue-200' },
+    { key: 'FREIGHT', label: 'تكلفة ترحيل (دفعة من النولون)', shortLabel: 'ترحيل', emoji: '🚛', colorClass: 'bg-blue-50 text-blue-800 border-blue-200' },
     { key: 'WEIGHBRIDGE', label: 'ميزان (رسوم الميزان)', shortLabel: 'ميزان', emoji: '⚖️', colorClass: 'bg-purple-50 text-purple-800 border-purple-200' },
     { key: 'FUEL', label: 'وقود (جازولين / بنزين)', shortLabel: 'وقود', emoji: '⛽', colorClass: 'bg-amber-50 text-amber-800 border-amber-200' },
     { key: 'TOLLS', label: 'عبور ورسوم طريق / بوابات', shortLabel: 'عبور', emoji: '🛣️', colorClass: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
     { key: 'UNLOADING', label: 'تفريغ وعتالة', shortLabel: 'تفريغ', emoji: '📦', colorClass: 'bg-teal-50 text-teal-800 border-teal-200' },
-    { key: 'MAINTENANCE', label: 'صيانة طارئة / إطارات', shortLabel: 'صيانة', emoji: '🔧', colorClass: 'bg-rose-50 text-rose-800 border-rose-200' },
-    { key: 'ALLOWANCE', label: 'نثرية / إكرامية سائق', shortLabel: 'نثرية', emoji: '🍽️', colorClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-    { key: 'OTHER', label: 'مصروفات أخرى', shortLabel: 'أخرى', emoji: '📝', colorClass: 'bg-slate-100 text-slate-700 border-slate-300' }
+    { key: 'ENTRY_PERMIT', label: 'إذن الدخول (تصريح ورسوم دخول)', shortLabel: 'إذن الدخول', emoji: '🪪', colorClass: 'bg-rose-50 text-rose-800 border-rose-200' },
+    { key: 'ALLOWANCE', label: 'نثرية / إكرامية سائق (خارج التكلفة)', shortLabel: 'نثرية', emoji: '🍽️', colorClass: 'bg-emerald-50 text-emerald-800 border-emerald-200', excludedFromAgreedCost: true },
+    { key: 'OTHER', label: 'مصروفات أخرى (ضمن التكلفة)', shortLabel: 'أخرى', emoji: '📝', colorClass: 'bg-slate-100 text-slate-700 border-slate-300' }
 ]
 
 export const TRUCK_STATUS_META: Record<
@@ -59,8 +60,9 @@ export const TRUCK_STATUS_META: Record<
 }
 
 export function getCategoryMeta(category?: string | null) {
+    const normalized = category === 'MAINTENANCE' ? 'ENTRY_PERMIT' : category
     return (
-        TRUCK_PAYMENT_CATEGORIES.find(c => c.key === category) ||
+        TRUCK_PAYMENT_CATEGORIES.find(c => c.key === normalized) ||
         TRUCK_PAYMENT_CATEGORIES[TRUCK_PAYMENT_CATEGORIES.length - 1]
     )
 }
@@ -89,7 +91,7 @@ export function computeTripFinancials(trip: {
     let fuelSDG = 0
     let tollsSDG = 0
     let unloadingSDG = 0
-    let maintenanceSDG = 0
+    let entryPermitSDG = 0
     let allowanceSDG = 0
     let otherSDG = 0
 
@@ -113,8 +115,9 @@ export function computeTripFinancials(trip: {
             case 'UNLOADING':
                 unloadingSDG += amtSDG
                 break
+            case 'ENTRY_PERMIT':
             case 'MAINTENANCE':
-                maintenanceSDG += amtSDG
+                entryPermitSDG += amtSDG
                 break
             case 'ALLOWANCE':
                 allowanceSDG += amtSDG
@@ -125,20 +128,25 @@ export function computeTripFinancials(trip: {
         }
     }
 
-    const extrasTotalSDG = weighbridgeSDG + fuelSDG + tollsSDG + unloadingSDG + maintenanceSDG + allowanceSDG + otherSDG
-    const totalPaidToDriverSDG = paidFreightSDG + extrasTotalSDG
-    const remainingFreightSDG = Math.max(0, agreedFreightSDG - paidFreightSDG)
-    const totalTripCostSDG = Math.max(agreedFreightSDG, paidFreightSDG) + extrasTotalSDG
+    // All driver payments EXCEPT allowance (النثرية) are deducted from the agreed freight cost
+    const deductedFromFreightSDG =
+        paidFreightSDG + weighbridgeSDG + fuelSDG + tollsSDG + unloadingSDG + entryPermitSDG + otherSDG
+    const extrasTotalSDG = allowanceSDG
+    const totalPaidToDriverSDG = deductedFromFreightSDG + allowanceSDG
+    const remainingFreightSDG = Math.max(0, agreedFreightSDG - deductedFromFreightSDG)
+    const totalTripCostSDG = Math.max(agreedFreightSDG, deductedFromFreightSDG) + allowanceSDG
 
     return {
         agreedFreightSDG,
         paidFreightSDG,
+        deductedFromFreightSDG,
         remainingFreightSDG,
         weighbridgeSDG,
         fuelSDG,
         tollsSDG,
         unloadingSDG,
-        maintenanceSDG,
+        entryPermitSDG,
+        maintenanceSDG: entryPermitSDG,
         allowanceSDG,
         otherSDG,
         extrasTotalSDG,

@@ -125,10 +125,12 @@ export async function GET(request: Request) {
             unloadedCount: enriched.filter(t => t.status === 'UNLOADED').length,
             settledCount: enriched.filter(t => t.status === 'SETTLED').length,
             totalAgreedFreightSDG: enriched.reduce((s, t) => s + t.financials.agreedFreightSDG, 0),
-            totalPaidFreightSDG: enriched.reduce((s, t) => s + t.financials.paidFreightSDG, 0),
+            totalPaidFreightSDG: enriched.reduce((s, t) => s + t.financials.deductedFromFreightSDG, 0),
+            totalDeductedFromFreightSDG: enriched.reduce((s, t) => s + t.financials.deductedFromFreightSDG, 0),
             totalRemainingFreightSDG: enriched.reduce((s, t) => s + t.financials.remainingFreightSDG, 0),
             totalWeighbridgeSDG: enriched.reduce((s, t) => s + t.financials.weighbridgeSDG, 0),
             totalFuelSDG: enriched.reduce((s, t) => s + t.financials.fuelSDG, 0),
+            totalAllowanceSDG: enriched.reduce((s, t) => s + t.financials.allowanceSDG, 0),
             totalExtrasSDG: enriched.reduce((s, t) => s + t.financials.extrasTotalSDG, 0),
             totalPaidToDriversSDG: enriched.reduce((s, t) => s + t.financials.totalPaidToDriverSDG, 0),
             totalTripCostSDG: enriched.reduce((s, t) => s + t.financials.totalTripCostSDG, 0),
@@ -190,6 +192,7 @@ export async function POST(request: Request) {
                       paymentMethod: json.initialPaymentMethod || 'CASH',
                       bankName: json.initialPaymentBankName || null,
                       bankRef: json.initialPaymentBankRef || null,
+                      paidAt: json.initialPaymentPaidAt || null,
                       notes: json.initialPaymentNotes || 'دفعة عند التحرك من المصنع',
                       recordAsExpense: json.recordAsExpense !== false
                   }
@@ -230,17 +233,19 @@ export async function POST(request: Request) {
                 const cat = String(p.category || 'FREIGHT')
                 const catMeta = getCategoryMeta(cat)
                 const method = p.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+                const bankName = method === 'BANK' ? (p.bankName ? String(p.bankName).trim() : 'بنك الخرطوم (بنكك)') : null
+                const bankRef = method === 'BANK' && p.bankRef ? String(p.bankRef).trim() : null
                 const recordAsExpense = p.recordAsExpense !== false
-                const paidAt = parseDateTimeInput(p.paidAt) || departedAt
+                const paidAt = parseDateTimeInput(p.paidAt) || new Date()
 
                 let expenseId: number | null = null
                 if (recordAsExpense) {
                     const exp = await tx.expense.create({
                         data: {
-                            description: `لوجستيات عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${p.notes ? ` (${p.notes})` : ''}`,
+                            description: `عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${p.notes ? ` (${p.notes})` : ''}`,
                             amount: amt,
                             paymentMethod: method,
-                            category: 'ترحيل ولوجستيات',
+                            category: 'عتالة وترحيل',
                             date: paidAt,
                             createdById: auth?.userId ?? null,
                             branchId
@@ -257,8 +262,8 @@ export async function POST(request: Request) {
                         currency: p.currency || 'SDG',
                         currencyRate: parseFloat(p.currencyRate || '1') || 1,
                         paymentMethod: method,
-                        bankName: method === 'BANK' ? (p.bankName || null) : null,
-                        bankRef: method === 'BANK' ? (p.bankRef || null) : null,
+                        bankName,
+                        bankRef,
                         recipientName: p.recipientName ? String(p.recipientName).trim() : driverName,
                         notes: p.notes ? String(p.notes).trim() : null,
                         paidAt,

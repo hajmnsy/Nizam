@@ -94,11 +94,13 @@ interface TruckTrip {
     financials: {
         agreedFreightSDG: number
         paidFreightSDG: number
+        deductedFromFreightSDG?: number
         remainingFreightSDG: number
         weighbridgeSDG: number
         fuelSDG: number
         tollsSDG: number
         unloadingSDG: number
+        entryPermitSDG?: number
         maintenanceSDG: number
         allowanceSDG: number
         otherSDG: number
@@ -161,6 +163,7 @@ export default function LogisticsPage() {
         initialPaymentMethod: 'CASH' as 'CASH' | 'BANK',
         initialPaymentBankName: 'بنك الخرطوم (بنكك)',
         initialPaymentBankRef: '',
+        initialPaymentPaidAt: toLocalDateTimeInput(),
         initialPaymentNotes: '',
         recordAsExpense: true
     })
@@ -283,6 +286,7 @@ export default function LogisticsPage() {
             initialPaymentMethod: 'CASH',
             initialPaymentBankName: 'بنك الخرطوم (بنكك)',
             initialPaymentBankRef: '',
+            initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
             recordAsExpense: true
         })
@@ -312,6 +316,7 @@ export default function LogisticsPage() {
             initialPaymentMethod: 'CASH',
             initialPaymentBankName: 'بنك الخرطوم (بنكك)',
             initialPaymentBankRef: '',
+            initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
             recordAsExpense: true
         })
@@ -349,6 +354,7 @@ export default function LogisticsPage() {
                 payload.initialPaymentMethod = tripForm.initialPaymentMethod
                 payload.initialPaymentBankName = tripForm.initialPaymentBankName
                 payload.initialPaymentBankRef = tripForm.initialPaymentBankRef
+                payload.initialPaymentPaidAt = tripForm.initialPaymentPaidAt || undefined
                 payload.initialPaymentNotes = tripForm.initialPaymentNotes
                 payload.recordAsExpense = tripForm.recordAsExpense
             }
@@ -568,7 +574,7 @@ export default function LogisticsPage() {
                             <span className="text-xs font-sans text-emerald-600 font-bold">ج.س</span>
                         </div>
                         <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            ترحيل: {(summary?.totalPaidFreightSDG || 0).toLocaleString()} • مصاريف طريق: {(summary?.totalExtrasSDG || 0).toLocaleString()}
+                            ضمن التكلفة: {(summary?.totalDeductedFromFreightSDG ?? summary?.totalPaidFreightSDG ?? 0).toLocaleString()} • نثرية (إضافية): {(summary?.totalAllowanceSDG || 0).toLocaleString()}
                         </p>
                     </Card>
 
@@ -885,9 +891,9 @@ export default function LogisticsPage() {
                                                 </span>
                                             </div>
                                             <div className="bg-white border border-blue-200 rounded-lg px-2.5 py-1.5">
-                                                <span className="text-[10px] font-bold text-blue-700 block">المسدّد من الترحيل</span>
+                                                <span className="text-[10px] font-bold text-blue-700 block">المخصوم من التكلفة (عدا النثرية)</span>
                                                 <span className="font-mono font-black text-blue-900">
-                                                    {fin.paidFreightSDG.toLocaleString()} ج.س
+                                                    {(fin.deductedFromFreightSDG ?? fin.paidFreightSDG).toLocaleString()} ج.س
                                                 </span>
                                             </div>
                                             <div className={`border rounded-lg px-2.5 py-1.5 ${
@@ -931,14 +937,19 @@ export default function LogisticsPage() {
                                                         📦 تفريغ: {fin.unloadingSDG.toLocaleString()}
                                                     </span>
                                                 )}
-                                                {fin.maintenanceSDG > 0 && (
+                                                {(fin.entryPermitSDG ?? fin.maintenanceSDG) > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-900 border border-rose-200 font-mono">
-                                                        🔧 صيانة: {fin.maintenanceSDG.toLocaleString()}
+                                                        🪪 إذن الدخول: {(fin.entryPermitSDG ?? fin.maintenanceSDG).toLocaleString()}
                                                     </span>
                                                 )}
-                                                {(fin.allowanceSDG + fin.otherSDG) > 0 && (
+                                                {fin.allowanceSDG > 0 && (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-200 font-mono">
+                                                        🍽️ نثرية (خارج التكلفة): {fin.allowanceSDG.toLocaleString()}
+                                                    </span>
+                                                )}
+                                                {fin.otherSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-200 text-slate-800 font-mono">
-                                                        📝 أخرى: {(fin.allowanceSDG + fin.otherSDG).toLocaleString()}
+                                                        📝 أخرى: {fin.otherSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                             </div>
@@ -999,7 +1010,7 @@ export default function LogisticsPage() {
             {/* 1. ADD / EDIT TRUCK TRIP MODAL */}
             {showTripModal && (
                 <div
-                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
+                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-[60] flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
                     onClick={() => { if (!savingTrip) setShowTripModal(false) }}
                 >
                     <div
@@ -1208,7 +1219,7 @@ export default function LogisticsPage() {
                                         <span>💵 دفعة أولى استلمها السائق عند التحرك (اختياري):</span>
                                         <span className="text-[10px] font-bold text-emerald-700">يمكنك إضافة المزيد من الدفعات لاحقاً</span>
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div>
                                             <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البند</label>
                                             <select
@@ -1243,7 +1254,42 @@ export default function LogisticsPage() {
                                                 <option value="BANK">تحويل بنكي (بنكك)</option>
                                             </select>
                                         </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">تاريخ ووقت صرف الدفعة (للمنصرفات)</label>
+                                            <input
+                                                type="datetime-local"
+                                                value={tripForm.initialPaymentPaidAt}
+                                                onChange={e => setTripForm(p => ({ ...p, initialPaymentPaidAt: e.target.value }))}
+                                                className="w-full h-9 px-2 bg-white border border-emerald-300 rounded-lg font-mono font-bold outline-none"
+                                            />
+                                        </div>
                                     </div>
+                                    {tripForm.initialPaymentMethod === 'BANK' && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">البنك</label>
+                                                <select
+                                                    value={tripForm.initialPaymentBankName}
+                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentBankName: e.target.value }))}
+                                                    className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
+                                                >
+                                                    {POPULAR_BANKS.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">رقم إشعار بنكك / المرجع</label>
+                                                <input
+                                                    type="text"
+                                                    value={tripForm.initialPaymentBankRef}
+                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentBankRef: e.target.value }))}
+                                                    placeholder="مثال: 04821"
+                                                    className="w-full h-9 px-2.5 bg-white border border-blue-200 rounded-lg font-mono font-black outline-none"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
                                     <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-900 cursor-pointer">
                                         <input
                                             type="checkbox"
@@ -1251,7 +1297,7 @@ export default function LogisticsPage() {
                                             onChange={e => setTripForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
                                             className="rounded text-emerald-600"
                                         />
-                                        <span>قيد المبلغ تلقائياً في منصرفات الفرع (بند: ترحيل ولوجستيات)</span>
+                                        <span>قيد المبلغ تلقائياً في منصرفات الفرع (بند: عتالة وترحيل)</span>
                                     </label>
                                 </div>
                             )}
@@ -1284,10 +1330,10 @@ export default function LogisticsPage() {
                 </div>
             )}
 
-            {/* 2. DRIVER PAYMENT MODAL (Freight / Weighbridge / Fuel / Tolls / Unloading / Other) */}
+            {/* 2. DRIVER PAYMENT MODAL (Freight / Weighbridge / Fuel / Tolls / Unloading / Entry Permit / Allowance / Other) */}
             {paymentTrip && (
                 <div
-                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
+                    className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[70] flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
                     onClick={() => { if (!savingPayment) setPaymentTrip(null) }}
                 >
                     <div
@@ -1335,16 +1381,25 @@ export default function LogisticsPage() {
                             <div>
                                 <div className="flex items-center justify-between mb-1">
                                     <label className="font-black text-slate-800">المبلغ بالجنيه السوداني (ج.س) *:</label>
-                                    {payForm.category === 'FREIGHT' && paymentTrip.financials.remainingFreightSDG > 0 && (
+                                    {payForm.category !== 'ALLOWANCE' && paymentTrip.financials.remainingFreightSDG > 0 && (
                                         <button
                                             type="button"
                                             onClick={() => setPayForm(p => ({ ...p, amount: String(paymentTrip.financials.remainingFreightSDG) }))}
                                             className="text-[11px] font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-lg"
                                         >
-                                            ملء متبقي الترحيل ({paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س)
+                                            ملء المتبقي للسائق ({paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س)
                                         </button>
                                     )}
                                 </div>
+                                {payForm.category === 'ALLOWANCE' ? (
+                                    <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 mb-1.5">
+                                        ℹ️ النثرية تُحسب كمصروف إضافي خارج التكلفة المتفق عليها ولا تُخصم من متبقي السائق.
+                                    </p>
+                                ) : (
+                                    <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 mb-1.5">
+                                        ℹ️ هذا البند يدخل ضمن التكلفة المتفق عليها ويُخصم تلقائياً من المتبقي للسائق.
+                                    </p>
+                                )}
                                 <input
                                     type="number"
                                     min="1"
@@ -1452,7 +1507,7 @@ export default function LogisticsPage() {
                                     checked={payForm.recordAsExpense}
                                     onChange={e => setPayForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
                                 />
-                                <span>تسجيل هذه الدفعة تلقائياً في مصروفات الفرع والخزنة (بند: ترحيل ولوجستيات)</span>
+                                <span>تسجيل هذه الدفعة تلقائياً في مصروفات الفرع والخزنة (بند: عتالة وترحيل)</span>
                             </label>
 
                             <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
@@ -1566,9 +1621,9 @@ export default function LogisticsPage() {
                                     </span>
                                 </div>
                                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
-                                    <span className="text-blue-700 font-bold block mb-1">المسدّد من الترحيل</span>
+                                    <span className="text-blue-700 font-bold block mb-1">المخصوم من التكلفة (عدا النثرية)</span>
                                     <span className="font-mono font-black text-base text-blue-900">
-                                        {statementTrip.financials.paidFreightSDG.toLocaleString()} ج.س
+                                        {(statementTrip.financials.deductedFromFreightSDG ?? statementTrip.financials.paidFreightSDG).toLocaleString()} ج.س
                                     </span>
                                 </div>
                                 <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">

@@ -62,12 +62,12 @@ export async function POST(
             if (recordAsExpense) {
                 const exp = await tx.expense.create({
                     data: {
-                        description: `لوجستيات عربة #${trip.tripNumber} (${trip.plateNumber}) — ${recipientName}: ${catMeta.shortLabel}${notes ? ` (${notes})` : ''}`,
+                        description: `عربة #${trip.tripNumber} (${trip.plateNumber}) — ${recipientName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${notes ? ` (${notes})` : ''}`,
                         amount: amountSDG,
                         amountUSD: currency === 'USD' ? amount : null,
                         exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
                         paymentMethod,
-                        category: 'ترحيل ولوجستيات',
+                        category: 'عتالة وترحيل',
                         date: paidAt,
                         createdById: auth?.userId ?? null,
                         branchId: activeBranchId
