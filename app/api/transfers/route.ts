@@ -55,6 +55,10 @@ export async function GET(request: Request) {
             totalUnitsMoved: transfers.reduce(
                 (sum, t) => sum + t.items.reduce((s, it) => s + (it.quantity || 0), 0),
                 0
+            ),
+            totalTransportCostSDG: transfers.reduce(
+                (sum, t) => sum + Math.round(Number(t.transportCost || 0)),
+                0
             )
         }
 
@@ -106,6 +110,17 @@ export async function POST(request: Request) {
                 ? new Date(body.transferDate)
                 : new Date(`${body.transferDate}T12:00:00.000+02:00`)
             : new Date()
+
+        const transportCost = Math.max(0, Math.round(parseFloat(String(body.transportCost || '0')) || 0))
+        const paymentMethod = body.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+        const bankName =
+            paymentMethod === 'BANK'
+                ? body.bankName
+                    ? String(body.bankName).trim()
+                    : 'بنك الخرطوم (بنكك)'
+                : null
+        const bankRef = paymentMethod === 'BANK' && body.bankRef ? String(body.bankRef).trim() : null
+        const recordAsExpense = body.recordAsExpense !== false
 
         const created = await prisma.$transaction(async tx => {
             const maxNum = await tx.stockTransfer.aggregate({ _max: { transferNumber: true } })
@@ -164,6 +179,25 @@ export async function POST(request: Request) {
                 })
             }
 
+            let expenseId: number | null = null
+            if (transportCost > 0 && recordAsExpense) {
+                const driverLabel = body.driverName ? ` — السائق: ${String(body.driverName).trim()}` : ''
+                const vehicleLabel = body.vehicleNumber ? ` (عربة: ${String(body.vehicleNumber).trim()})` : ''
+                const refLabel = bankRef ? ` [إشعار #${bankRef}]` : ''
+                const exp = await tx.expense.create({
+                    data: {
+                        description: `أجرة ترحيل وعتالة تحويل مخزني TR-#${transferNumber} (${fromBranch.name} ⬅️ ${toBranch.name})${driverLabel}${vehicleLabel}${refLabel}`,
+                        amount: transportCost,
+                        paymentMethod,
+                        category: 'عتالة وترحيل',
+                        date: transferDate,
+                        createdById: auth?.userId ?? null,
+                        branchId: activeBranchId
+                    }
+                })
+                expenseId = exp.id
+            }
+
             const transfer = await tx.stockTransfer.create({
                 data: {
                     transferNumber,
@@ -172,6 +206,12 @@ export async function POST(request: Request) {
                     status: executionMode === 'IMMEDIATE' ? 'COMPLETED' : 'IN_TRANSIT',
                     vehicleNumber: body.vehicleNumber?.trim() || null,
                     driverName: body.driverName?.trim() || null,
+                    transportCost,
+                    paymentMethod,
+                    bankName,
+                    bankRef,
+                    recordAsExpense,
+                    expenseId,
                     transferDate,
                     receivedAt: executionMode === 'IMMEDIATE' ? new Date() : null,
                     receivedBy: executionMode === 'IMMEDIATE' ? (auth?.displayName || null) : null,
@@ -214,13 +254,16 @@ export async function POST(request: Request) {
             severity: 'INFO',
             entityType: 'STOCK_TRANSFER',
             entityId: created.id,
-            summary: `تحويل مخزني #${created.transferNumber} (${totalQty} قطعة) من (${fromBranch.name}) إلى (${toBranch.name}) — الحالة: ${created.status === 'COMPLETED' ? 'مكتمل فوري' : 'قيد الطريق'}`,
+            summary: `تحويل مخزني #${created.transferNumber} (${totalQty} قطعة) من (${fromBranch.name}) إلى (${toBranch.name}) — الحالة: ${created.status === 'COMPLETED' ? 'مكتمل فوري' : 'قيد الطريق'}${transportCost > 0 ? ` — أجرة ترحيل وعتالة: ${transportCost.toLocaleString()} ج.س` : ''}`,
             details: {
                 transferNumber: created.transferNumber,
                 fromBranchId,
                 toBranchId,
                 status: created.status,
-                totalQty
+                totalQty,
+                transportCost,
+                paymentMethod,
+                expenseId: created.expenseId
             },
             auth,
             branchId: fromBranchId

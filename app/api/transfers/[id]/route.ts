@@ -128,6 +128,10 @@ export async function DELETE(
                 }
             }
 
+            if (existing.expenseId) {
+                await tx.expense.deleteMany({ where: { id: existing.expenseId } })
+            }
+
             await tx.stockTransfer.delete({ where: { id } })
         })
 
@@ -136,7 +140,7 @@ export async function DELETE(
             severity: 'WARNING',
             entityType: 'STOCK_TRANSFER',
             entityId: id,
-            summary: `إلغاء وحذف إذن التحويل #${existing.transferNumber} (${existing.fromBranch.name} ⬅️ ${existing.toBranch.name}) واستعادة أرصدة المخازن`,
+            summary: `إلغاء وحذف إذن التحويل #${existing.transferNumber} (${existing.fromBranch.name} ⬅️ ${existing.toBranch.name}) واستعادة أرصدة المخازن${existing.expenseId ? ' وحذف قيد منصرف العتالة والترحيل المرتبط' : ''}`,
             auth,
             branchId: existing.fromBranchId
         })

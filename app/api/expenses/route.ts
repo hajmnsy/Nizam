@@ -84,7 +84,8 @@ export async function POST(request: Request) {
                 supplierId: supplierId ? parseInt(supplierId) : null,
                 createdById: auth?.userId ?? null,
                 branchId
-            }
+            },
+            include: { employee: true, supplier: true }
         })
 
         await recordAuditLog({

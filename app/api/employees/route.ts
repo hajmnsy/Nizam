@@ -78,13 +78,38 @@ export async function GET(request: Request) {
                     ? Math.round(emp.monthlySalaryUSD * rate)
                     : Math.round(emp.monthlySalary)
 
-            const withdrawnSDG = Math.round(emp.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))
+            // Separate base salary disbursements from overtime/incentive bonuses (النثريات)
+            // so overtime/bonuses NEVER deduct from the employee's regular monthly salary.
+            const salaryExpenses = emp.expenses.filter(exp => exp.category !== 'النثريات')
+            const bonusExpenses = emp.expenses.filter(exp => exp.category === 'النثريات')
+
+            const withdrawnSDG = Math.round(salaryExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))
             const withdrawnUSD = rate > 0 ? Number((withdrawnSDG / rate).toFixed(2)) : 0
             const remainingSDG = Math.round(salarySDG - withdrawnSDG)
             const remainingUSD =
                 rate > 0
                     ? Number((remainingSDG / rate).toFixed(2))
                     : Number((salaryUSD - withdrawnUSD).toFixed(2))
+
+            const bonusesSDG = Math.round(bonusExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0))
+            const bonusesUSD = rate > 0 ? Number((bonusesSDG / rate).toFixed(2)) : 0
+
+            const mapExpenseItem = (exp: any) => ({
+                id: exp.id,
+                description: exp.description,
+                amount: exp.amount,
+                category: exp.category,
+                amountUSD:
+                    exp.amountUSD !== null && exp.amountUSD !== undefined
+                        ? exp.amountUSD
+                        : rate > 0
+                        ? Number((exp.amount / rate).toFixed(2))
+                        : 0,
+                exchangeRateUsed: exp.exchangeRateUsed || rate,
+                payrollMonth: exp.payrollMonth || monthKey,
+                paymentMethod: exp.paymentMethod || 'CASH',
+                date: exp.date
+            })
 
             return {
                 id: emp.id,
@@ -103,22 +128,11 @@ export async function GET(request: Request) {
                 remainingBalance: remainingSDG,
                 remainingSDG,
                 remainingUSD,
+                bonusesSDG,
+                bonusesUSD,
                 exchangeRateUsed: rate,
-                disbursements: emp.expenses.map(exp => ({
-                    id: exp.id,
-                    description: exp.description,
-                    amount: exp.amount,
-                    amountUSD:
-                        exp.amountUSD !== null && exp.amountUSD !== undefined
-                            ? exp.amountUSD
-                            : rate > 0
-                            ? Number((exp.amount / rate).toFixed(2))
-                            : 0,
-                    exchangeRateUsed: exp.exchangeRateUsed || rate,
-                    payrollMonth: exp.payrollMonth || monthKey,
-                    paymentMethod: exp.paymentMethod || 'CASH',
-                    date: exp.date
-                }))
+                disbursements: salaryExpenses.map(mapExpenseItem),
+                bonuses: bonusExpenses.map(mapExpenseItem)
             }
         })
 
@@ -136,6 +150,7 @@ export async function GET(request: Request) {
             totalRemainingUSD: Number(
                 activeOnly.reduce((s, e) => s + Math.max(0, e.remainingUSD), 0).toFixed(2)
             ),
+            totalBonusesSDG: activeOnly.reduce((s, e) => s + (e.bonusesSDG || 0), 0),
             activeCount: activeOnly.length,
             fullyPaidCount: activeOnly.filter(e => e.remainingSDG <= 0 && e.monthlySalaryUSD > 0).length,
             pendingCount: activeOnly.filter(e => e.remainingSDG > 0).length

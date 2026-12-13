@@ -28,7 +28,7 @@ export async function PUT(
         }
 
         const json = await request.json()
-        const { description, amount, date, category, employeeId } = json
+        const { description, amount, date, category, employeeId, supplierId, paymentMethod } = json
 
         if (!description || !amount) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
@@ -41,8 +41,11 @@ export async function PUT(
                 amount: parseFloat(amount),
                 date: new Date(date),
                 category: category || 'عام',
+                ...(paymentMethod ? { paymentMethod: paymentMethod === 'BANK' ? 'BANK' : 'CASH' } : {}),
                 employeeId: employeeId ? parseInt(employeeId) : null,
-            }
+                ...(supplierId !== undefined ? { supplierId: supplierId ? parseInt(supplierId) : null } : {}),
+            },
+            include: { employee: true, supplier: true }
         })
 
         return NextResponse.json(expense)

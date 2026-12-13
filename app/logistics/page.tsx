@@ -1297,7 +1297,7 @@ export default function LogisticsPage() {
                                             onChange={e => setTripForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
                                             className="rounded text-emerald-600"
                                         />
-                                        <span>قيد المبلغ تلقائياً في منصرفات الفرع (بند: عتالة وترحيل)</span>
+                                        <span>قيد المبلغ تلقائياً في منصرفات الفرع (بند: {tripForm.initialPaymentCategory === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'})</span>
                                     </label>
                                 </div>
                             )}
@@ -1393,7 +1393,7 @@ export default function LogisticsPage() {
                                 </div>
                                 {payForm.category === 'ALLOWANCE' ? (
                                     <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 mb-1.5">
-                                        ℹ️ النثرية تُحسب كمصروف إضافي خارج التكلفة المتفق عليها ولا تُخصم من متبقي السائق.
+                                        ℹ️ النثرية تُحسب كمصروف إضافي خارج التكلفة المتفق عليها ولا تُخصم من متبقي السائق، وتُقيّد في المنصرفات تحت بند «النثريات».
                                     </p>
                                 ) : (
                                     <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 mb-1.5">
@@ -1507,7 +1507,7 @@ export default function LogisticsPage() {
                                     checked={payForm.recordAsExpense}
                                     onChange={e => setPayForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
                                 />
-                                <span>تسجيل هذه الدفعة تلقائياً في مصروفات الفرع والخزنة (بند: عتالة وترحيل)</span>
+                                <span>تسجيل هذه الدفعة تلقائياً في مصروفات الفرع والخزنة (بند: {payForm.category === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'})</span>
                             </label>
 
                             <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">

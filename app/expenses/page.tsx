@@ -13,6 +13,7 @@ interface Expense {
     amount: number
     date: string
     category: string
+    paymentMethod?: string | null
     employeeId?: number | null
     employee?: {
         name: string
@@ -41,6 +42,7 @@ const CATEGORIES = [
     { id: 'توريدات', label: 'توريدات', color: 'bg-emerald-100 text-emerald-700' },
     { id: 'مشتريات', label: 'مشتريات', color: 'bg-teal-100 text-teal-700' },
     { id: 'عتالة وترحيل', label: 'عتالة وترحيل', color: 'bg-blue-100 text-blue-700' },
+    { id: 'النثريات', label: '🎁 النثريات', color: 'bg-amber-100 text-amber-800 font-bold border border-amber-200' },
     { id: 'عام', label: 'عام', color: 'bg-indigo-100 text-indigo-600' },
     { id: 'الفطور', label: 'الفطور', color: 'bg-rose-100 text-rose-700' },
     { id: 'صدقة', label: 'صدقة', color: 'bg-purple-100 text-purple-700' },
@@ -76,6 +78,7 @@ export default function ExpensesPage() {
         amount: '',
         date: getTodayLocal(),
         category: 'سداد موردين',
+        paymentMethod: 'CASH',
         employeeId: '',
         supplierId: ''
     })
@@ -91,6 +94,7 @@ export default function ExpensesPage() {
             amount: expense.amount.toString(),
             date: new Date(expense.date).toISOString().split('T')[0],
             category: expense.category,
+            paymentMethod: expense.paymentMethod === 'BANK' ? 'BANK' : 'CASH',
             employeeId: expense.employeeId ? expense.employeeId.toString() : '',
             supplierId: expense.supplierId ? expense.supplierId.toString() : ''
         })
@@ -150,6 +154,7 @@ export default function ExpensesPage() {
                     amount: newExpense.amount,
                     date: newExpense.date,
                     category: newExpense.category,
+                    paymentMethod: newExpense.paymentMethod,
                     employeeId: newExpense.employeeId || null,
                     supplierId: newExpense.supplierId || null
                 })
@@ -170,6 +175,7 @@ export default function ExpensesPage() {
                     amount: '',
                     date: getTodayLocal(),
                     category: 'سداد موردين',
+                    paymentMethod: 'CASH',
                     employeeId: '',
                     supplierId: ''
                 })
@@ -293,10 +299,12 @@ export default function ExpensesPage() {
                                     className="w-full border p-2 rounded-lg bg-white"
                                     value={newExpense.category}
                                     onChange={e => {
+                                        const nextCat = e.target.value
                                         setNewExpense({ 
                                             ...newExpense, 
-                                            category: e.target.value,
-                                            employeeId: e.target.value !== 'الرواتب' ? '' : newExpense.employeeId 
+                                            category: nextCat,
+                                            employeeId: (nextCat !== 'الرواتب' && nextCat !== 'النثريات') ? '' : newExpense.employeeId,
+                                            supplierId: nextCat !== 'سداد موردين' ? '' : newExpense.supplierId
                                         })
                                     }}
                                 >
@@ -305,6 +313,63 @@ export default function ExpensesPage() {
                                     ))}
                                 </select>
                             </div>
+
+                            {newExpense.category === 'النثريات' && (
+                                <div className="animate-fade-in-up bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5">
+                                    <div className="text-[11px] font-bold text-amber-900">
+                                        🎁 نثريات سائقي العربات أو أوفرتايم وحوافز الموظفين (لا تُخصم من الراتب الشهري):
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {[
+                                            { label: '⏱️ أوفرتايم موظف', prefix: 'أوفرتايم (عمل إضافي)' },
+                                            { label: '🏆 حافز / مكافأة موظف', prefix: 'حافز / مكافأة' },
+                                            { label: '🚚 نثرية سائق عربة', prefix: 'نثرية سائق عربة' }
+                                        ].map(preset => (
+                                            <button
+                                                key={preset.prefix}
+                                                type="button"
+                                                onClick={() => {
+                                                    const emp = employees.find(em => em.id.toString() === newExpense.employeeId)
+                                                    const isDriver = preset.prefix.includes('سائق')
+                                                    setNewExpense(prev => ({
+                                                        ...prev,
+                                                        employeeId: isDriver ? '' : prev.employeeId,
+                                                        description: !isDriver && emp ? `${preset.prefix} — ${emp.name}` : preset.prefix
+                                                    }))
+                                                }}
+                                                className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-[11px] font-bold transition-colors"
+                                            >
+                                                {preset.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div>
+                                        <label className="text-xs font-bold text-amber-900 block mb-1">
+                                            ربط بموظف (اختياري — للأوفرتايم والحوافز)
+                                        </label>
+                                        <select
+                                            className="w-full border border-amber-300 p-2 rounded-lg bg-white focus:border-amber-500 outline-none font-bold text-xs"
+                                            value={newExpense.employeeId}
+                                            onChange={e => {
+                                                const empId = e.target.value
+                                                const emp = employees.find(em => em.id.toString() === empId)
+                                                setNewExpense(prev => ({
+                                                    ...prev,
+                                                    employeeId: empId,
+                                                    description: emp && (!prev.description.trim() || prev.description.startsWith('أوفرتايم') || prev.description.startsWith('حافز'))
+                                                        ? `${prev.description.split(' — ')[0] || 'أوفرتايم / حافز'} — ${emp.name}`
+                                                        : prev.description
+                                                }))
+                                            }}
+                                        >
+                                            <option value="">-- بدون موظف (مثال: نثرية سائق عربة) --</option>
+                                            {employees.map(emp => (
+                                                <option key={emp.id} value={emp.id}>{emp.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
 
                             {newExpense.category === 'الرواتب' && (
                                 <div className="animate-fade-in-up">
@@ -350,6 +415,25 @@ export default function ExpensesPage() {
                                 </div>
                             )}
                             <div>
+                                <label className="text-sm font-bold text-gray-700 block mb-1">وسيلة الصرف</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'CASH' })}
+                                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'CASH' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
+                                    >
+                                        💵 نقداً (كاش)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'BANK' })}
+                                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'BANK' ? 'bg-blue-600 text-white border-blue-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
+                                    >
+                                        🏦 تحويل بنكي (بنكك)
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
                                 <label className="text-sm font-bold text-gray-700 block mb-1">التاريخ</label>
                                 <input
                                     type="date"
@@ -373,6 +457,7 @@ export default function ExpensesPage() {
                                                 amount: '',
                                                 date: date,
                                                 category: 'سداد موردين',
+                                                paymentMethod: 'CASH',
                                                 employeeId: '',
                                                 supplierId: ''
                                             })
@@ -400,9 +485,9 @@ export default function ExpensesPage() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
-                                <Filter size={16} className="text-gray-400" />
-                                <div className="flex gap-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <Filter size={16} className="text-gray-400 shrink-0" />
+                                <div className="flex flex-wrap gap-1">
                                     <button
                                         onClick={() => setSelectedCategory('all')}
                                         className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${selectedCategory === 'all' ? 'bg-slate-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}

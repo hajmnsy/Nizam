@@ -21,8 +21,17 @@ import {
     Search,
     RefreshCw,
     ClipboardCheck,
-    ArrowLeft
+    ArrowLeft,
+    Banknote
 } from 'lucide-react'
+
+const POPULAR_BANKS = [
+    'بنك الخرطوم (بنكك)',
+    'بنك فيصل (فوري)',
+    'بنك أم درمان الوطني (أوكاش)',
+    'بنك النيلين',
+    'أخرى'
+]
 
 interface TransferFormRow {
     key: number
@@ -56,6 +65,11 @@ export default function StockTransfersPage() {
     const [transferDate, setTransferDate] = useState(getTodaySudanStr())
     const [vehicleNumber, setVehicleNumber] = useState('')
     const [driverName, setDriverName] = useState('')
+    const [transportCost, setTransportCost] = useState('')
+    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK'>('CASH')
+    const [bankName, setBankName] = useState(POPULAR_BANKS[0])
+    const [bankRef, setBankRef] = useState('')
+    const [recordAsExpense, setRecordAsExpense] = useState(true)
     const [notes, setNotes] = useState('')
     const [rows, setRows] = useState<TransferFormRow[]>([])
 
@@ -106,6 +120,11 @@ export default function StockTransfersPage() {
             setTransferDate(getTodaySudanStr())
             setVehicleNumber('')
             setDriverName('')
+            setTransportCost('')
+            setPaymentMethod('CASH')
+            setBankName(POPULAR_BANKS[0])
+            setBankRef('')
+            setRecordAsExpense(true)
             setNotes('تحويل ذكي لتعويض نقص المخزون')
             setRows([{ key: Date.now(), productId: pId || '', quantity: qty, notes: '' }])
             setShowNewModal(true)
@@ -122,6 +141,11 @@ export default function StockTransfersPage() {
         setTransferDate(getTodaySudanStr())
         setVehicleNumber('')
         setDriverName('')
+        setTransportCost('')
+        setPaymentMethod('CASH')
+        setBankName(POPULAR_BANKS[0])
+        setBankRef('')
+        setRecordAsExpense(true)
         setNotes('')
         setRows([{ key: Date.now(), productId: '', quantity: '', notes: '' }])
         setShowNewModal(true)
@@ -204,6 +228,11 @@ export default function StockTransfersPage() {
                     transferDate,
                     vehicleNumber,
                     driverName,
+                    transportCost: parseFloat(transportCost || '0') || 0,
+                    paymentMethod,
+                    bankName: paymentMethod === 'BANK' ? bankName : null,
+                    bankRef: paymentMethod === 'BANK' ? bankRef.trim() || null : null,
+                    recordAsExpense,
                     notes,
                     items: validItems
                 })
@@ -212,10 +241,15 @@ export default function StockTransfersPage() {
             if (res.ok) {
                 setShowNewModal(false)
                 await loadAll(branchFilter, statusFilter)
+                const costNote =
+                    Number(data.transportCost || 0) > 0 && data.expenseId
+                        ? `\n💵 وتم قيد أجرة الترحيل والعتالة (${Number(data.transportCost).toLocaleString()} ج.س) تلقائياً في المنصرفات تحت بند «عتالة وترحيل».`
+                        : ''
                 alert(
-                    executionMode === 'IMMEDIATE'
+                    (executionMode === 'IMMEDIATE'
                         ? `✅ تم اعتماد التحويل المخزني #${data.transferNumber} وتحديث رصيد المخزنين فوراً!`
-                        : `🚚 تم تسجيل خروج التحويل #${data.transferNumber} (قيد الطريق) وخصمه من ${data.fromBranch?.name} بانتظار تأكيد الاستلام في ${data.toBranch?.name}.`
+                        : `🚚 تم تسجيل خروج التحويل #${data.transferNumber} (قيد الطريق) وخصمه من ${data.fromBranch?.name} بانتظار تأكيد الاستلام في ${data.toBranch?.name}.`) +
+                        costNote
                 )
             } else {
                 alert(data.error || 'فشل إنشاء إذن التحويل')
@@ -255,7 +289,7 @@ export default function StockTransfersPage() {
     const handleDeleteTransfer = async (tr: any) => {
         if (
             !confirm(
-                `هل أنت متأكد من إلغاء وحذف إذن التحويل #${tr.transferNumber}؟\nسيتم استعادة الكميات إلى (${tr.fromBranch?.name})${tr.status === 'COMPLETED' ? ` وخصمها من (${tr.toBranch?.name})` : ''}.`
+                `هل أنت متأكد من إلغاء وحذف إذن التحويل #${tr.transferNumber}؟\nسيتم استعادة الكميات إلى (${tr.fromBranch?.name})${tr.status === 'COMPLETED' ? ` وخصمها من (${tr.toBranch?.name})` : ''}${tr.expenseId ? `\nكما سيتم حذف قيد منصرف العتالة والترحيل المرتبط (${Number(tr.transportCost || 0).toLocaleString()} ج.س).` : ''}.`
             )
         ) {
             return
@@ -324,7 +358,7 @@ export default function StockTransfersPage() {
                 </div>
 
                 {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                     <Card className="p-4 bg-white border border-slate-200 rounded-2xl">
                         <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-bold text-slate-500">إجمالي أذونات التحويل</span>
@@ -362,6 +396,17 @@ export default function StockTransfersPage() {
                         </div>
                         <div className="text-2xl font-black font-mono text-blue-800">
                             {(summary.totalUnitsMoved || 0).toLocaleString()}
+                        </div>
+                    </Card>
+
+                    <Card className="p-4 bg-white border border-indigo-200 bg-indigo-50/30 rounded-2xl col-span-2 md:col-span-1">
+                        <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-xs font-bold text-indigo-900">أجور الترحيل والعتالة</span>
+                            <Banknote size={18} className="text-indigo-600" />
+                        </div>
+                        <div className="text-xl font-black font-mono text-indigo-900">
+                            {(summary.totalTransportCostSDG || 0).toLocaleString()}{' '}
+                            <span className="text-[11px] font-sans text-indigo-600">ج.س</span>
                         </div>
                     </Card>
                 </div>
@@ -474,7 +519,7 @@ export default function StockTransfersPage() {
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="p-3.5 text-slate-600">
+                                            <td className="p-3.5 text-slate-600 space-y-1">
                                                 {tr.vehicleNumber && (
                                                     <div className="font-mono text-[11px] flex items-center gap-1">
                                                         <Truck size={12} className="text-blue-600" />
@@ -482,7 +527,22 @@ export default function StockTransfersPage() {
                                                     </div>
                                                 )}
                                                 {tr.driverName && <div className="text-[10px]">السائق: {tr.driverName}</div>}
-                                                {!tr.vehicleNumber && !tr.driverName && <span className="text-slate-400">-</span>}
+                                                {Number(tr.transportCost || 0) > 0 && (
+                                                    <div className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[10px] font-black font-mono">
+                                                        <span>🚚 {Number(tr.transportCost).toLocaleString()} ج.س</span>
+                                                        <span className="font-sans text-[9px] text-blue-700">
+                                                            ({tr.paymentMethod === 'BANK' ? `بنكك${tr.bankRef ? ` #${tr.bankRef}` : ''}` : 'كاش'})
+                                                        </span>
+                                                        {tr.expenseId && (
+                                                            <span className="font-sans text-[9px] bg-blue-100 text-blue-800 px-1 rounded">
+                                                                عتالة وترحيل
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                {!tr.vehicleNumber && !tr.driverName && !(Number(tr.transportCost || 0) > 0) && (
+                                                    <span className="text-slate-400">-</span>
+                                                )}
                                             </td>
                                             <td className="p-3.5 text-center">
                                                 {tr.status === 'COMPLETED' ? (
@@ -764,6 +824,97 @@ export default function StockTransfersPage() {
                                 </div>
                             </div>
 
+                            {/* External Driver Transport & Porterage Cost (Posts under عتالة وترحيل) */}
+                            <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3.5 space-y-2.5">
+                                <div className="flex items-center justify-between flex-wrap gap-1">
+                                    <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
+                                        <Banknote size={15} className="text-blue-700" />
+                                        <span>أجرة السائق الخارجي (ترحيل وعتالة بين المخازن):</span>
+                                    </span>
+                                    <span className="text-[10px] font-bold text-blue-700">
+                                        تُقيّد تلقائياً في المنصرفات تحت بند «عتالة وترحيل»
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                            قيمة الأجرة والعتالة (ج.س — اختياري)
+                                        </label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            value={transportCost}
+                                            onChange={(e) => setTransportCost(e.target.value)}
+                                            placeholder="مثال: 250000"
+                                            className="h-9 text-xs font-mono font-black bg-white border-blue-300"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">وسيلة الدفع للسائق</label>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setPaymentMethod('CASH')}
+                                                className={`h-9 rounded-lg text-xs font-black border transition-colors ${
+                                                    paymentMethod === 'CASH'
+                                                        ? 'bg-emerald-600 text-white border-emerald-700'
+                                                        : 'bg-white text-slate-700 border-slate-300'
+                                                }`}
+                                            >
+                                                💵 كاش
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPaymentMethod('BANK')}
+                                                className={`h-9 rounded-lg text-xs font-black border transition-colors ${
+                                                    paymentMethod === 'BANK'
+                                                        ? 'bg-blue-600 text-white border-blue-700'
+                                                        : 'bg-white text-slate-700 border-slate-300'
+                                                }`}
+                                            >
+                                                🏦 بنكك
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {paymentMethod === 'BANK' && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-blue-900 mb-0.5">البنك</label>
+                                            <select
+                                                value={bankName}
+                                                onChange={(e) => setBankName(e.target.value)}
+                                                className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg text-xs font-bold outline-none"
+                                            >
+                                                {POPULAR_BANKS.map(b => (
+                                                    <option key={b} value={b}>{b}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-blue-900 mb-0.5">رقم إشعار بنكك / المرجع</label>
+                                            <Input
+                                                value={bankRef}
+                                                onChange={(e) => setBankRef(e.target.value)}
+                                                placeholder="مثال: 73194"
+                                                className="h-9 text-xs font-mono font-black bg-white border-blue-200"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                <label className="flex items-center gap-2 text-[11px] font-bold text-blue-950 cursor-pointer pt-0.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={recordAsExpense}
+                                        onChange={(e) => setRecordAsExpense(e.target.checked)}
+                                        className="rounded text-blue-600"
+                                    />
+                                    <span>قيد أجرة السائق تلقائياً في المنصرفات (بند: عتالة وترحيل)</span>
+                                </label>
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 mb-1">ملاحظات التحويل</label>
                                 <Input
@@ -817,6 +968,22 @@ export default function StockTransfersPage() {
                         <div>إلى مخزن (المُستقبِل): <strong>{printTransfer.toBranch?.name}</strong></div>
                         <div>رقم العربة: {printTransfer.vehicleNumber || '-'}</div>
                         <div>السائق: {printTransfer.driverName || '-'}</div>
+                        {Number(printTransfer.transportCost || 0) > 0 && (
+                            <div className="col-span-2 pt-1.5 border-t border-slate-300 flex justify-between">
+                                <span>
+                                    أجرة الترحيل والعتالة (بند عتالة وترحيل):{' '}
+                                    <strong className="font-mono">{Number(printTransfer.transportCost).toLocaleString()} ج.س</strong>
+                                </span>
+                                <span>
+                                    وسيلة الدفع:{' '}
+                                    <strong>
+                                        {printTransfer.paymentMethod === 'BANK'
+                                            ? `${printTransfer.bankName || 'بنكك'}${printTransfer.bankRef ? ` — إشعار #${printTransfer.bankRef}` : ''}`
+                                            : 'نقداً (كاش)'}
+                                    </strong>
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     <table className="w-full text-right border-collapse border border-slate-800 text-xs mb-6">

@@ -60,6 +60,7 @@ export async function POST(
         const updatedTrip = await prisma.$transaction(async tx => {
             let expenseId: number | null = null
             if (recordAsExpense) {
+                const expenseCategory = category === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'
                 const exp = await tx.expense.create({
                     data: {
                         description: `عربة #${trip.tripNumber} (${trip.plateNumber}) — ${recipientName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${notes ? ` (${notes})` : ''}`,
@@ -67,7 +68,7 @@ export async function POST(
                         amountUSD: currency === 'USD' ? amount : null,
                         exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
                         paymentMethod,
-                        category: 'عتالة وترحيل',
+                        category: expenseCategory,
                         date: paidAt,
                         createdById: auth?.userId ?? null,
                         branchId: activeBranchId

@@ -16,18 +16,20 @@ export async function POST(request: Request) {
         const monthKey = normalizeMonthKey(json.monthKey || json.month)
         const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
         const mode = json.mode === 'BULK_SETTLE' ? 'BULK_SETTLE' : 'SINGLE'
+        const isBonus = mode === 'SINGLE' && (json.disbursementType === 'BONUS' || json.category === 'النثريات')
+        const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
 
         const rateInfo = await resolveFirstOfMonthRate(monthKey, activeBranchId)
         const rate = rateInfo.rate
-        if (!rate || rate <= 0) {
+        if ((!isBonus || inputCurrency === 'USD') && (!rate || rate <= 0)) {
             return NextResponse.json(
                 { error: 'يرجى تحديد وتثبيت سعر صرف أول الشهر أولاً قبل صرف المرتبات أو السلفيات.' },
                 { status: 400 }
             )
         }
 
-        // Auto-lock the month's rate on first disbursement so subsequent daily rate edits never retroactively alter already-paid payroll!
-        if (!rateInfo.isLocked) {
+        // Auto-lock the month's rate on first salary disbursement so subsequent daily rate edits never retroactively alter already-paid payroll!
+        if (!isBonus && !rateInfo.isLocked && rate > 0) {
             await prisma.monthlyPayrollRate.upsert({
                 where: { monthKey },
                 create: {
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
 
         const { startOfMonth, endOfMonth } = getMonthDateBoundsSudan(monthKey)
 
-        // MODE 1: Single Advance / Salary Disbursement (supports inputCurrency = 'SDG' or 'USD')
+        // MODE 1: Single Advance / Salary Disbursement OR Overtime/Bonus (النثريات)
         if (mode === 'SINGLE') {
             const employeeId = parseInt(json.employeeId, 10)
             if (isNaN(employeeId)) {
@@ -60,7 +62,6 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
             }
 
-            const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
             const rawInputAmount = parseFloat(json.amount)
             if (isNaN(rawInputAmount) || rawInputAmount <= 0) {
                 return NextResponse.json({ error: 'يرجى إدخال مبلغ صرف صالح أكبر من صفر' }, { status: 400 })
@@ -71,21 +72,26 @@ export async function POST(request: Request) {
             const amountUSD =
                 inputCurrency === 'USD'
                     ? Number(rawInputAmount.toFixed(2))
-                    : Number((amountSDG / rate).toFixed(2))
+                    : rate > 0
+                    ? Number((amountSDG / rate).toFixed(2))
+                    : null
 
+            const expenseCategory = isBonus ? 'النثريات' : 'الرواتب'
             const description =
                 String(json.description || '').trim() ||
-                `سلفة / دفعة راتب (${monthKey}) — ${employee.name}`
+                (isBonus
+                    ? `أوفرتايم / حافز (${monthKey}) — ${employee.name}`
+                    : `سلفة / دفعة راتب (${monthKey}) — ${employee.name}`)
 
             const expense = await prisma.expense.create({
                 data: {
                     description,
                     amount: amountSDG,
                     amountUSD,
-                    exchangeRateUsed: rate,
+                    exchangeRateUsed: rate > 0 ? rate : null,
                     payrollMonth: monthKey,
                     paymentMethod,
-                    category: 'الرواتب',
+                    category: expenseCategory,
                     date: json.date ? new Date(json.date) : new Date(),
                     employeeId: employee.id,
                     createdById: auth?.userId ?? null,
@@ -94,12 +100,14 @@ export async function POST(request: Request) {
             })
 
             await recordAuditLog({
-                action: 'PAYROLL_DISBURSEMENT',
+                action: isBonus ? 'EMPLOYEE_BONUS_OVERTIME' : 'PAYROLL_DISBURSEMENT',
                 severity: 'INFO',
                 entityType: 'EXPENSE',
                 entityId: expense.id,
-                summary: `صرف (${description}) للموظف (${employee.name}) لشهر ${monthKey}: ${amountSDG.toLocaleString()} ج.س (${amountUSD} دولار بسعر ${rate.toLocaleString()})`,
-                details: { employeeId: employee.id, monthKey, amountSDG, amountUSD, rate, paymentMethod },
+                summary: isBonus
+                    ? `صرف أوفرتايم/حافز (${description}) للموظف (${employee.name}) تحت بند النثريات: ${amountSDG.toLocaleString()} ج.س (لا يُخصم من الراتب)`
+                    : `صرف (${description}) للموظف (${employee.name}) لشهر ${monthKey}: ${amountSDG.toLocaleString()} ج.س (${amountUSD} دولار بسعر ${rate.toLocaleString()})`,
+                details: { employeeId: employee.id, monthKey, amountSDG, amountUSD, rate, paymentMethod, category: expenseCategory },
                 auth,
                 branchId: employee.branchId
             })
@@ -122,6 +130,7 @@ export async function POST(request: Request) {
             include: {
                 expenses: {
                     where: {
+                        category: { not: 'النثريات' },
                         OR: [
                             { payrollMonth: monthKey },
                             { payrollMonth: null, date: { gte: startOfMonth, lte: endOfMonth } }

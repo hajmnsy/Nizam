@@ -240,12 +240,13 @@ export async function POST(request: Request) {
 
                 let expenseId: number | null = null
                 if (recordAsExpense) {
+                    const expenseCategory = cat === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'
                     const exp = await tx.expense.create({
                         data: {
                             description: `عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${p.notes ? ` (${p.notes})` : ''}`,
                             amount: amt,
                             paymentMethod: method,
-                            category: 'عتالة وترحيل',
+                            category: expenseCategory,
                             date: paidAt,
                             createdById: auth?.userId ?? null,
                             branchId

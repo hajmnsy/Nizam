@@ -721,24 +721,30 @@ model GoodsReceiptItem {
 }
 
 model StockTransfer {
-  id             Int                 @id @default(autoincrement())
-  transferNumber Int
-  fromBranchId   Int
-  fromBranch     Branch              @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
-  toBranchId     Int
-  toBranch       Branch              @relation("TransferToBranch", fields: [toBranchId], references: [id])
-  status         String              @default("COMPLETED")
-  vehicleNumber  String?
-  driverName     String?
-  transferDate   DateTime            @default(now())
-  receivedAt     DateTime?
-  receivedBy     String?
-  notes          String?             @db.Text
-  createdById    Int?
-  createdByName  String?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  items          StockTransferItem[]
+  id              Int                 @id @default(autoincrement())
+  transferNumber  Int
+  fromBranchId    Int
+  fromBranch      Branch              @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranchId      Int
+  toBranch        Branch              @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  status          String              @default("COMPLETED")
+  vehicleNumber   String?
+  driverName      String?
+  transportCost   Float               @default(0)
+  paymentMethod   String              @default("CASH")
+  bankName        String?
+  bankRef         String?
+  recordAsExpense Boolean             @default(true)
+  expenseId       Int?
+  transferDate    DateTime            @default(now())
+  receivedAt      DateTime?
+  receivedBy      String?
+  notes           String?             @db.Text
+  createdById     Int?
+  createdByName   String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  items           StockTransferItem[]
 
   @@index([fromBranchId, transferDate(sort: Desc)])
   @@index([toBranchId, transferDate(sort: Desc)])

@@ -35,8 +35,11 @@ interface EmployeePayroll {
     withdrawnUSD: number
     remainingSDG: number
     remainingUSD: number
+    bonusesSDG?: number
+    bonusesUSD?: number
     exchangeRateUsed: number
     disbursements: Disbursement[]
+    bonuses?: Disbursement[]
 }
 
 interface PayrollRateInfo {
@@ -141,10 +144,11 @@ export default function EmployeesPage() {
     })
     const [savingRate, setSavingRate] = useState(false)
 
-    // Single Advance / Payout Modal
+    // Single Advance / Payout / Bonus Modal
     const [advanceModal, setAdvanceModal] = useState<{
         isOpen: boolean
         employee: EmployeePayroll | null
+        disbursementType: 'SALARY' | 'BONUS'
         amount: string
         inputCurrency: 'SDG' | 'USD'
         paymentMethod: 'CASH' | 'BANK'
@@ -152,6 +156,7 @@ export default function EmployeesPage() {
     }>({
         isOpen: false,
         employee: null,
+        disbursementType: 'SALARY',
         amount: '',
         inputCurrency: 'SDG',
         paymentMethod: 'CASH',
@@ -367,16 +372,24 @@ export default function EmployeesPage() {
         }
     }
 
-    const openAdvanceModal = (emp: EmployeePayroll, prefillRemaining = false) => {
+    const openAdvanceModal = (
+        emp: EmployeePayroll,
+        prefillRemaining = false,
+        disbursementType: 'SALARY' | 'BONUS' = 'SALARY'
+    ) => {
         setAdvanceModal({
             isOpen: true,
             employee: emp,
-            amount: prefillRemaining && emp.remainingSDG > 0 ? String(emp.remainingSDG) : '',
+            disbursementType,
+            amount: disbursementType === 'SALARY' && prefillRemaining && emp.remainingSDG > 0 ? String(emp.remainingSDG) : '',
             inputCurrency: 'SDG',
             paymentMethod: 'CASH',
-            description: prefillRemaining
-                ? `تصفية متبقي راتب شهر ${selectedMonth}`
-                : `سلفة على راتب شهر ${selectedMonth}`
+            description:
+                disbursementType === 'BONUS'
+                    ? `أوفرتايم / حافز (${selectedMonth}) — ${emp.name}`
+                    : prefillRemaining
+                    ? `تصفية متبقي راتب شهر ${selectedMonth}`
+                    : `سلفة على راتب شهر ${selectedMonth}`
         })
     }
 
@@ -390,6 +403,8 @@ export default function EmployeesPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     mode: 'SINGLE',
+                    disbursementType: advanceModal.disbursementType,
+                    category: advanceModal.disbursementType === 'BONUS' ? 'النثريات' : 'الرواتب',
                     employeeId: advanceModal.employee.id,
                     monthKey: selectedMonth,
                     amount: parseFloat(advanceModal.amount),
@@ -854,6 +869,11 @@ export default function EmployeesPage() {
                                                             <div className="text-[10px] font-mono font-bold text-slate-500 group-hover:text-rose-700">
                                                                 (${emp.withdrawnUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}) • {emp.disbursements.length} حركة
                                                             </div>
+                                                            {(emp.bonusesSDG || 0) > 0 && (
+                                                                <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black font-mono">
+                                                                    🎁 نثريات/أوفرتايم: {(emp.bonusesSDG || 0).toLocaleString()} ج.س
+                                                                </div>
+                                                            )}
                                                         </button>
                                                     </td>
 
@@ -889,11 +909,23 @@ export default function EmployeesPage() {
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
-                                                                onClick={() => openAdvanceModal(emp, false)}
+                                                                onClick={() => openAdvanceModal(emp, false, 'SALARY')}
                                                                 disabled={!emp.isActive}
                                                                 className="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black px-2.5 py-1.5 h-8"
                                                             >
                                                                 صرف / سلفة
+                                                            </Button>
+
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => openAdvanceModal(emp, false, 'BONUS')}
+                                                                disabled={!emp.isActive}
+                                                                className="border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 text-[11px] font-black px-2 py-1.5 h-8"
+                                                                title="صرف أوفرتايم أو حافز تحت بند النثريات (لا يُخصم من الراتب)"
+                                                            >
+                                                                🎁 أوفرتايم/حافز
                                                             </Button>
 
                                                             {emp.isActive && emp.remainingSDG > 0 && (
@@ -901,7 +933,7 @@ export default function EmployeesPage() {
                                                                     type="button"
                                                                     size="sm"
                                                                     variant="outline"
-                                                                    onClick={() => openAdvanceModal(emp, true)}
+                                                                    onClick={() => openAdvanceModal(emp, true, 'SALARY')}
                                                                     className="border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-[11px] font-black px-2 py-1.5 h-8"
                                                                     title="تصفية كامل المتبقي من الراتب"
                                                                 >
@@ -1139,17 +1171,55 @@ export default function EmployeesPage() {
                 {advanceModal.isOpen && advanceModal.employee && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
                         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                            <div className="px-5 py-4 bg-indigo-600 text-white flex items-center justify-between">
+                            <div className={`px-5 py-4 text-white flex items-center justify-between ${advanceModal.disbursementType === 'BONUS' ? 'bg-amber-600' : 'bg-indigo-600'}`}>
                                 <h2 className="text-base font-black flex items-center gap-2">
                                     <Banknote size={20} />
-                                    <span>صرف سلفة / دفعة راتب ({selectedMonth})</span>
+                                    <span>
+                                        {advanceModal.disbursementType === 'BONUS'
+                                            ? `صرف أوفرتايم / حافز — النثريات (${selectedMonth})`
+                                            : `صرف سلفة / دفعة راتب (${selectedMonth})`}
+                                    </span>
                                 </h2>
-                                <button type="button" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="text-indigo-200 hover:text-white">
+                                <button type="button" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="text-white/80 hover:text-white">
                                     <X size={18} />
                                 </button>
                             </div>
 
                             <form onSubmit={handleAdvanceSubmit} className="p-5 space-y-4 text-xs">
+                                {/* Mode Switcher: Salary Advance vs Overtime/Incentive Bonus (النثريات) */}
+                                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAdvanceModal(prev => ({
+                                            ...prev,
+                                            disbursementType: 'SALARY',
+                                            description: `سلفة على راتب شهر ${selectedMonth}`
+                                        }))}
+                                        className={`py-2 rounded-lg text-[11px] font-black transition-all ${
+                                            advanceModal.disbursementType === 'SALARY'
+                                                ? 'bg-indigo-600 text-white shadow-xs'
+                                                : 'text-slate-600 hover:bg-white'
+                                        }`}
+                                    >
+                                        💼 سلفة / راتب (الرواتب)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAdvanceModal(prev => ({
+                                            ...prev,
+                                            disbursementType: 'BONUS',
+                                            description: `أوفرتايم / حافز (${selectedMonth}) — ${prev.employee?.name || ''}`
+                                        }))}
+                                        className={`py-2 rounded-lg text-[11px] font-black transition-all ${
+                                            advanceModal.disbursementType === 'BONUS'
+                                                ? 'bg-amber-600 text-white shadow-xs'
+                                                : 'text-slate-600 hover:bg-white'
+                                        }`}
+                                    >
+                                        🎁 أوفرتايم / حافز (النثريات)
+                                    </button>
+                                </div>
+
                                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
                                     <div className="flex justify-between items-center">
                                         <span className="font-black text-sm text-slate-900">{advanceModal.employee.name}</span>
@@ -1188,7 +1258,7 @@ export default function EmployeesPage() {
                                         </button>
                                     </div>
 
-                                    {advanceModal.employee.remainingSDG > 0 && (
+                                    {advanceModal.disbursementType === 'SALARY' && advanceModal.employee.remainingSDG > 0 && (
                                         <button
                                             type="button"
                                             onClick={() =>
@@ -1271,12 +1341,28 @@ export default function EmployeesPage() {
 
                                 <div className="bg-amber-50 p-2.5 rounded-xl flex gap-2 border border-amber-200 text-amber-900 text-[11px] font-bold">
                                     <HelpCircle size={16} className="shrink-0 mt-0.5 text-amber-700" />
-                                    <span>سيُقيّد المبلغ تلقائياً في المنصرفات تحت بند «الرواتب» مرتبطاً بشهر {selectedMonth} وبسعر صرف أول الشهر.</span>
+                                    <span>
+                                        {advanceModal.disbursementType === 'BONUS'
+                                            ? `سيُقيّد المبلغ تلقائياً في المنصرفات تحت بند «النثريات» (أوفرتايم / حافز) ولن يُخصم من الراتب الشهري للموظف.`
+                                            : `سيُقيّد المبلغ تلقائياً في المنصرفات تحت بند «الرواتب» مرتبطاً بشهر ${selectedMonth} وبسعر صرف أول الشهر.`}
+                                    </span>
                                 </div>
 
                                 <div className="flex gap-2 pt-1">
-                                    <Button type="submit" disabled={submittingAdvance} className="flex-1 h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-black">
-                                        {submittingAdvance ? 'جاري التسجيل...' : '✓ اعتماد الصرف'}
+                                    <Button
+                                        type="submit"
+                                        disabled={submittingAdvance}
+                                        className={`flex-1 h-11 text-white font-black ${
+                                            advanceModal.disbursementType === 'BONUS'
+                                                ? 'bg-amber-600 hover:bg-amber-700'
+                                                : 'bg-indigo-600 hover:bg-indigo-700'
+                                        }`}
+                                    >
+                                        {submittingAdvance
+                                            ? 'جاري التسجيل...'
+                                            : advanceModal.disbursementType === 'BONUS'
+                                            ? '🎁 اعتماد صرف النثرية / الحافز'
+                                            : '✓ اعتماد الصرف'}
                                     </Button>
                                     <Button type="button" variant="outline" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
                                         إلغاء
@@ -1444,6 +1530,60 @@ export default function EmployeesPage() {
                                             ))}
                                         </tbody>
                                     </table>
+                                )}
+
+                                {(ledgerEmployee.bonuses || []).length > 0 && (
+                                    <div className="mt-5 space-y-2">
+                                        <div className="flex items-center justify-between bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl text-xs font-black text-amber-900">
+                                            <span>🎁 النثريات — أوفرتايم وحوافز الشهر (إضافية لا تُخصم من الراتب)</span>
+                                            <span className="font-mono">{(ledgerEmployee.bonusesSDG || 0).toLocaleString()} ج.س</span>
+                                        </div>
+                                        <table className="w-full text-right text-xs border-collapse border border-amber-200">
+                                            <thead className="bg-amber-50/70 text-amber-900 font-black">
+                                                <tr>
+                                                    <th className="p-2 border border-amber-200">التاريخ</th>
+                                                    <th className="p-2 border border-amber-200">البيان</th>
+                                                    <th className="p-2 border border-amber-200 text-center">الوسيلة</th>
+                                                    <th className="p-2 border border-amber-200 text-center">المبلغ (ج.س)</th>
+                                                    <th className="p-2 border border-amber-200 text-center w-12">حذف</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-amber-100">
+                                                {(ledgerEmployee.bonuses || []).map(b => (
+                                                    <tr key={b.id} className="hover:bg-amber-50/40">
+                                                        <td className="p-2 border border-amber-200 font-mono text-slate-600 whitespace-nowrap">
+                                                            {new Date(b.date).toLocaleDateString('ar-SD')}
+                                                        </td>
+                                                        <td className="p-2 border border-amber-200 font-bold text-slate-900">
+                                                            {b.description}
+                                                        </td>
+                                                        <td className="p-2 border border-amber-200 text-center font-black">
+                                                            <span className={`px-2 py-0.5 rounded text-[10px] ${
+                                                                b.paymentMethod === 'BANK'
+                                                                    ? 'bg-blue-100 text-blue-800'
+                                                                    : 'bg-emerald-100 text-emerald-800'
+                                                            }`}>
+                                                                {b.paymentMethod === 'BANK' ? 'بنكك' : 'كاش'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-2 border border-amber-200 text-center font-mono font-black text-amber-800">
+                                                            {b.amount.toLocaleString()}
+                                                        </td>
+                                                        <td className="p-2 border border-amber-200 text-center">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteDisbursement(b.id)}
+                                                                className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50"
+                                                                title="حذف هذه النثرية"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 )}
                             </div>
 
