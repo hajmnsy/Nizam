@@ -23,22 +23,29 @@ export async function GET() {
             })
         ])
 
-        return NextResponse.json({
-            id: auth.userId,
-            username: auth.username,
-            fullName: auth.fullName,
-            displayName: auth.displayName,
-            role: auth.role,
-            isSuperAdmin: auth.isSuperAdmin,
-            isAdmin: auth.isAdmin,
-            permissions: auth.permissions,
-            branchId: auth.assignedBranchId,
-            activeBranchId: auth.activeBranchId,
-            branch: activeBranch,
-            tenantId: auth.tenantId,
-            tenant: auth.tenant,
-            branches: tenantBranches
-        })
+        return NextResponse.json(
+            {
+                id: auth.userId,
+                username: auth.username,
+                fullName: auth.fullName,
+                displayName: auth.displayName,
+                role: auth.role,
+                isSuperAdmin: auth.isSuperAdmin,
+                isAdmin: auth.isAdmin,
+                permissions: auth.permissions,
+                branchId: auth.assignedBranchId,
+                activeBranchId: auth.activeBranchId,
+                branch: activeBranch,
+                tenantId: auth.tenantId,
+                tenant: auth.tenant,
+                branches: tenantBranches
+            },
+            {
+                headers: {
+                    'Cache-Control': 'no-store, no-cache, must-revalidate, private'
+                }
+            }
+        )
     } catch (error) {
         console.error('Auth Error:', error)
         return NextResponse.json({ error: 'Server error' }, { status: 500 })

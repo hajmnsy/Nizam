@@ -88,32 +88,32 @@ export default function Navbar() {
         window.addEventListener('scroll', handleScroll)
 
         // Fetch Notifications
-        fetch('/api/notifications')
-            .then(res => res.json())
+        fetch('/api/notifications', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
             .then(data => {
                 if (Array.isArray(data)) setNotifications(data)
             })
             .catch(console.error)
 
         // Fetch User Info
-        fetch('/api/auth/me')
-            .then(res => res.json())
+        fetch('/api/auth/me', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
             .then(data => {
-                if (!data.error) setCurrentUser(data)
+                if (data && !data.error) setCurrentUser(data)
             })
             .catch(console.error)
 
         // Fetch Settings
-        fetch('/api/settings')
-            .then(res => res.json())
+        fetch('/api/settings', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
             .then(data => {
                 if (data && !data.error) setSettings(data)
             })
             .catch(console.error)
 
         // Fetch Exchange Rates (USD & AED)
-        fetch('/api/exchange-rate')
-            .then(res => res.json())
+        fetch('/api/exchange-rate', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
             .then(data => {
                 if (data && !data.error) {
                     if (data.rate) {
@@ -129,8 +129,8 @@ export default function Navbar() {
             .catch(console.error)
 
         // Fetch Branches
-        fetch('/api/branches')
-            .then(res => res.json())
+        fetch('/api/branches', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
             .then(data => {
                 if (Array.isArray(data)) setBranches(data)
             })
@@ -148,8 +148,10 @@ export default function Navbar() {
     }, [])
 
     const handleLogout = async () => {
-        await fetch('/api/auth/logout', { method: 'POST' })
-        router.push('/login')
+        try {
+            await fetch('/api/auth/logout', { method: 'POST', cache: 'no-store' })
+        } catch {}
+        window.location.href = '/login'
     }
 
     const markAsRead = async () => {
