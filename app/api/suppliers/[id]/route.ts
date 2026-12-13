@@ -105,7 +105,18 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
     try {
         const id = parseInt(params.id)
-        await prisma.supplier.delete({ where: { id } })
+        const linkedPurchasesCount = await prisma.purchase.count({ where: { supplierId: id } })
+        if (linkedPurchasesCount > 0) {
+            return NextResponse.json(
+                { error: 'لا يمكن حذف المورد لوجود فواتير مشتريات مرتبطة به. احذف فواتير المشتريات أولاً.' },
+                { status: 400 }
+            )
+        }
+        await prisma.$transaction(async tx => {
+            await tx.cheque.deleteMany({ where: { supplierId: id } })
+            await tx.expense.deleteMany({ where: { supplierId: id } })
+            await tx.supplier.delete({ where: { id } })
+        })
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error('Error deleting supplier:', error)

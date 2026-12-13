@@ -264,22 +264,22 @@ export default function Navbar() {
 
     const primaryNavLinks = isWarehouseRole
         ? [
-              { name: 'عمليات المخزن والتسليم', path: '/warehouse' },
-              { name: 'الوارد المستلم', path: '/goods-receipts' },
+              { name: 'العربات', path: '/logistics' },
+              { name: 'فواتير الاستلام', path: '/goods-receipts' },
+              { name: 'المخزن والتسليم', path: '/warehouse' },
               { name: 'التحويل بين المخازن', path: '/transfers' },
-              { name: 'العربات واللوجستيات', path: '/logistics' },
-              { name: 'أرصدة المخزون والفروع', path: '/inventory' },
+              { name: 'أرصدة المخزون', path: '/inventory' },
           ]
         : [
               { name: 'الرئيسية', path: '/' },
-              { name: 'المبيعات', path: '/sales' },
-              { name: 'المخزن والتسليم', path: '/warehouse' },
+              { name: 'الموردين', path: '/suppliers' },
+              { name: 'المشتريات', path: '/purchases' },
               { name: 'العربات', path: '/logistics' },
-              { name: 'الإشعارات البنكية', path: '/bank-receipts' },
-              { name: 'الخزنة', path: '/treasury' },
-              { name: 'المخزون', path: '/inventory' },
+              { name: 'فواتير الاستلام', path: '/goods-receipts' },
+              { name: 'المخزن', path: '/warehouse' },
+              { name: 'المبيعات', path: '/sales' },
               { name: 'العملاء', path: '/customers' },
-              { name: 'التقارير', path: '/reports' },
+              { name: 'المنصرفات', path: '/expenses' },
           ]
 
     const secondaryNavLinks = isWarehouseRole
@@ -289,24 +289,24 @@ export default function Navbar() {
               { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' },
           ]
         : [
+              { name: 'أرصدة المخزون', path: '/inventory', icon: Package, description: 'إدارة الأصناف والكميات والأسعار' },
+              { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' },
+              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الدوري والحد الأدنى للمخزون' },
+              { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
+              { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
+              { name: 'أعمار الديون والتحصيل', path: '/aging', icon: Clock, description: 'متابعة الآجل المتأخر والسقف الائتماني' },
+              { name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck, description: 'سجل وفحص إشعارات التحويل البنكي' },
+              { name: 'الشيكات وتواريخ الاستحقاق', path: '/cheques', icon: CreditCard, description: 'الشيكات الواردة والصادرة تحت التحصيل' },
+              { name: 'الخزنة', path: '/treasury', icon: Wallet, description: 'حركة الخزنة والبنوك اليومية' },
+              { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, description: 'مطابقة الكاش الفعلي بالدرج وتسليم العهدة' },
+              { name: 'الموظفين والرواتب', path: '/employees', icon: Users, description: 'إدارة الرواتب بالدولار وسجلات العمال' },
+              { name: 'التقارير والأرباح', path: '/reports', icon: BarChart3, description: 'التقارير التحليلية والربح المحقق وغير المحقق' },
               ...(canViewExecutiveAudit
                   ? [
                         { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, description: 'مقارنة الفروع الثلاثة + النسخ الاحتياطي' },
                         { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, description: 'مراقبة الحركات الحساسة وتكرار الإشعارات' },
                     ]
                   : []),
-              { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, description: 'مطابقة الكاش الفعلي بالدرج وتسليم العهدة' },
-              { name: 'أعمار الديون والتحصيل', path: '/aging', icon: Clock, description: 'متابعة الآجل المتأخر والسقف الائتماني' },
-              { name: 'الشيكات وتواريخ الاستحقاق', path: '/cheques', icon: CreditCard, description: 'الشيكات الواردة والصادرة تحت التحصيل' },
-              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الدوري والحد الأدنى للمخزون' },
-              { name: 'المشتريات والموردين', path: '/purchases', icon: Wallet, description: 'فواتير التوريد وحسابات المصانع' },
-              { name: 'الوارد المستلم', path: '/goods-receipts', icon: ClipboardCheck, description: 'استلام البضاعة بالمخزن ومقارنة المشتريات' },
-              { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' },
-              { name: 'الموردين', path: '/suppliers', icon: ShieldCheck, description: 'إدارة الموردين والأمانات' },
-              { name: 'المصروفات', path: '/expenses', icon: DollarSign, description: 'المنصرفات التشغيلية اليومية' },
-              { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
-              { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
-              { name: 'الموظفين', path: '/employees', icon: Users, description: 'إدارة الرواتب وسجلات العمال' },
           ]
 
     if (currentUser?.role === 'ADMIN') {
@@ -356,7 +356,7 @@ export default function Navbar() {
                                     <Link
                                         key={link.path}
                                         href={link.path}
-                                        className={`px-2.5 2xl:px-3 py-1 rounded-full text-xs 2xl:text-sm font-bold transition-all duration-200 whitespace-nowrap ${
+                                        className={`px-2 2xl:px-2.5 py-1 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap ${
                                             isActive(link.path)
                                                 ? 'bg-white text-indigo-600 shadow-[0_2px_8px_rgba(0,0,0,0.06)]'
                                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'

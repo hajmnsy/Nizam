@@ -77,6 +77,10 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
                 }
             }
 
+            if (purchase.expenseId) {
+                await tx.expense.deleteMany({ where: { id: purchase.expenseId } })
+            }
+            await tx.cheque.deleteMany({ where: { purchaseId: id } })
             await tx.purchase.delete({ where: { id } })
         })
 

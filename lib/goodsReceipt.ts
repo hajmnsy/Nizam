@@ -29,19 +29,21 @@ export async function recomputePurchaseReceiptStatus(tx: any, purchaseId: number
 
     const receivedMap = new Map<string, number>()
     let grandReceived = 0
+    let grandScrap = 0
     for (const gr of purchase.goodsReceipts) {
         for (const gi of gr.items) {
             const key = productMatchKey(gi.product, gi.productName)
             receivedMap.set(key, (receivedMap.get(key) || 0) + (gi.receivedQuantity || 0))
             grandReceived += gi.receivedQuantity || 0
+            grandScrap += gi.scrapQuantity || 0
         }
     }
 
     let nextStatus = 'PENDING'
-    if (grandReceived <= 0) {
+    if (grandReceived <= 0 && grandScrap <= 0) {
         nextStatus = 'PENDING'
     } else {
-        let hasOverageOrExtra = false
+        let hasOverageOrExtra = grandScrap > 0
         let hasShortage = false
 
         for (const [key, ordQty] of Array.from(orderedMap.entries())) {

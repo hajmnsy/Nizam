@@ -33,6 +33,7 @@ interface ReceiptFormRow {
     orderedQuantity: number
     previouslyReceived: number
     receivedQuantity: string
+    scrapQuantity: string
     notes: string
 }
 
@@ -168,6 +169,7 @@ export default function GoodsReceiptsPage() {
                     orderedQuantity: it.orderedQuantity,
                     previouslyReceived: it.receivedQuantity,
                     receivedQuantity: String(Math.max(0, it.remainingQuantity)),
+                    scrapQuantity: '0',
                     notes: ''
                 }))
         )
@@ -193,6 +195,7 @@ export default function GoodsReceiptsPage() {
                 orderedQuantity: 0,
                 previouslyReceived: 0,
                 receivedQuantity: '',
+                scrapQuantity: '0',
                 notes: ''
             }
         ])
@@ -218,6 +221,7 @@ export default function GoodsReceiptsPage() {
                     orderedQuantity: it.orderedQuantity,
                     previouslyReceived: it.receivedQuantity,
                     receivedQuantity: String(Math.max(0, it.remainingQuantity)),
+                    scrapQuantity: '0',
                     notes: ''
                 }))
         )
@@ -233,6 +237,7 @@ export default function GoodsReceiptsPage() {
                 orderedQuantity: 0,
                 previouslyReceived: 0,
                 receivedQuantity: '',
+                scrapQuantity: '0',
                 notes: ''
             }
         ])
@@ -255,18 +260,21 @@ export default function GoodsReceiptsPage() {
         setFormRows(prev => prev.filter(r => r.key !== key))
     }
 
-    // Live variance, tonnage & landed cost preview inside modal
+    // Live variance, scrap, tonnage & landed cost preview inside modal
     const modalPreview = useMemo(() => {
         let totalOrdered = 0
         let totalThisReceive = 0
+        let totalThisScrap = 0
         let totalAfter = 0
         let hasShortage = false
         let hasOverage = false
         let totalKg = 0
         for (const r of formRows) {
             const qty = Math.max(0, parseInt(r.receivedQuantity || '0', 10) || 0)
+            const scrap = Math.max(0, parseInt(r.scrapQuantity || '0', 10) || 0)
             totalOrdered += r.orderedQuantity
             totalThisReceive += qty
+            totalThisScrap += scrap
             const cumulative = r.previouslyReceived + qty
             totalAfter += cumulative
             if (mode === 'LINKED') {
@@ -275,7 +283,7 @@ export default function GoodsReceiptsPage() {
             }
             const pObj = products.find(pr => String(pr.id) === String(r.productId))
             const unitKg = getUnitWeightKg(pObj)
-            if (unitKg > 0 && qty > 0) totalKg += unitKg * qty
+            if (unitKg > 0 && qty + scrap > 0) totalKg += unitKg * (qty + scrap)
         }
         const calculatedTons = Number((totalKg / 1000).toFixed(3))
         const wbTons = Math.max(0, parseFloat(weighbridgeTons || '0') || 0)
@@ -286,6 +294,7 @@ export default function GoodsReceiptsPage() {
         return {
             totalOrdered,
             totalThisReceive,
+            totalThisScrap,
             totalAfter,
             hasShortage,
             hasOverage,
@@ -300,16 +309,22 @@ export default function GoodsReceiptsPage() {
     const handleSubmitReceipt = async (e: React.FormEvent) => {
         e.preventDefault()
         const payloadItems = formRows
-            .filter(r => r.productId && (parseInt(r.receivedQuantity || '0', 10) || 0) > 0)
+            .filter(r => {
+                if (!r.productId) return false
+                const rec = Math.max(0, parseInt(r.receivedQuantity || '0', 10) || 0)
+                const scr = Math.max(0, parseInt(r.scrapQuantity || '0', 10) || 0)
+                return rec > 0 || scr > 0
+            })
             .map(r => ({
                 productId: parseInt(r.productId, 10),
                 orderedQuantity: mode === 'LINKED' ? r.orderedQuantity : 0,
-                receivedQuantity: parseInt(r.receivedQuantity, 10),
+                receivedQuantity: Math.max(0, parseInt(r.receivedQuantity || '0', 10) || 0),
+                scrapQuantity: Math.max(0, parseInt(r.scrapQuantity || '0', 10) || 0),
                 notes: r.notes.trim() || null
             }))
 
         if (payloadItems.length === 0) {
-            return alert('يرجى إدخال كمية مستلمة أكبر من صفر لصنف واحد على الأقل')
+            return alert('يرجى إدخال كمية مستلمة (سليمة أو إسكراب) أكبر من صفر لصنف واحد على الأقل')
         }
         if (!warehouseBranchId) {
             return alert('يرجى اختيار المخزن المستلم')
@@ -482,13 +497,15 @@ export default function GoodsReceiptsPage() {
 
                     <Card className="p-4 bg-white border border-rose-200 bg-rose-50/30 rounded-2xl">
                         <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-rose-800">فواتير بها فروقات (زيادة/أصناف إضافية)</span>
+                            <span className="text-xs font-bold text-rose-800">فروقات وإجمالي الإسكراب</span>
                             <AlertTriangle size={18} className="text-rose-600" />
                         </div>
                         <div className="text-2xl font-black font-mono text-rose-700">
-                            {(summary.variancePurchasesCount || 0).toLocaleString()}
+                            {(summary.variancePurchasesCount || 0).toLocaleString()} <span className="text-xs font-sans">فاتورة</span>
                         </div>
-                        <span className="text-[11px] font-bold text-rose-600">تتطلب مراجعة مع المورد / المصنع</span>
+                        <span className="text-[11px] font-black text-rose-700">
+                            ♻️ إجمالي الإسكراب / التالف: {(summary.totalScrapUnits || 0).toLocaleString()} قطعة
+                        </span>
                     </Card>
                 </div>
 
@@ -642,17 +659,27 @@ export default function GoodsReceiptsPage() {
                                                 <tr className="bg-white text-slate-500 border-b border-slate-200 font-black">
                                                     <th className="p-3">الصنف</th>
                                                     <th className="p-3 text-center">الكمية بفاتورة المشتريات</th>
-                                                    <th className="p-3 text-center">المستلم الفعلي بالمخزن (المعتمد)</th>
+                                                    <th className="p-3 text-center">السليم بالمخزن (المعتمد)</th>
+                                                    <th className="p-3 text-center">الإسكراب / التالف</th>
                                                     <th className="p-3 text-center">الفرق (عجز / زيادة)</th>
                                                     <th className="p-3 text-center">نتيجة المقارنة</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 font-bold">
                                                 {(p.comparisonItems || []).map((it: any, idx: number) => (
-                                                    <tr key={idx} className={it.status === 'OVERAGE' || it.status === 'EXTRA' ? 'bg-rose-50/40' : it.status === 'SHORTAGE' ? 'bg-amber-50/40' : ''}>
+                                                    <tr key={idx} className={it.scrapQuantity > 0 || it.status === 'OVERAGE' || it.status === 'EXTRA' ? 'bg-rose-50/40' : it.status === 'SHORTAGE' ? 'bg-amber-50/40' : ''}>
                                                         <td className="p-3 font-black text-slate-900">{it.productName}</td>
                                                         <td className="p-3 text-center font-mono text-slate-700">{it.orderedQuantity.toLocaleString()}</td>
                                                         <td className="p-3 text-center font-mono font-black text-emerald-700">{it.receivedQuantity.toLocaleString()}</td>
+                                                        <td className="p-3 text-center font-mono font-black">
+                                                            {(it.scrapQuantity || 0) > 0 ? (
+                                                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px]">
+                                                                    ♻️ {it.scrapQuantity.toLocaleString()} إسكراب
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-slate-400">0</span>
+                                                            )}
+                                                        </td>
                                                         <td className="p-3 text-center font-mono font-black">
                                                             {it.variance === 0 ? (
                                                                 <span className="text-emerald-700">0</span>
@@ -779,7 +806,12 @@ export default function GoodsReceiptsPage() {
                                                             <div key={it.id} className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] flex items-center justify-between gap-2">
                                                                 <span className="font-black text-slate-800">{it.productName}</span>
                                                                 <div className="flex items-center gap-1 font-mono shrink-0">
-                                                                    <span className="text-emerald-700 font-black">+{it.receivedQuantity}</span>
+                                                                    <span className="text-emerald-700 font-black">+{it.receivedQuantity} سليم</span>
+                                                                    {(it.scrapQuantity || 0) > 0 && (
+                                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-black">
+                                                                            ♻️ {it.scrapQuantity} إسكراب
+                                                                        </span>
+                                                                    )}
                                                                     {r.purchaseId && it.variance !== 0 && (
                                                                         <span className={`text-[10px] px-1 rounded ${it.variance > 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
                                                                             ({it.variance > 0 ? `+${it.variance}` : it.variance})
@@ -1042,18 +1074,20 @@ export default function GoodsReceiptsPage() {
                                                 <th className="p-2.5">الصنف</th>
                                                 {mode === 'LINKED' && <th className="p-2.5 text-center w-24">بالمشتريات</th>}
                                                 {mode === 'LINKED' && <th className="p-2.5 text-center w-24">استُلم سابقاً</th>}
-                                                <th className="p-2.5 text-center w-32">المستلم فعلياً الآن *</th>
-                                                {mode === 'LINKED' && <th className="p-2.5 text-center w-28">الفرق الإجمالي</th>}
-                                                <th className="p-2.5 w-36">ملاحظة</th>
+                                                <th className="p-2.5 text-center w-28">السليم للمخزن *</th>
+                                                <th className="p-2.5 text-center w-24 text-rose-700">إسكراب / تالف</th>
+                                                {mode === 'LINKED' && <th className="p-2.5 text-center w-24">الفرق</th>}
+                                                <th className="p-2.5 w-32">ملاحظة</th>
                                                 <th className="p-2.5 w-10"></th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {formRows.map(row => {
                                                 const qty = Math.max(0, parseInt(row.receivedQuantity || '0', 10) || 0)
+                                                const scrapQty = Math.max(0, parseInt(row.scrapQuantity || '0', 10) || 0)
                                                 const cumDiff = row.previouslyReceived + qty - row.orderedQuantity
                                                 return (
-                                                    <tr key={row.key}>
+                                                    <tr key={row.key} className={scrapQty > 0 ? 'bg-rose-50/40' : ''}>
                                                         <td className="p-2">
                                                             {row.orderedQuantity > 0 ? (
                                                                 <span className="font-black text-slate-900">{row.productName}</span>
@@ -1089,6 +1123,16 @@ export default function GoodsReceiptsPage() {
                                                                 value={row.receivedQuantity}
                                                                 onChange={(e) => updateFormRow(row.key, 'receivedQuantity', e.target.value)}
                                                                 className="w-full h-9 text-center font-mono font-black text-emerald-800 bg-emerald-50/50 border-2 border-emerald-400 rounded-lg outline-none focus:bg-white"
+                                                            />
+                                                        </td>
+                                                        <td className="p-2">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={row.scrapQuantity}
+                                                                onChange={(e) => updateFormRow(row.key, 'scrapQuantity', e.target.value)}
+                                                                placeholder="0"
+                                                                className="w-full h-9 text-center font-mono font-black text-rose-800 bg-rose-50/50 border-2 border-rose-300 rounded-lg outline-none focus:bg-white"
                                                             />
                                                         </td>
                                                         {mode === 'LINKED' && (
@@ -1147,7 +1191,8 @@ export default function GoodsReceiptsPage() {
                                             : '✅ ممتاز! الكميات المستلمة مطابقة تماماً لفاتورة المشتريات.'}
                                     </span>
                                     <span className="font-mono">
-                                        سيُضاف للمخزن الآن: +{modalPreview.totalThisReceive.toLocaleString()} قطعة
+                                        سليم للمخزن: +{modalPreview.totalThisReceive.toLocaleString()} قطعة
+                                        {modalPreview.totalThisScrap > 0 && ` | ♻️ إسكراب (لا يدخل المخزن): ${modalPreview.totalThisScrap.toLocaleString()}`}
                                     </span>
                                 </div>
                             )}
@@ -1172,12 +1217,12 @@ export default function GoodsReceiptsPage() {
                                 </Button>
                                 <Button
                                     type="submit"
-                                    disabled={saving || modalPreview.totalThisReceive <= 0}
+                                    disabled={saving || (modalPreview.totalThisReceive <= 0 && modalPreview.totalThisScrap <= 0)}
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md disabled:opacity-50"
                                 >
                                     {saving
                                         ? 'جاري الاعتماد...'
-                                        : `✓ اعتماد الوارد المستلم وإضافة (+${modalPreview.totalThisReceive}) قطعة للمخزن`}
+                                        : `✓ اعتماد فاتورة الاستلام (+${modalPreview.totalThisReceive} سليم${modalPreview.totalThisScrap > 0 ? ` | ${modalPreview.totalThisScrap} إسكراب` : ''})`}
                                 </Button>
                             </div>
                         </form>
@@ -1216,7 +1261,8 @@ export default function GoodsReceiptsPage() {
                                 <th className="p-2 border border-slate-700">#</th>
                                 <th className="p-2 border border-slate-700">الصنف</th>
                                 <th className="p-2 border border-slate-700 text-center">بفاتورة المشتريات</th>
-                                <th className="p-2 border border-slate-700 text-center">المستلم الفعلي</th>
+                                <th className="p-2 border border-slate-700 text-center">السليم للمخزن</th>
+                                <th className="p-2 border border-slate-700 text-center">الإسكراب / التالف</th>
                                 <th className="p-2 border border-slate-700 text-center">الفرق</th>
                             </tr>
                         </thead>
@@ -1227,6 +1273,7 @@ export default function GoodsReceiptsPage() {
                                     <td className="p-2 border border-slate-300 font-bold">{it.productName}</td>
                                     <td className="p-2 border border-slate-300 text-center font-mono">{it.orderedQuantity || '-'}</td>
                                     <td className="p-2 border border-slate-300 text-center font-mono font-black">{it.receivedQuantity}</td>
+                                    <td className="p-2 border border-slate-300 text-center font-mono font-black text-rose-700">{it.scrapQuantity || 0}</td>
                                     <td className="p-2 border border-slate-300 text-center font-mono font-bold">
                                         {printReceipt.purchaseId ? (it.variance === 0 ? 'مطابق' : it.variance > 0 ? `+${it.variance}` : it.variance) : '-'}
                                     </td>

@@ -27,6 +27,32 @@ export async function POST(request: Request) {
         const depositDeducted = parseFloat(json.depositDeducted || '0') || 0
 
         const result = await prisma.$transaction(async tx => {
+            const purchaseDate = json.createdAt ? new Date(`${json.createdAt}T12:00:00.000+02:00`) : new Date()
+            const isDirectPaid =
+                total > 0 &&
+                paymentMethod !== 'CREDIT' &&
+                paymentMethod !== 'DEPOSIT' &&
+                paymentMethod !== 'DEPOSIT_DEDUCTION'
+
+            let linkedExpenseId: number | null = null
+            if (isDirectPaid) {
+                const exp = await tx.expense.create({
+                    data: {
+                        description: `فاتورة مشتريات #${json.invoiceNumber?.trim() || 'جديدة'} — المورد (${json.supplier?.trim() || 'مورد عام'})${currency !== 'SDG' ? ` (${currency} × ${currencyRate})` : ''}${json.bankRef?.trim() ? ` [إشعار #${json.bankRef.trim()}]` : json.chequeNumber?.trim() ? ` [شيك #${json.chequeNumber.trim()}]` : ''}`,
+                        amount: total,
+                        amountUSD: currency === 'USD' && currencyRate > 0 ? Number((total / currencyRate).toFixed(2)) : null,
+                        exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
+                        paymentMethod,
+                        category: 'مشتريات',
+                        date: purchaseDate,
+                        supplierId,
+                        createdById: auth?.userId ?? null,
+                        branchId
+                    }
+                })
+                linkedExpenseId = exp.id
+            }
+
             const purchase = await tx.purchase.create({
                 data: {
                     invoiceNumber: json.invoiceNumber?.trim() || null,
@@ -41,10 +67,11 @@ export async function POST(request: Request) {
                     chequeNumber: json.chequeNumber?.trim() || null,
                     chequeBank: json.chequeBank?.trim() || null,
                     depositDeducted,
+                    expenseId: linkedExpenseId,
                     status: 'COMPLETED',
                     receiptStatus: 'PENDING',
                     stockApplied: false, // Stock ONLY enters warehouse upon confirmed Goods Receipt (الوارد المستلم)!
-                    createdAt: json.createdAt ? new Date(`${json.createdAt}T12:00:00.000+02:00`) : new Date(),
+                    createdAt: purchaseDate,
                     branchId,
                     items: {
                         create: json.items.map((item: any) => ({
@@ -61,6 +88,31 @@ export async function POST(request: Request) {
                     branch: true
                 }
             })
+
+            if (paymentMethod === 'CHEQUE' && json.chequeNumber?.trim() && total > 0) {
+                const defaultDue = new Date(purchaseDate)
+                defaultDue.setDate(defaultDue.getDate() + 7)
+                await tx.cheque.create({
+                    data: {
+                        chequeNumber: json.chequeNumber.trim(),
+                        bankName: json.chequeBank?.trim() || 'بنك الشيك',
+                        direction: 'OUTGOING',
+                        partyName: purchase.supplier || 'مورد',
+                        amount: total,
+                        currency: 'SDG',
+                        currencyRate: 1,
+                        issueDate: purchaseDate,
+                        dueDate: defaultDue,
+                        status: 'PENDING',
+                        notes: `شيك صادر لفاتورة مشتريات #${purchase.invoiceNumber || purchase.id}`,
+                        purchaseId: purchase.id,
+                        supplierId,
+                        branchId,
+                        createdById: auth?.userId ?? null,
+                        createdByName: auth?.displayName ?? null
+                    }
+                })
+            }
 
             // Optionally update pricing metadata ONLY (NEVER increment Product.quantity here — GoodsReceipt owns stock!)
             for (const item of json.items) {

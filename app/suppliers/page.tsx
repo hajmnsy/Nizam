@@ -1057,15 +1057,24 @@ export default function SuppliersPage() {
                                                         paymentVal: 0,
                                                         currencyStr: 'ج.س'
                                                     })),
-                                                    ...supplierDetails.expenses.map((e: any) => ({
-                                                        type: 'PAYMENT',
-                                                        date: e.date,
-                                                        title: `سند سداد: ${e.description}`,
-                                                        method: 'منصرفات نقدية',
-                                                        purchaseVal: 0,
-                                                        paymentVal: e.amount,
-                                                        currencyStr: 'ج.س'
-                                                    })),
+                                                    ...(() => {
+                                                        const depositExpIds = new Set(
+                                                            (supplierDetails.deposits || [])
+                                                                .map((d: any) => d.expenseId)
+                                                                .filter(Boolean)
+                                                        )
+                                                        return (supplierDetails.expenses || [])
+                                                            .filter((e: any) => !depositExpIds.has(e.id))
+                                                            .map((e: any) => ({
+                                                                type: 'PAYMENT',
+                                                                date: e.date,
+                                                                title: `سند سداد: ${e.description}`,
+                                                                method: e.paymentMethod === 'BANK' ? 'تحويل بنكي' : e.paymentMethod === 'CHEQUE' ? 'شيك' : 'منصرفات نقدية',
+                                                                purchaseVal: 0,
+                                                                paymentVal: e.amount,
+                                                                currencyStr: 'ج.س'
+                                                            }))
+                                                    })(),
                                                     ...(supplierDetails.deposits?.map((d: any) => ({
                                                         type: d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'CUSTOMER_DIRECT' : 'DEPOSIT',
                                                         date: d.date || d.createdAt,

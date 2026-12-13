@@ -28,12 +28,14 @@ export async function DELETE(
         }
 
         const nextPurchaseStatus = await prisma.$transaction(async tx => {
-            // Reverse exact stock increments from warehouseBranchId
+            // Reverse exact sellable stock increments from warehouseBranchId (scrap never entered sellable stock)
             for (const item of existing.items) {
-                await tx.product.update({
-                    where: { id: item.productId },
-                    data: { quantity: { decrement: item.receivedQuantity } }
-                })
+                if (item.receivedQuantity > 0) {
+                    await tx.product.update({
+                        where: { id: item.productId },
+                        data: { quantity: { decrement: item.receivedQuantity } }
+                    })
+                }
             }
 
             await tx.goodsReceipt.delete({ where: { id } })

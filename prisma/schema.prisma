@@ -487,6 +487,7 @@ model SupplierDeposit {
   chequeNumber      String?
   chequeBank        String?
   description       String?
+  expenseId         Int?
   date              DateTime         @default(now())
   createdAt         DateTime         @default(now())
   branchId          Int              @default(1)
@@ -512,6 +513,7 @@ model Purchase {
   chequeNumber    String?
   chequeBank      String?
   depositDeducted Float          @default(0)
+  expenseId       Int?
   status          String         @default("COMPLETED")
   receiptStatus   String         @default("PENDING")
   stockApplied    Boolean        @default(false)
@@ -710,6 +712,7 @@ model GoodsReceiptItem {
   productName      String
   orderedQuantity  Int          @default(0)
   receivedQuantity Int
+  scrapQuantity    Int          @default(0)
   variance         Int          @default(0)
   notes            String?
 

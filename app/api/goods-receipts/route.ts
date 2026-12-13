@@ -95,13 +95,22 @@ export async function GET(request: Request) {
 
         // Build side-by-side reconciliation per purchase invoice
         const purchasesReconciliation = purchases.map(p => {
-            const receivedByKey = new Map<string, { qty: number; productName: string; productId: number }>()
+            const receivedByKey = new Map<string, { qty: number; scrapQty: number; productName: string; productId: number }>()
             for (const gr of p.goodsReceipts) {
                 for (const gi of gr.items) {
                     const key = productMatchKey(gi.product, gi.productName)
                     const ex = receivedByKey.get(key)
-                    if (ex) ex.qty += gi.receivedQuantity || 0
-                    else receivedByKey.set(key, { qty: gi.receivedQuantity || 0, productName: gi.productName, productId: gi.productId })
+                    if (ex) {
+                        ex.qty += gi.receivedQuantity || 0
+                        ex.scrapQty += gi.scrapQuantity || 0
+                    } else {
+                        receivedByKey.set(key, {
+                            qty: gi.receivedQuantity || 0,
+                            scrapQty: gi.scrapQuantity || 0,
+                            productName: gi.productName,
+                            productId: gi.productId
+                        })
+                    }
                 }
             }
 
@@ -112,6 +121,7 @@ export async function GET(request: Request) {
                 productName: string
                 orderedQuantity: number
                 receivedQuantity: number
+                scrapQuantity: number
                 remainingQuantity: number
                 variance: number
                 status: 'MATCHED' | 'SHORTAGE' | 'OVERAGE' | 'PENDING' | 'EXTRA'
@@ -121,12 +131,13 @@ export async function GET(request: Request) {
                 const key = productMatchKey(pi.product)
                 seenKeys.add(key)
                 const rec = receivedByKey.get(key)?.qty || 0
+                const scrap = receivedByKey.get(key)?.scrapQty || 0
                 const ord = pi.quantity || 0
                 const variance = rec - ord
                 const status =
-                    rec === 0
+                    rec === 0 && scrap === 0
                         ? 'PENDING'
-                        : variance === 0
+                        : variance === 0 && scrap === 0
                         ? 'MATCHED'
                         : variance > 0
                         ? 'OVERAGE'
@@ -137,7 +148,8 @@ export async function GET(request: Request) {
                     productName: pi.product?.name || `صنف #${pi.productId}`,
                     orderedQuantity: ord,
                     receivedQuantity: rec,
-                    remainingQuantity: Math.max(0, ord - rec),
+                    scrapQuantity: scrap,
+                    remainingQuantity: Math.max(0, ord - (rec + scrap)),
                     variance,
                     status
                 })
@@ -145,13 +157,14 @@ export async function GET(request: Request) {
 
             // Extra items received on truck that were NOT on the purchase invoice
             for (const [key, recObj] of Array.from(receivedByKey.entries())) {
-                if (!seenKeys.has(key) && recObj.qty > 0) {
+                if (!seenKeys.has(key) && (recObj.qty > 0 || recObj.scrapQty > 0)) {
                     comparisonItems.push({
                         productId: recObj.productId,
                         sku: null,
                         productName: recObj.productName,
                         orderedQuantity: 0,
                         receivedQuantity: recObj.qty,
+                        scrapQuantity: recObj.scrapQty,
                         remainingQuantity: 0,
                         variance: recObj.qty,
                         status: 'EXTRA'
@@ -161,6 +174,7 @@ export async function GET(request: Request) {
 
             const orderedTotalQty = comparisonItems.reduce((s, it) => s + it.orderedQuantity, 0)
             const receivedTotalQty = comparisonItems.reduce((s, it) => s + it.receivedQuantity, 0)
+            const scrapTotalQty = comparisonItems.reduce((s, it) => s + it.scrapQuantity, 0)
 
             return {
                 id: p.id,
@@ -174,6 +188,7 @@ export async function GET(request: Request) {
                 branch: p.branch,
                 orderedTotalQty,
                 receivedTotalQty,
+                scrapTotalQty,
                 varianceTotalQty: receivedTotalQty - orderedTotalQty,
                 receiptsCount: p.goodsReceipts.length,
                 comparisonItems,
@@ -192,6 +207,10 @@ export async function GET(request: Request) {
             totalReceipts: receipts.length,
             totalReceivedUnits: receipts.reduce(
                 (sum, r) => sum + r.items.reduce((s, it) => s + (it.receivedQuantity || 0), 0),
+                0
+            ),
+            totalScrapUnits: receipts.reduce(
+                (sum, r) => sum + r.items.reduce((s, it) => s + (it.scrapQuantity || 0), 0),
                 0
             ),
             pendingPurchasesCount: purchasesReconciliation.filter(p => p.receiptStatus === 'PENDING').length,
@@ -225,11 +244,16 @@ export async function POST(request: Request) {
         const weighbridgeTons = Math.max(0, parseFloat(String(body.weighbridgeTons || '0')) || 0)
         let logisticsCostSDG = Math.max(0, parseFloat(String(body.logisticsCostSDG || '0')) || 0)
         const rawItems: any[] = Array.isArray(body.items) ? body.items : []
-        const validItems = rawItems.filter(it => it && it.productId && parseInt(String(it.receivedQuantity), 10) > 0)
+        const validItems = rawItems.filter(it => {
+            if (!it || !it.productId) return false
+            const rec = Math.max(0, parseInt(String(it.receivedQuantity || '0'), 10) || 0)
+            const scr = Math.max(0, parseInt(String(it.scrapQuantity || '0'), 10) || 0)
+            return rec > 0 || scr > 0
+        })
 
         if (validItems.length === 0) {
             return NextResponse.json(
-                { error: 'يرجى إدخال كمية مستلمة أكبر من صفر لصنف واحد على الأقل' },
+                { error: 'يرجى إدخال كمية مستلمة (سليمة أو إسكراب) أكبر من صفر لصنف واحد على الأقل' },
                 { status: 400 }
             )
         }
@@ -289,31 +313,42 @@ export async function POST(request: Request) {
                 productName: string
                 orderedQuantity: number
                 receivedQuantity: number
+                scrapQuantity: number
                 variance: number
                 notes: string | null
             }> = []
 
             let hasAnyVariance = false
+            let totalScrapCount = 0
             let calculatedWeightKg = 0
 
             for (const item of validItems) {
                 const srcProductId = parseInt(String(item.productId), 10)
-                const recQty = parseInt(String(item.receivedQuantity), 10)
+                const recQty = Math.max(0, parseInt(String(item.receivedQuantity || '0'), 10) || 0)
+                const scrapQty = Math.max(0, parseInt(String(item.scrapQuantity || '0'), 10) || 0)
                 const ordQty = Math.max(0, parseInt(String(item.orderedQuantity || '0'), 10) || 0)
                 const srcProd = await tx.product.findUnique({ where: { id: srcProductId } })
                 if (!srcProd) {
                     throw new Error(`الصنف المحدد (#${srcProductId}) غير موجود`)
                 }
 
-                // Resolve exact product row in the destination warehouse branch & INCREMENT its stock!
+                // Resolve exact product row in the destination warehouse branch & INCREMENT sellable stock by good qty ONLY!
                 const targetProd = await findOrCreateProductInBranch(tx, srcProd, warehouseBranchId)
-                await tx.product.update({
-                    where: { id: targetProd.id },
-                    data: { quantity: { increment: recQty } }
-                })
+                if (recQty > 0) {
+                    await tx.product.update({
+                        where: { id: targetProd.id },
+                        data: { quantity: { increment: recQty } }
+                    })
+                }
 
+                // Both good & scrap pieces physically rode on the truck and weighbridge
                 const unitKg = getUnitWeightKg(targetProd) || getUnitWeightKg(srcProd)
-                if (unitKg > 0) calculatedWeightKg += unitKg * recQty
+                if (unitKg > 0) calculatedWeightKg += unitKg * (recQty + scrapQty)
+
+                if (scrapQty > 0) {
+                    totalScrapCount += scrapQty
+                    hasAnyVariance = true
+                }
 
                 const variance = purchaseId ? recQty - ordQty : 0
                 if (purchaseId && variance !== 0) hasAnyVariance = true
@@ -323,6 +358,7 @@ export async function POST(request: Request) {
                     productName: targetProd.name,
                     orderedQuantity: ordQty,
                     receivedQuantity: recQty,
+                    scrapQuantity: scrapQty,
                     variance,
                     notes: item.notes?.trim() || null
                 })
@@ -372,6 +408,17 @@ export async function POST(request: Request) {
                     data: {
                         title: `⚖️ تنبيه فرق ميزان — وارد مستلم #${receiptNumber}`,
                         message: `الوزن الحسابي للأصناف (${calculatedWeightTons.toFixed(3)} طن) مقابل وزن الميزان الفعلي (${weighbridgeTons.toFixed(3)} طن) — الفرق: ${diffTons > 0 ? '+' : ''}${diffTons} طن.`,
+                        type: 'WARNING',
+                        branchId: warehouseBranchId
+                    }
+                })
+            }
+
+            if (totalScrapCount > 0) {
+                await tx.notification.create({
+                    data: {
+                        title: `⚠️ تنبيه إسكراب / تالف — فاتورة استلام #${receiptNumber}`,
+                        message: `تم تسجيل عدد (${totalScrapCount}) قطعة إسكراب / تالف ضمن فاتورة الاستلام #${receiptNumber} في (${warehouseBranch.name}) — لم تُضف للمخزون القابل للبيع.`,
                         type: 'WARNING',
                         branchId: warehouseBranchId
                     }
