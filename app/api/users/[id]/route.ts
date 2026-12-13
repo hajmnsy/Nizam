@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getAuthContext, hashPasswordSecure } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
+import { resolveUserPermissions } from '@/lib/permissions'
 
 export async function PUT(
     request: Request,
@@ -25,6 +26,15 @@ export async function PUT(
             branchId: json.role === 'ADMIN' ? null : json.branchId ? parseInt(json.branchId) : null
         }
 
+        if (json.permissions !== undefined) {
+            updateData.permissions =
+                json.role === 'ADMIN'
+                    ? null
+                    : json.permissions && typeof json.permissions === 'object'
+                    ? JSON.stringify(resolveUserPermissions(json.role || 'CASHIER', json.permissions))
+                    : null
+        }
+
         if (json.password) {
             updateData.password = await hashPasswordSecure(json.password)
         }
@@ -32,7 +42,7 @@ export async function PUT(
         const user = await prisma.user.update({
             where: { id },
             data: updateData,
-            select: { id: true, username: true, fullName: true, role: true, createdAt: true, branchId: true }
+            select: { id: true, username: true, fullName: true, role: true, permissions: true, createdAt: true, branchId: true }
         })
 
         await recordAuditLog({
@@ -44,7 +54,10 @@ export async function PUT(
             auth
         })
 
-        return NextResponse.json(user)
+        return NextResponse.json({
+            ...user,
+            permissions: resolveUserPermissions(user.role, user.permissions)
+        })
     } catch (error) {
         console.error('Error updating user:', error)
         return NextResponse.json({ error: 'Failed to update user' }, { status: 500 })

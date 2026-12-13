@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import { getUnitWeightKg } from '@/lib/tonnage'
 import {
     ClipboardCheck,
     Plus,
@@ -46,6 +47,7 @@ export default function GoodsReceiptsPage() {
     const [receipts, setReceipts] = useState<any[]>([])
     const [purchasesRec, setPurchasesRec] = useState<any[]>([])
     const [branches, setBranches] = useState<any[]>([])
+    const [truckTrips, setTruckTrips] = useState<any[]>([])
     const [products, setProducts] = useState<any[]>([])
     const [suppliers, setSuppliers] = useState<any[]>([])
     const [summary, setSummary] = useState<any>({})
@@ -58,6 +60,9 @@ export default function GoodsReceiptsPage() {
     const [saving, setSaving] = useState(false)
     const [mode, setMode] = useState<'LINKED' | 'DIRECT'>('LINKED')
     const [selectedPurchaseId, setSelectedPurchaseId] = useState<string>('')
+    const [selectedTruckTripId, setSelectedTruckTripId] = useState<string>('')
+    const [weighbridgeTons, setWeighbridgeTons] = useState<string>('')
+    const [logisticsCostSDG, setLogisticsCostSDG] = useState<string>('')
     const [warehouseBranchId, setWarehouseBranchId] = useState<string>('')
     const [supplierId, setSupplierId] = useState<string>('')
     const [supplierName, setSupplierName] = useState<string>('')
@@ -84,6 +89,7 @@ export default function GoodsReceiptsPage() {
                 setReceipts(Array.isArray(grData.receipts) ? grData.receipts : [])
                 setPurchasesRec(Array.isArray(grData.purchasesReconciliation) ? grData.purchasesReconciliation : [])
                 setBranches(Array.isArray(grData.branches) ? grData.branches : [])
+                setTruckTrips(Array.isArray(grData.truckTrips) ? grData.truckTrips : [])
                 setSummary(grData.summary || {})
                 if (!warehouseBranchId && Array.isArray(grData.branches) && grData.branches.length > 0) {
                     setWarehouseBranchId(String(meData?.branchId || grData.branches[0].id))
@@ -106,19 +112,40 @@ export default function GoodsReceiptsPage() {
         loadAll('ALL')
     }, [])
 
-    // Auto-open modal if navigated from /purchases?purchaseId=...
+    // Auto-open modal if navigated from /purchases?purchaseId=... OR /logistics?truckTripId=...
     useEffect(() => {
-        if (loading || purchasesRec.length === 0) return
+        if (loading) return
         const params = new URLSearchParams(window.location.search)
         const pid = params.get('purchaseId')
-        if (pid) {
+        const tid = params.get('truckTripId')
+        if (pid && purchasesRec.length > 0) {
             const match = purchasesRec.find(p => String(p.id) === pid)
             if (match) {
                 openModalForPurchase(match)
                 window.history.replaceState({}, '', '/goods-receipts')
+                return
             }
         }
-    }, [loading, purchasesRec])
+        if (tid && truckTrips.length > 0) {
+            const tr = truckTrips.find(t => String(t.id) === tid)
+            if (tr) {
+                openDirectReceiptModal()
+                handleTruckTripChange(String(tr.id))
+                window.history.replaceState({}, '', '/goods-receipts')
+            }
+        }
+    }, [loading, purchasesRec, truckTrips])
+
+    const handleTruckTripChange = (tid: string) => {
+        setSelectedTruckTripId(tid)
+        const tr = truckTrips.find(t => String(t.id) === tid)
+        if (!tr) return
+        if (tr.plateNumber) setTruckPlate(tr.plateNumber)
+        if (tr.driverName) setDriverName(tr.driverName)
+        if (tr.destinationBranchId) setWarehouseBranchId(String(tr.destinationBranchId))
+        if (tr.weightTons > 0) setWeighbridgeTons(String(tr.weightTons))
+        if (tr.totalTripCostSDG > 0) setLogisticsCostSDG(String(tr.totalTripCostSDG))
+    }
 
     const openModalForPurchase = (purchase: any) => {
         setMode('LINKED')
@@ -228,13 +255,14 @@ export default function GoodsReceiptsPage() {
         setFormRows(prev => prev.filter(r => r.key !== key))
     }
 
-    // Live variance preview inside modal
+    // Live variance, tonnage & landed cost preview inside modal
     const modalPreview = useMemo(() => {
         let totalOrdered = 0
         let totalThisReceive = 0
         let totalAfter = 0
         let hasShortage = false
         let hasOverage = false
+        let totalKg = 0
         for (const r of formRows) {
             const qty = Math.max(0, parseInt(r.receivedQuantity || '0', 10) || 0)
             totalOrdered += r.orderedQuantity
@@ -245,9 +273,29 @@ export default function GoodsReceiptsPage() {
                 if (cumulative > r.orderedQuantity) hasOverage = true
                 else if (cumulative < r.orderedQuantity) hasShortage = true
             }
+            const pObj = products.find(pr => String(pr.id) === String(r.productId))
+            const unitKg = getUnitWeightKg(pObj)
+            if (unitKg > 0 && qty > 0) totalKg += unitKg * qty
         }
-        return { totalOrdered, totalThisReceive, totalAfter, hasShortage, hasOverage }
-    }, [formRows, mode])
+        const calculatedTons = Number((totalKg / 1000).toFixed(3))
+        const wbTons = Math.max(0, parseFloat(weighbridgeTons || '0') || 0)
+        const scaleDiffTons = wbTons > 0 && calculatedTons > 0 ? Number((wbTons - calculatedTons).toFixed(3)) : 0
+        const logCost = Math.max(0, parseFloat(logisticsCostSDG || '0') || 0)
+        const effectiveTons = wbTons > 0 ? wbTons : calculatedTons
+        const landedCostPerTon = effectiveTons > 0 && logCost > 0 ? Math.round(logCost / effectiveTons) : 0
+        return {
+            totalOrdered,
+            totalThisReceive,
+            totalAfter,
+            hasShortage,
+            hasOverage,
+            calculatedTons,
+            wbTons,
+            scaleDiffTons,
+            logCost,
+            landedCostPerTon
+        }
+    }, [formRows, mode, products, weighbridgeTons, logisticsCostSDG])
 
     const handleSubmitReceipt = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -275,6 +323,9 @@ export default function GoodsReceiptsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     purchaseId: mode === 'LINKED' && selectedPurchaseId ? parseInt(selectedPurchaseId, 10) : null,
+                    truckTripId: selectedTruckTripId ? parseInt(selectedTruckTripId, 10) : null,
+                    weighbridgeTons: parseFloat(weighbridgeTons || '0') || 0,
+                    logisticsCostSDG: parseFloat(logisticsCostSDG || '0') || 0,
                     warehouseBranchId: parseInt(warehouseBranchId, 10),
                     supplierId: supplierId ? parseInt(supplierId, 10) : null,
                     supplierName: supObj?.name || supplierName.trim() || null,
@@ -693,10 +744,34 @@ export default function GoodsReceiptsPage() {
                                                         <div className="flex items-center gap-1 text-[11px] font-mono">
                                                             <Truck size={12} className="text-blue-600" />
                                                             <span>{r.truckPlate}</span>
+                                                            {r.truckTrip && (
+                                                                <span className="bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded text-[9px] font-black">
+                                                                    رحلة #{r.truckTrip.tripNumber}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     )}
                                                     {r.driverName && <div className="text-[10px]">السائق: {r.driverName}</div>}
                                                     {r.receivedBy && <div className="text-[10px] text-emerald-700">المستلم: {r.receivedBy}</div>}
+                                                    {(r.calculatedWeightTons > 0 || r.weighbridgeTons > 0) && (
+                                                        <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-mono">
+                                                            {r.calculatedWeightTons > 0 && (
+                                                                <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                                                                    حسابي: {Number(r.calculatedWeightTons).toFixed(3)} طن
+                                                                </span>
+                                                            )}
+                                                            {r.weighbridgeTons > 0 && (
+                                                                <span className="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">
+                                                                    ميزان: {Number(r.weighbridgeTons).toFixed(3)} طن
+                                                                </span>
+                                                            )}
+                                                            {r.landedCostPerTonSDG > 0 && (
+                                                                <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-black">
+                                                                    ترحيل/طن: {Number(r.landedCostPerTonSDG).toLocaleString()} ج.س
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td className="p-3.5">
                                                     <div className="flex flex-col gap-1 max-w-[280px]">
@@ -857,6 +932,78 @@ export default function GoodsReceiptsPage() {
                                         className="h-10 text-xs font-bold font-mono"
                                     />
                                 </div>
+                            </div>
+
+                            {/* Linked Truck Trip + Weighbridge & Landed Cost Panel */}
+                            <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-3.5 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                                        <Truck size={15} className="text-amber-700" />
+                                        ربط برحلة عربة ومطابقة الميزان وتكلفة الترحيل (Landed Cost)
+                                    </span>
+                                    {modalPreview.calculatedTons > 0 && (
+                                        <span className="text-[11px] font-black font-mono bg-white border border-amber-300 text-amber-900 px-2.5 py-0.5 rounded-full">
+                                            ⚖️ الوزن الحسابي للأصناف: {modalPreview.calculatedTons.toFixed(3)} طن
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">رحلة العربة (من صفحة العربات)</label>
+                                        <select
+                                            value={selectedTruckTripId}
+                                            onChange={(e) => handleTruckTripChange(e.target.value)}
+                                            className="w-full h-9 border border-amber-300 rounded-xl px-2 bg-white text-xs font-bold outline-none"
+                                        >
+                                            <option value="">-- بدون ربط برحلة عربة --</option>
+                                            {truckTrips.map(tr => (
+                                                <option key={tr.id} value={tr.id}>
+                                                    رحلة #{tr.tripNumber} — {tr.plateNumber} ({tr.driverName}){tr.totalTripCostSDG > 0 ? ` — ${tr.totalTripCostSDG.toLocaleString()} ج.س` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">وزن الميزان الفعلي (طن)</label>
+                                        <Input
+                                            type="number"
+                                            step="0.001"
+                                            value={weighbridgeTons}
+                                            onChange={(e) => setWeighbridgeTons(e.target.value)}
+                                            placeholder="مثال: 32.500"
+                                            className="h-9 text-xs font-mono font-bold bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">تكلفة الترحيل والمصاريف (ج.س)</label>
+                                        <Input
+                                            type="number"
+                                            step="any"
+                                            value={logisticsCostSDG}
+                                            onChange={(e) => setLogisticsCostSDG(e.target.value)}
+                                            placeholder="تُجلب تلقائياً من العربة"
+                                            className="h-9 text-xs font-mono font-bold bg-white"
+                                        />
+                                    </div>
+                                </div>
+                                {(modalPreview.landedCostPerTon > 0 || modalPreview.scaleDiffTons !== 0) && (
+                                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-black font-mono">
+                                        {modalPreview.landedCostPerTon > 0 && (
+                                            <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                                                💰 تكلفة الترحيل الحقيقية للطن: {modalPreview.landedCostPerTon.toLocaleString()} ج.س / طن
+                                            </span>
+                                        )}
+                                        {modalPreview.scaleDiffTons !== 0 && (
+                                            <span className={`px-2.5 py-1 rounded-lg border ${
+                                                Math.abs(modalPreview.scaleDiffTons) >= 0.05
+                                                    ? 'bg-rose-100 text-rose-900 border-rose-300'
+                                                    : 'bg-slate-100 text-slate-700 border-slate-300'
+                                            }`}>
+                                                ⚖️ فرق الميزان عن الحسابي: {modalPreview.scaleDiffTons > 0 ? `+${modalPreview.scaleDiffTons}` : modalPreview.scaleDiffTons} طن
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Truck / Driver / Receiver Metadata */}

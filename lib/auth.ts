@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import { prisma } from '@/lib/prisma'
+import { resolveUserPermissions, UserPermissions } from '@/lib/permissions'
 
 export interface AuthContext {
     userId: number
@@ -9,6 +10,7 @@ export interface AuthContext {
     fullName: string | null
     displayName: string
     role: 'ADMIN' | 'CASHIER' | 'WAREHOUSE' | string
+    permissions?: UserPermissions
     assignedBranchId: number | null
     activeBranchId: number
 }
@@ -79,6 +81,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
             fullName: user.fullName ?? null,
             displayName: user.fullName ? `${user.fullName} (${user.username})` : user.username,
             role: user.role,
+            permissions: resolveUserPermissions(user.role, user.permissions),
             assignedBranchId: user.branchId,
             activeBranchId: activeBranchId!
         }

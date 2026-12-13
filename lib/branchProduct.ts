@@ -60,6 +60,7 @@ export async function findOrCreateProductInBranch(
             purchasePriceUSD: sourceProduct.purchasePriceUSD || 0,
             transportCostUSD: sourceProduct.transportCostUSD ?? 15,
             quantity: 0,
+            minStock: sourceProduct.minStock || 0,
             categoryId: targetCategoryId,
             branchId: targetBranchId
         }

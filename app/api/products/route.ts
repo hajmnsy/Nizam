@@ -102,6 +102,7 @@ export async function POST(request: Request) {
                 purchasePriceUSD: parseFloat(json.purchasePriceUSD) || 0,
                 transportCostUSD: parseFloat(json.transportCostUSD) || 15,
                 quantity: parseInt(json.quantity) || 0,
+                minStock: Math.max(0, parseInt(json.minStock) || 0),
                 weightPerUnit: json.weightPerUnit ? parseFloat(json.weightPerUnit) : null,
                 length: json.length ? parseFloat(json.length) : null,
                 thickness: json.thickness ? parseFloat(json.thickness) : null,

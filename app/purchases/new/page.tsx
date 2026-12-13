@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
+import { getUnitWeightKg } from '@/lib/tonnage'
 import {
     Plus,
     Trash2,
@@ -232,6 +233,15 @@ export default function NewPurchase() {
 
     // Current supplier advance balance in selected currency
     const availableAdvance = selectedSupplierObj?.advanceBalanceByCurrency?.[currency] || 0
+    const purchaseTotalTons = Number(
+        (
+            items.reduce((sum: number, it: any) => {
+                const pObj = products.find((p: any) => String(p.id) === String(it.productId))
+                const unitKg = getUnitWeightKg(pObj)
+                return sum + unitKg * (parseInt(it.quantity, 10) || 0)
+            }, 0) / 1000
+        ).toFixed(3)
+    )
 
     return (
         <main className="min-h-screen bg-slate-50 pb-20 font-sans">
@@ -616,6 +626,15 @@ export default function NewPurchase() {
                                     <p className="text-xs font-bold text-slate-400 mb-0.5">القيمة المقابلة وتكلفة المخزن بالجنيه:</p>
                                     <p className="text-2xl font-black text-slate-800 font-mono">
                                         {totalInSDG.toLocaleString()} <span className="text-sm font-sans font-bold text-slate-500">ج.س</span>
+                                    </p>
+                                </div>
+                            )}
+
+                            {purchaseTotalTons > 0 && (
+                                <div className="border-r pr-6 border-slate-200">
+                                    <p className="text-xs font-bold text-slate-400 mb-0.5">الوزن الإجمالي للشحنة:</p>
+                                    <p className="text-xl font-black text-amber-700 font-mono">
+                                        ⚖️ {purchaseTotalTons.toFixed(3)} <span className="text-xs font-sans font-bold">طن</span>
                                     </p>
                                 </div>
                             )}

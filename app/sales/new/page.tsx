@@ -19,6 +19,7 @@ import {
     enqueueOfflineSale,
     getOfflineSalesQueue
 } from '@/lib/offlineStorage'
+import { getUnitWeightKg } from '@/lib/tonnage'
 
 interface Category {
     id: number
@@ -1824,6 +1825,19 @@ export default function NewSale() {
                                     )}
 
                                     <div className="space-y-1 text-xs">
+                                        {(() => {
+                                            const cartKg = cart.reduce((sum, it) => {
+                                                const prodObj = products.find(p => p.id === it.productId)
+                                                return sum + getUnitWeightKg(prodObj as any) * (it.quantity || 0)
+                                            }, 0)
+                                            const cartTons = cartKg / 1000
+                                            return cartTons > 0 ? (
+                                                <div className="flex justify-between text-amber-800 font-black bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
+                                                    <span>⚖️ إجمالي الوزن:</span>
+                                                    <span className="font-mono">{cartTons.toFixed(3)} طن ({Math.round(cartKg).toLocaleString()} كجم)</span>
+                                                </div>
+                                            ) : null
+                                        })()}
                                         <div className="flex justify-between text-slate-600 font-bold">
                                             <span>المجموع الفرعي:</span>
                                             <span className="font-mono">{subtotal.toLocaleString()} ج.س</span>

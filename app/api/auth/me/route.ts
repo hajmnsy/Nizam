@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { resolveUserPermissions } from '@/lib/permissions'
 
 export async function GET(request: Request) {
     try {
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
                         username: true,
                         fullName: true,
                         role: true,
+                        permissions: true,
                         branchId: true,
                         branch: {
                             select: {
@@ -41,7 +43,10 @@ export async function GET(request: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        return NextResponse.json(session.user)
+        return NextResponse.json({
+            ...session.user,
+            permissions: resolveUserPermissions(session.user.role, session.user.permissions)
+        })
     } catch (error) {
         console.error('Auth Error:', error)
         return NextResponse.json({ error: 'Server error' }, { status: 500 })

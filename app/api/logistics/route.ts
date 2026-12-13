@@ -80,16 +80,42 @@ export async function GET(request: Request) {
             include: {
                 destinationBranch: { select: { id: true, name: true, code: true } },
                 branch: { select: { id: true, name: true, code: true } },
-                payments: { orderBy: { paidAt: 'asc' } }
+                payments: { orderBy: { paidAt: 'asc' } },
+                goodsReceipts: {
+                    select: {
+                        id: true,
+                        receiptNumber: true,
+                        calculatedWeightTons: true,
+                        weighbridgeTons: true,
+                        landedCostPerTonSDG: true,
+                        receivedAt: true,
+                        warehouseBranch: { select: { id: true, name: true } }
+                    },
+                    orderBy: { receivedAt: 'desc' }
+                }
             },
             orderBy: [{ departedAt: 'desc' }, { id: 'desc' }],
             take: 300
         })
 
-        const enriched = trips.map(t => ({
-            ...t,
-            financials: computeTripFinancials(t)
-        }))
+        const enriched = trips.map(t => {
+            const financials = computeTripFinancials(t)
+            const effTons =
+                t.goodsReceipts?.[0]?.weighbridgeTons > 0
+                    ? t.goodsReceipts[0].weighbridgeTons
+                    : t.weightTons > 0
+                    ? t.weightTons
+                    : t.goodsReceipts?.[0]?.calculatedWeightTons || 0
+            const costPerTonSDG =
+                effTons > 0 && financials.totalTripCostSDG > 0
+                    ? Math.round(financials.totalTripCostSDG / effTons)
+                    : 0
+            return {
+                ...t,
+                financials,
+                costPerTonSDG
+            }
+        })
 
         const summary = {
             totalTrips: enriched.length,

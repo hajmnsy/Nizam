@@ -172,6 +172,37 @@ export async function POST(request: Request) {
                 ? 'CREDIT'
                 : 'PAID'
 
+        // 2b. Customer Credit Limit Enforcement (when selling on CREDIT to a registered customer with creditLimit > 0)
+        const requestedCustomerId = json.customerId ? parseInt(String(json.customerId), 10) : null
+        if (finalStatus === 'CREDIT' && requestedCustomerId && !isNaN(requestedCustomerId) && actualRemainingAmount > 0) {
+            const custCheck = await prisma.customer.findUnique({
+                where: { id: requestedCustomerId },
+                include: {
+                    sales: {
+                        where: { status: 'CREDIT', remainingAmount: { gt: 0 } },
+                        select: { remainingAmount: true }
+                    }
+                }
+            })
+            if (custCheck && (custCheck.creditLimit || 0) > 0) {
+                const existingDebt = custCheck.sales.reduce((s, sl) => s + Number(sl.remainingAmount || 0), 0)
+                const projectedDebt = Math.round(existingDebt + actualRemainingAmount)
+                const isAdminOverride = auth?.role === 'ADMIN' && Boolean(json.overrideCreditLimit)
+                if (projectedDebt > custCheck.creditLimit && !isAdminOverride) {
+                    return NextResponse.json(
+                        {
+                            code: 'CREDIT_LIMIT_EXCEEDED',
+                            error: `تجاوز السقف الائتماني للعميل (${custCheck.name})! السقف المعتمد: ${custCheck.creditLimit.toLocaleString()} ج.س — الدين الحالي: ${Math.round(existingDebt).toLocaleString()} ج.س — سيصل الإجمالي مع هذه الفاتورة إلى: ${projectedDebt.toLocaleString()} ج.س.`,
+                            creditLimit: custCheck.creditLimit,
+                            existingDebt: Math.round(existingDebt),
+                            projectedDebt
+                        },
+                        { status: 400 }
+                    )
+                }
+            }
+        }
+
         // 3. Same-Day Last-5-Digits Duplicate Bank Receipt Detection
         let validatedTransfers: ReturnType<typeof extractAndValidateTransfers>['transfers'] = []
         if (
@@ -671,6 +702,39 @@ export async function POST(request: Request) {
                         }
                     })
                 }
+            }
+
+            // Auto-register incoming Cheque in Cheque tracker when sale is paid via CHEQUE
+            const effectiveChequeAmt =
+                paymentMethod === 'CHEQUE'
+                    ? adjustedPaidAmount
+                    : paymentMethod === 'MULTIPLE'
+                    ? chequeAmount
+                    : 0
+            if (finalStatus !== 'QUOTATION' && effectiveChequeAmt > 0 && json.chequeNumber?.trim()) {
+                const defaultDue = new Date()
+                defaultDue.setDate(defaultDue.getDate() + 7)
+                const parsedDue = json.chequeDueDate ? new Date(`${json.chequeDueDate}T12:00:00.000+02:00`) : defaultDue
+                await tx.cheque.create({
+                    data: {
+                        chequeNumber: json.chequeNumber.trim(),
+                        bankName: json.chequeBank?.trim() || 'بنك الشيك',
+                        direction: 'INCOMING',
+                        partyName: sale.customer || 'عميل',
+                        amount: effectiveChequeAmt,
+                        currency: 'SDG',
+                        currencyRate: 1,
+                        issueDate: finalCreatedAt,
+                        dueDate: isNaN(parsedDue.getTime()) ? defaultDue : parsedDue,
+                        status: 'PENDING',
+                        notes: `شيك وارد مرتبط بفاتورة مبيعات #${sale.invoiceNumber || sale.id}`,
+                        saleId: sale.id,
+                        customerId,
+                        branchId,
+                        createdById: auth?.userId ?? null,
+                        createdByName: auth?.displayName ?? null
+                    }
+                })
             }
 
             // Auto-credit Supplier account(s) for direct customer-to-supplier bank transfers!

@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Users,
     Plus,
@@ -23,6 +24,7 @@ import {
     Edit2,
     Trash2,
     Calendar,
+    Download,
     ArrowUpRight,
     ArrowDownRight,
     AlertCircle,
@@ -953,6 +955,37 @@ export default function SuppliersPage() {
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">
+                                    {supplierDetails && (
+                                        <Button
+                                            onClick={() => {
+                                                const headers = ['التاريخ', 'نوع العملية', 'البيان', 'العملة', 'المبلغ', 'طريقة الدفع']
+                                                const rows = [
+                                                    ...(supplierDetails.purchases || []).map((p: any) => [
+                                                        new Date(p.createdAt).toLocaleDateString('ar-EG'),
+                                                        'فاتورة مشتريات',
+                                                        `#${p.invoiceNumber || p.id}`,
+                                                        p.currency || 'SDG',
+                                                        p.total,
+                                                        p.paymentMethod
+                                                    ]),
+                                                    ...(supplierDetails.deposits || []).map((d: any) => [
+                                                        new Date(d.date || d.createdAt).toLocaleDateString('ar-EG'),
+                                                        d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'حوالة عميل مباشرة' : 'إيداع للمورد',
+                                                        d.description || d.customerName || '-',
+                                                        d.currency || 'SDG',
+                                                        d.amount,
+                                                        d.paymentMethod
+                                                    ])
+                                                ]
+                                                downloadExcelCsv(`كشف-حساب-مورد-${selectedSupplier.name}.csv`, headers, rows)
+                                            }}
+                                            size="sm"
+                                            className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs px-3 py-1.5 rounded-xl flex items-center gap-1"
+                                        >
+                                            <Download size={14} />
+                                            <span>Excel</span>
+                                        </Button>
+                                    )}
                                     <Button
                                         onClick={() => openDepositModal(selectedSupplier)}
                                         size="sm"

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getAuthContext, hashPasswordSecure } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
+import { resolveUserPermissions } from '@/lib/permissions'
 
 export async function GET() {
     try {
@@ -19,6 +20,7 @@ export async function GET() {
                     username: true,
                     fullName: true,
                     role: true,
+                    permissions: true,
                     createdAt: true,
                     branchId: true,
                     branch: {
@@ -53,7 +55,12 @@ export async function GET() {
             })
         ])
 
-        return NextResponse.json({ users, recentUserAudits })
+        const enrichedUsers = users.map(u => ({
+            ...u,
+            permissions: resolveUserPermissions(u.role, u.permissions)
+        }))
+
+        return NextResponse.json({ users: enrichedUsers, recentUserAudits })
     } catch (error) {
         console.error('Error fetching users:', error)
         return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 })
@@ -67,7 +74,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'صلاحية مدير النظام مطلوبة' }, { status: 403 })
         }
 
-        const { username, fullName, password, role, branchId } = await request.json()
+        const { username, fullName, password, role, branchId, permissions } = await request.json()
 
         if (!username || !password) {
             return NextResponse.json({ error: 'اسم المستخدم وكلمة المرور مطلوبان' }, { status: 400 })
@@ -84,15 +91,23 @@ export async function POST(request: Request) {
         const finalBranchId = role === 'ADMIN' ? null : branchId ? parseInt(branchId) : 1
         const hashedPassword = await hashPasswordSecure(password)
 
+        const normalizedPerms =
+            role === 'ADMIN'
+                ? null
+                : permissions && typeof permissions === 'object'
+                ? JSON.stringify(resolveUserPermissions(role || 'CASHIER', permissions))
+                : null
+
         const user = await prisma.user.create({
             data: {
                 username: String(username).trim(),
                 fullName: fullName?.trim() || null,
                 password: hashedPassword,
                 role: role || 'CASHIER',
+                permissions: normalizedPerms,
                 branchId: finalBranchId
             },
-            select: { id: true, username: true, fullName: true, role: true, createdAt: true, branchId: true }
+            select: { id: true, username: true, fullName: true, role: true, permissions: true, createdAt: true, branchId: true }
         })
 
         await recordAuditLog({
@@ -104,7 +119,10 @@ export async function POST(request: Request) {
             auth
         })
 
-        return NextResponse.json(user)
+        return NextResponse.json({
+            ...user,
+            permissions: resolveUserPermissions(user.role, user.permissions)
+        })
     } catch (error) {
         console.error('Error creating user:', error)
         return NextResponse.json({ error: 'Failed to create user' }, { status: 500 })

@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import { getUnitWeightKg } from '@/lib/tonnage'
 import {
     ArrowLeftRight,
     Plus,
@@ -90,6 +91,28 @@ export default function StockTransfersPage() {
         loadAll('ALL', 'ALL')
     }, [])
 
+    // Auto-open modal when arriving from Low-Stock Smart Transfer suggestion (?fromBranchId=...&toBranchId=...&productId=...)
+    useEffect(() => {
+        if (loading || branches.length === 0 || allBranchProducts.length === 0) return
+        const params = new URLSearchParams(window.location.search)
+        const fId = params.get('fromBranchId')
+        const tId = params.get('toBranchId')
+        const pId = params.get('productId')
+        const qty = params.get('qty') || ''
+        if (fId && tId) {
+            setFromBranchId(fId)
+            setToBranchId(tId)
+            setExecutionMode('IMMEDIATE')
+            setTransferDate(getTodaySudanStr())
+            setVehicleNumber('')
+            setDriverName('')
+            setNotes('تحويل ذكي لتعويض نقص المخزون')
+            setRows([{ key: Date.now(), productId: pId || '', quantity: qty, notes: '' }])
+            setShowNewModal(true)
+            window.history.replaceState({}, '', '/transfers')
+        }
+    }, [loading, branches, allBranchProducts])
+
     const openNewModal = () => {
         const defaultFrom = String(currentUser?.branchId || branches[0]?.id || 4)
         const otherBranch = branches.find(b => String(b.id) !== defaultFrom)
@@ -110,6 +133,17 @@ export default function StockTransfersPage() {
             .filter(p => String(p.branchId) === fromBranchId)
             .sort((a, b) => (b.quantity || 0) - (a.quantity || 0))
     }, [allBranchProducts, fromBranchId])
+
+    const modalTotalTons = useMemo(() => {
+        let totalKg = 0
+        for (const r of rows) {
+            const qty = Math.max(0, parseInt(r.quantity || '0', 10) || 0)
+            const prod = sourceProducts.find(p => String(p.id) === r.productId)
+            const unitKg = getUnitWeightKg(prod)
+            if (qty > 0 && unitKg > 0) totalKg += qty * unitKg
+        }
+        return Number((totalKg / 1000).toFixed(3))
+    }, [rows, sourceProducts])
 
     const getDestStock = (srcProd: any): number => {
         if (!srcProd || !toBranchId) return 0
@@ -605,8 +639,15 @@ export default function StockTransfersPage() {
 
                             {/* Transfer Items Table */}
                             <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                                <div className="bg-slate-100 px-3.5 py-2 flex items-center justify-between border-b border-slate-200">
-                                    <span className="text-xs font-black text-slate-800">الأصناف والكميات المطلوب تحويلها:</span>
+                                <div className="bg-slate-100 px-3.5 py-2 flex items-center justify-between border-b border-slate-200 flex-wrap gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs font-black text-slate-800">الأصناف والكميات المطلوب تحويلها:</span>
+                                        {modalTotalTons > 0 && (
+                                            <span className="text-[11px] font-black font-mono bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                                                ⚖️ الوزن الإجمالي: {modalTotalTons.toFixed(3)} طن
+                                            </span>
+                                        )}
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={addRow}

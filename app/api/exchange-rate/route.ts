@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
+import { hasPermission } from '@/lib/permissions'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
 import { getSudanDateStr } from '@/lib/bankReceipt'
@@ -39,7 +40,10 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth || !hasPermission(auth, 'canChangeExchangeRate')) {
+            return NextResponse.json({ error: 'ليس لديك صلاحية تعديل أسعار الصرف' }, { status: 403 })
+        }
+        const branchId = auth.activeBranchId || (await resolveBranchId())
         const json = await request.json()
         const rate = parseFloat(json.rate)
         const currency = json.currency === 'AED' ? 'AED' : 'USD'

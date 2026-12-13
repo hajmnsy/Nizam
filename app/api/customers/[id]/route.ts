@@ -47,7 +47,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
     try {
         const id = parseInt(params.id)
         const body = await request.json()
-        const { name, phone, company, address, notes } = body
+        const { name, phone, company, address, notes, creditLimit } = body
 
         const customer = await prisma.customer.update({
             where: { id },
@@ -56,7 +56,8 @@ export async function PUT(request: Request, { params }: { params: { id: string }
                 phone: phone?.trim() || null,
                 company: company?.trim() || null,
                 address: address?.trim() || null,
-                notes: notes?.trim() || null
+                notes: notes?.trim() || null,
+                ...(creditLimit !== undefined ? { creditLimit: Math.max(0, parseFloat(String(creditLimit)) || 0) } : {})
             }
         })
 

@@ -26,9 +26,14 @@ import {
     AlertTriangle,
     RefreshCw,
     Building2,
-    ExternalLink
+    ExternalLink,
+    MessageCircle,
+    Download,
+    Clock
 } from 'lucide-react'
 import { getDepositAmountSDG, getSaleBalanceDeductedSDG } from '@/lib/customerBalance'
+import { buildWhatsAppUrl, formatStatementWhatsAppText } from '@/lib/whatsapp'
+import { downloadExcelCsv } from '@/lib/csvExport'
 
 interface Customer {
     id: number
@@ -37,6 +42,7 @@ interface Customer {
     company?: string | null
     address?: string | null
     notes?: string | null
+    creditLimit?: number
     createdAt: string
     totalSales: number
     totalDeposits: number
@@ -163,6 +169,7 @@ export default function CustomersPage() {
         company: '',
         address: '',
         notes: '',
+        creditLimit: '',
         initialDeposit: '',
         depositCurrency: 'SDG',
         depositCurrencyRate: '1',
@@ -453,6 +460,7 @@ export default function CustomersPage() {
                 company: formData.company,
                 address: formData.address,
                 notes: formData.notes,
+                creditLimit: parseFloat(formData.creditLimit || '0') || 0,
                 initialDeposit: effectiveInitAmount,
                 depositCurrency: formData.depositCurrency,
                 depositCurrencyRate: initRate || 1,
@@ -496,7 +504,8 @@ export default function CustomersPage() {
             phone: customer.phone || '',
             company: customer.company || '',
             address: customer.address || '',
-            notes: customer.notes || ''
+            notes: customer.notes || '',
+            creditLimit: customer.creditLimit ? String(customer.creditLimit) : ''
         })
     }
 
@@ -1070,19 +1079,28 @@ export default function CustomersPage() {
                         </p>
                     </div>
 
-                    <Button
-                        onClick={() => {
-                            const today = getTodaySudanStr()
-                            setFormData(createEmptyAddForm())
-                            setInitTransfers([createTransferRow(today)])
-                            setInitChecks({})
-                            setShowAddModal(true)
-                        }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-emerald-500/20"
-                    >
-                        <Plus size={20} />
-                        <span>إضافة عميل جديد</span>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                            href="/aging"
+                            className="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-black text-xs px-4 py-3 rounded-2xl flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                            <Clock size={16} />
+                            <span>تقرير أعمار الديون</span>
+                        </Link>
+                        <Button
+                            onClick={() => {
+                                const today = getTodaySudanStr()
+                                setFormData(createEmptyAddForm())
+                                setInitTransfers([createTransferRow(today)])
+                                setInitChecks({})
+                                setShowAddModal(true)
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+                        >
+                            <Plus size={20} />
+                            <span>إضافة عميل جديد</span>
+                        </Button>
+                    </div>
                 </div>
 
                 {/* Overall KPI Metrics Cards */}
@@ -1191,6 +1209,11 @@ export default function CustomersPage() {
                                             <tr key={customer.id} className="hover:bg-slate-50/80 transition-colors">
                                                 <td className="p-4">
                                                     <div className="font-black text-slate-900">{customer.name}</div>
+                                                    {(customer.creditLimit || 0) > 0 && (
+                                                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 font-mono">
+                                                            سقف ائتماني: {Number(customer.creditLimit).toLocaleString()} ج.س
+                                                        </span>
+                                                    )}
                                                     {customer.address && (
                                                         <div className="text-xs text-slate-400 font-medium flex items-center gap-1 mt-0.5">
                                                             <MapPin size={12} />
@@ -1349,14 +1372,28 @@ export default function CustomersPage() {
                                     </div>
                                 </div>
 
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1">العنوان / الموقع</label>
-                                    <Input
-                                        value={formData.address}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
-                                        placeholder="مثال: السوق الشعبي - أم درمان"
-                                        className="h-11 font-bold text-xs"
-                                    />
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">العنوان / الموقع</label>
+                                        <Input
+                                            value={formData.address}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
+                                            placeholder="مثال: السوق الشعبي - أم درمان"
+                                            className="h-11 font-bold text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-amber-800 mb-1">الحد الائتماني المسموح بالآجل (ج.س - اختياري)</label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={formData.creditLimit}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, creditLimit: e.target.value }))}
+                                            placeholder="0 = بدون سقف محدد"
+                                            className="h-11 font-bold text-xs font-mono"
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Initial Deposit Section */}
@@ -1584,14 +1621,28 @@ export default function CustomersPage() {
                                     </div>
                                 </div>
 
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1">العنوان / الموقع</label>
-                                    <Input
-                                        value={formData.address}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
-                                        placeholder="العنوان"
-                                        className="h-11 font-bold text-xs"
-                                    />
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">العنوان / الموقع</label>
+                                        <Input
+                                            value={formData.address}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
+                                            placeholder="العنوان"
+                                            className="h-11 font-bold text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-amber-800 mb-1">الحد الائتماني المسموح بالآجل (ج.س)</label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={formData.creditLimit}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, creditLimit: e.target.value }))}
+                                            placeholder="0 = بدون سقف"
+                                            className="h-11 font-bold text-xs font-mono"
+                                        />
+                                    </div>
                                 </div>
 
                                 <div>
@@ -1872,7 +1923,61 @@ export default function CustomersPage() {
                                         سجل الإيداعات بالعملات والإشعارات والتحويلات المباشرة للموردين وفواتير السحب بدقة كاملة
                                     </p>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {customerDetails && (
+                                        <>
+                                            <a
+                                                href={buildWhatsAppUrl(
+                                                    selectedCustomer.phone,
+                                                    formatStatementWhatsAppText({
+                                                        customerName: selectedCustomer.name,
+                                                        totalDepositsSDG: customerDetails.totalDeposits || 0,
+                                                        totalSalesSDG: customerDetails.totalSales || 0,
+                                                        remainingBalanceSDG: customerDetails.remainingBalance || 0,
+                                                        depositsByCurrency: customerDetails.depositsByCurrency,
+                                                        openCreditInvoicesCount: (customerDetails.sales || []).filter(
+                                                            (s: any) => s.status === 'CREDIT' && (s.remainingAmount || 0) > 0
+                                                        ).length
+                                                    })
+                                                )}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="bg-green-600 hover:bg-green-700 text-white font-black text-xs px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-sm"
+                                            >
+                                                <MessageCircle size={14} />
+                                                <span>إرسال الكشف واتساب</span>
+                                            </a>
+                                            <Button
+                                                onClick={() => {
+                                                    const headers = ['التاريخ', 'نوع الحركة', 'البيان', 'إيداع (ج.س)', 'خصم/مديونية (ج.س)']
+                                                    const rows = [
+                                                        ...(customerDetails.deposits || []).map((d: any) => [
+                                                            new Date(d.date || d.createdAt).toLocaleDateString('ar-EG'),
+                                                            'إيداع/توريدة',
+                                                            d.description || d.bankName || '-',
+                                                            getDepositAmountSDG(d),
+                                                            0
+                                                        ]),
+                                                        ...(customerDetails.sales || [])
+                                                            .filter((s: any) => s.status !== 'QUOTATION')
+                                                            .map((s: any) => [
+                                                                new Date(s.createdAt).toLocaleDateString('ar-EG'),
+                                                                'فاتورة مبيعات',
+                                                                `#${s.invoiceNumber || s.id}`,
+                                                                0,
+                                                                s.total
+                                                            ])
+                                                    ]
+                                                    downloadExcelCsv(`كشف-حساب-عميل-${selectedCustomer.name}.csv`, headers, rows)
+                                                }}
+                                                size="sm"
+                                                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs px-3 py-1.5 rounded-xl flex items-center gap-1"
+                                            >
+                                                <Download size={14} />
+                                                <span>Excel</span>
+                                            </Button>
+                                        </>
+                                    )}
                                     <Button
                                         onClick={() => openDepositModal(selectedCustomer)}
                                         size="sm"

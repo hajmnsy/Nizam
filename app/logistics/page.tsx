@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
+import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -779,6 +780,19 @@ export default function LogisticsPage() {
                                                         ⚖️ {trip.weightTons} طن
                                                     </span>
                                                 )}
+                                                {(trip as any).costPerTonSDG > 0 && (
+                                                    <span className="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md font-mono text-[11px]">
+                                                        💰 تكلفة الطن: {Number((trip as any).costPerTonSDG).toLocaleString()} ج.س
+                                                    </span>
+                                                )}
+                                                {(trip as any).goodsReceipts?.length > 0 && (
+                                                    <Link
+                                                        href="/goods-receipts"
+                                                        className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-md text-[11px] hover:bg-emerald-200"
+                                                    >
+                                                        ✅ وارد مستلم #{(trip as any).goodsReceipts[0].receiptNumber}
+                                                    </Link>
+                                                )}
                                             </div>
                                             {trip.cargoDetails ? (
                                                 <p className="text-xs font-bold text-slate-700 leading-relaxed">
@@ -932,6 +946,14 @@ export default function LogisticsPage() {
 
                                         {/* Action Buttons */}
                                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            <Link
+                                                href={`/goods-receipts?truckTripId=${trip.id}`}
+                                                className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs transition-colors"
+                                                title="إنشاء فاتورة وارد مستلم من هذه العربة وحساب التكلفة الحقيقية للطن"
+                                            >
+                                                <PackageCheck size={14} />
+                                                <span>{(trip as any).goodsReceipts?.length > 0 ? 'وارد إضافي' : 'إنشاء وارد مستلم'}</span>
+                                            </Link>
                                             <button
                                                 type="button"
                                                 onClick={() => openPaymentModal(trip, fin.remainingFreightSDG > 0 ? 'FREIGHT' : 'FUEL')}

@@ -7,6 +7,7 @@ import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation } from '@/lib/creditPricing'
+import { hasPermission } from '@/lib/permissions'
 
 export async function GET(
     request: Request,
@@ -121,6 +122,9 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
+        if (!auth || !hasPermission(auth, 'canDeleteSales')) {
+            return NextResponse.json({ error: 'ليس لديك صلاحية حذف الفواتير' }, { status: 403 })
+        }
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -666,6 +670,9 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        if (!auth || !hasPermission(auth, 'canDeleteSales')) {
+            return NextResponse.json({ error: 'ليس لديك صلاحية حذف الفواتير' }, { status: 403 })
+        }
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 

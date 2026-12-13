@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck, ClipboardCheck, ArrowLeftRight } from 'lucide-react'
+import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck, ClipboardCheck, ArrowLeftRight, BarChart3, ShieldAlert, Calculator, Clock, CreditCard, ClipboardList } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
 
@@ -259,6 +259,8 @@ export default function Navbar() {
     }
 
     const isWarehouseRole = currentUser?.role === 'WAREHOUSE'
+    const canChangeRate = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canChangeExchangeRate)
+    const canViewExecutiveAudit = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canViewAuditAndExecutive)
 
     const primaryNavLinks = isWarehouseRole
         ? [
@@ -282,15 +284,26 @@ export default function Navbar() {
 
     const secondaryNavLinks = isWarehouseRole
         ? [
+              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الفعلي واقتراح التحويل' },
               { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
               { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' },
           ]
         : [
-              { name: 'المصروفات', path: '/expenses', icon: DollarSign, description: 'المنصرفات التشغيلية اليومية' },
+              ...(canViewExecutiveAudit
+                  ? [
+                        { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, description: 'مقارنة الفروع الثلاثة + النسخ الاحتياطي' },
+                        { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, description: 'مراقبة الحركات الحساسة وتكرار الإشعارات' },
+                    ]
+                  : []),
+              { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, description: 'مطابقة الكاش الفعلي بالدرج وتسليم العهدة' },
+              { name: 'أعمار الديون والتحصيل', path: '/aging', icon: Clock, description: 'متابعة الآجل المتأخر والسقف الائتماني' },
+              { name: 'الشيكات وتواريخ الاستحقاق', path: '/cheques', icon: CreditCard, description: 'الشيكات الواردة والصادرة تحت التحصيل' },
+              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الدوري والحد الأدنى للمخزون' },
               { name: 'المشتريات والموردين', path: '/purchases', icon: Wallet, description: 'فواتير التوريد وحسابات المصانع' },
               { name: 'الوارد المستلم', path: '/goods-receipts', icon: ClipboardCheck, description: 'استلام البضاعة بالمخزن ومقارنة المشتريات' },
               { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' },
               { name: 'الموردين', path: '/suppliers', icon: ShieldCheck, description: 'إدارة الموردين والأمانات' },
+              { name: 'المصروفات', path: '/expenses', icon: DollarSign, description: 'المنصرفات التشغيلية اليومية' },
               { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
               { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
               { name: 'الموظفين', path: '/employees', icon: Users, description: 'إدارة الرواتب وسجلات العمال' },
@@ -369,7 +382,7 @@ export default function Navbar() {
                                     </button>
 
                                     {showMoreMenu && (
-                                        <div className="absolute right-0 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up z-50 p-2 space-y-1">
+                                        <div className="absolute right-0 mt-2 w-72 max-h-[75vh] overflow-y-auto bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl animate-fade-in-up z-50 p-2 space-y-1">
                                             {secondaryNavLinks.map((link) => {
                                                 const Icon = link.icon
                                                 const active = isActive(link.path)
@@ -406,9 +419,13 @@ export default function Navbar() {
                             {/* Exchange Rate Widget (USD & AED) */}
                             <div className="relative" ref={exchangePopupRef}>
                                 <button
-                                    onClick={() => setShowExchangeModal(!showExchangeModal)}
-                                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all border border-emerald-200/60 shadow-xs whitespace-nowrap"
-                                    title="تحديث أسعار الصرف (دولار ودرهم إماراتي)"
+                                    onClick={() => {
+                                        if (canChangeRate) setShowExchangeModal(!showExchangeModal)
+                                    }}
+                                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-xl transition-all border border-emerald-200/60 shadow-xs whitespace-nowrap ${
+                                        canChangeRate ? 'hover:bg-emerald-100 cursor-pointer' : 'cursor-default opacity-90'
+                                    }`}
+                                    title={canChangeRate ? 'تحديث أسعار الصرف (دولار ودرهم إماراتي)' : 'أسعار الصرف اليومية المعتمدة'}
                                 >
                                     <DollarSign size={14} strokeWidth={2.5} />
                                     <span className="font-mono">{exchangeRate > 0 ? exchangeRate.toLocaleString() : '---'}</span>

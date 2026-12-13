@@ -3,14 +3,21 @@
 import { useState, useEffect } from 'react'
 import Navbar from '@/components/Navbar'
 import Card from '@/components/ui/Card'
-import { Users, UserPlus, Trash2, Edit2, ShieldAlert, History, Building2 } from 'lucide-react'
+import { Users, UserPlus, Trash2, Edit2, ShieldAlert, History, Building2, ShieldCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import {
+    PERMISSION_LABELS,
+    UserPermissions,
+    getDefaultPermissionsForRole,
+    resolveUserPermissions
+} from '@/lib/permissions'
 
 type UserRow = {
     id: number
     username: string
     fullName?: string | null
     role: string
+    permissions?: UserPermissions
     createdAt: string
     branchId?: number | null
     branch?: { id: number; name: string; code: string } | null
@@ -25,12 +32,20 @@ export default function UsersManagement() {
 
     const [isFormOpen, setIsFormOpen] = useState(false)
     const [editingUserId, setEditingUserId] = useState<number | null>(null)
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState<{
+        username: string
+        fullName: string
+        password: string
+        role: string
+        branchId: string
+        permissions: UserPermissions
+    }>({
         username: '',
         fullName: '',
         password: '',
         role: 'CASHIER',
-        branchId: ''
+        branchId: '',
+        permissions: getDefaultPermissionsForRole('CASHIER')
     })
 
     const [branches, setBranches] = useState<any[]>([])
@@ -100,7 +115,14 @@ export default function UsersManagement() {
             }
 
             setIsFormOpen(false)
-            setFormData({ username: '', fullName: '', password: '', role: 'CASHIER', branchId: '' })
+            setFormData({
+                username: '',
+                fullName: '',
+                password: '',
+                role: 'CASHIER',
+                branchId: '',
+                permissions: getDefaultPermissionsForRole('CASHIER')
+            })
             setEditingUserId(null)
             fetchUsers()
         } catch {
@@ -129,7 +151,8 @@ export default function UsersManagement() {
             fullName: u.fullName || '',
             password: '',
             role: u.role,
-            branchId: u.branchId ? u.branchId.toString() : ''
+            branchId: u.branchId ? u.branchId.toString() : '',
+            permissions: resolveUserPermissions(u.role, u.permissions)
         })
         setEditingUserId(u.id)
         setIsFormOpen(true)
@@ -176,7 +199,14 @@ export default function UsersManagement() {
                     </div>
                     <button
                         onClick={() => {
-                            setFormData({ username: '', fullName: '', password: '', role: 'CASHIER', branchId: branches[0]?.id?.toString() || '' })
+                            setFormData({
+                                username: '',
+                                fullName: '',
+                                password: '',
+                                role: 'CASHIER',
+                                branchId: branches[0]?.id?.toString() || '',
+                                permissions: getDefaultPermissionsForRole('CASHIER')
+                            })
                             setEditingUserId(null)
                             setIsFormOpen(true)
                         }}
@@ -232,7 +262,14 @@ export default function UsersManagement() {
                                 <select
                                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-black focus:border-indigo-500 outline-none"
                                     value={formData.role}
-                                    onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                                    onChange={(e) => {
+                                        const newRole = e.target.value
+                                        setFormData({
+                                            ...formData,
+                                            role: newRole,
+                                            permissions: getDefaultPermissionsForRole(newRole)
+                                        })
+                                    }}
                                 >
                                     <option value="CASHIER">موظف كاشير ومبيعات (Cashier)</option>
                                     <option value="WAREHOUSE">موظف / أمين مخزن وتسليم (Warehouse)</option>
@@ -255,7 +292,60 @@ export default function UsersManagement() {
                                     </select>
                                 </div>
                             )}
-                            <div className="md:col-span-2 flex justify-end gap-2 mt-2">
+                            {formData.role !== 'ADMIN' && (
+                                <div className="md:col-span-4 bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                                            <ShieldCheck size={16} className="text-indigo-600" />
+                                            الصلاحيات التفصيلية لهذا الموظف:
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setFormData(prev => ({
+                                                    ...prev,
+                                                    permissions: getDefaultPermissionsForRole(prev.role)
+                                                }))
+                                            }
+                                            className="text-[11px] font-bold text-indigo-600 hover:underline"
+                                        >
+                                            استعادة الافتراضي للدور
+                                        </button>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                        {PERMISSION_LABELS.map(p => (
+                                            <label
+                                                key={p.key}
+                                                className={`flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                                                    formData.permissions[p.key]
+                                                        ? 'bg-indigo-50/70 border-indigo-300'
+                                                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(formData.permissions[p.key])}
+                                                    onChange={(e) =>
+                                                        setFormData(prev => ({
+                                                            ...prev,
+                                                            permissions: {
+                                                                ...prev.permissions,
+                                                                [p.key]: e.target.checked
+                                                            }
+                                                        }))
+                                                    }
+                                                    className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
+                                                />
+                                                <div className="text-right">
+                                                    <div className="text-[11px] font-black text-slate-900">{p.label}</div>
+                                                    <div className="text-[10px] text-slate-500 leading-tight mt-0.5">{p.description}</div>
+                                                </div>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            <div className="md:col-span-4 flex justify-end gap-2 mt-2">
                                 <button
                                     type="button"
                                     onClick={() => setIsFormOpen(false)}
@@ -303,9 +393,21 @@ export default function UsersManagement() {
                                                 {u.role === 'ADMIN'
                                                     ? 'مدير عام (كافة الصلاحيات)'
                                                     : u.role === 'WAREHOUSE'
-                                                    ? 'موظف مخزن (تعديل الجرد وتأكيد التسليم)'
-                                                    : 'موظف كاشير (البيع من كافة الفروع وتعديل الفواتير)'}
+                                                    ? 'موظف مخزن'
+                                                    : 'موظف كاشير'}
                                             </span>
+                                            {u.role !== 'ADMIN' && u.permissions && (
+                                                <div className="flex flex-wrap gap-1 mt-1.5">
+                                                    {PERMISSION_LABELS.filter(p => u.permissions?.[p.key]).map(p => (
+                                                        <span
+                                                            key={p.key}
+                                                            className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9px] font-bold"
+                                                        >
+                                                            ✓ {p.label}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="p-3.5 text-slate-800">
                                             <span className="inline-flex items-center gap-1">

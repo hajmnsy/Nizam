@@ -28,20 +28,22 @@ model Product {
   width            Float?
   length           Float?
   weightPerUnit    Float?
-  quantity         Int              @default(0)
-  price            Float
-  purchasePriceUSD Float            @default(0)
-  transportCostUSD Float            @default(15)
-  categoryId       Int
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  category         Category         @relation(fields: [categoryId], references: [id])
+  quantity            Int                 @default(0)
+  minStock            Int                 @default(0)
+  price               Float
+  purchasePriceUSD    Float               @default(0)
+  transportCostUSD    Float               @default(15)
+  categoryId          Int
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  category            Category            @relation(fields: [categoryId], references: [id])
   saleItems           SaleItem[]
   purchaseItems       PurchaseItem[]
   returnItems         SaleReturnItem[]
   goodsReceiptItems   GoodsReceiptItem[]
   transferSourceItems StockTransferItem[] @relation("TransferSourceProduct")
   transferTargetItems StockTransferItem[] @relation("TransferTargetProduct")
+  stocktakeItems      StocktakeItem[]
   branchId            Int                 @default(1)
   branch           Branch           @relation(fields: [branchId], references: [id])
 
@@ -108,6 +110,7 @@ model Sale {
   returns          SaleReturn[]
   bankReceipts     BankReceiptRegistry[]
   supplierDeposits SupplierDeposit[]
+  cheques          Cheque[]
   branchId         Int                   @default(1)
   branch           Branch                @relation("InvoiceBranch", fields: [branchId], references: [id])
   dispatchBranchId Int?
@@ -339,6 +342,7 @@ model User {
   fullName           String?
   password           String
   role               String                @default("CASHIER")
+  permissions        String?               @db.Text
   createdAt          DateTime              @default(now())
   sessions           Session[]
   createdSales       Sale[]                @relation("CreatedSales")
@@ -405,6 +409,7 @@ model Customer {
   branch      Branch            @relation(fields: [branchId], references: [id])
   sales       Sale[]
   deposits    CustomerDeposit[]
+  cheques     Cheque[]
 
   @@index([branchId])
 }
@@ -457,6 +462,7 @@ model Supplier {
   deposits      SupplierDeposit[]
   bankReceipts  BankReceiptRegistry[]
   goodsReceipts GoodsReceipt[]
+  cheques       Cheque[]
 
   @@index([branchId])
 }
@@ -512,6 +518,7 @@ model Purchase {
   createdAt       DateTime       @default(now())
   items           PurchaseItem[]
   goodsReceipts   GoodsReceipt[]
+  cheques         Cheque[]
   branchId        Int            @default(1)
   branch          Branch         @relation(fields: [branchId], references: [id])
 
@@ -565,6 +572,8 @@ model Branch {
   warehouseGoodsReceipts   GoodsReceipt[]            @relation("GoodsReceiptWarehouseBranch")
   outgoingTransfers        StockTransfer[]           @relation("TransferFromBranch")
   incomingTransfers        StockTransfer[]           @relation("TransferToBranch")
+  cheques                  Cheque[]
+  stocktakeSessions        StocktakeSession[]
 }
 
 model SaleReturn {
@@ -622,6 +631,7 @@ model TruckTrip {
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
   payments            TruckPayment[]
+  goodsReceipts       GoodsReceipt[]
 
   @@index([branchId, departedAt(sort: Desc)])
   @@index([destinationBranchId])
@@ -658,30 +668,37 @@ model TruckPayment {
 model GoodsReceipt {
   id                Int                @id @default(autoincrement())
   receiptNumber     Int
-  purchaseId        Int?
-  purchase          Purchase?          @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
-  supplierId        Int?
-  supplierRel       Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  supplierName      String?
-  warehouseBranchId Int                @default(4)
-  warehouseBranch   Branch             @relation("GoodsReceiptWarehouseBranch", fields: [warehouseBranchId], references: [id])
-  branchId          Int                @default(4)
-  branch            Branch             @relation("GoodsReceiptOwnerBranch", fields: [branchId], references: [id])
-  truckPlate        String?
-  driverName        String?
-  receivedBy        String?
-  receivedAt        DateTime           @default(now())
-  notes             String?            @db.Text
-  status            String             @default("CONFIRMED")
-  createdById       Int?
-  createdByName     String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  items             GoodsReceiptItem[]
+  purchaseId           Int?
+  purchase             Purchase?          @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  truckTripId          Int?
+  truckTrip            TruckTrip?         @relation(fields: [truckTripId], references: [id], onDelete: SetNull)
+  supplierId           Int?
+  supplierRel          Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName         String?
+  warehouseBranchId    Int                @default(4)
+  warehouseBranch      Branch             @relation("GoodsReceiptWarehouseBranch", fields: [warehouseBranchId], references: [id])
+  branchId             Int                @default(4)
+  branch               Branch             @relation("GoodsReceiptOwnerBranch", fields: [branchId], references: [id])
+  truckPlate           String?
+  driverName           String?
+  receivedBy           String?
+  receivedAt           DateTime           @default(now())
+  calculatedWeightTons Float              @default(0)
+  weighbridgeTons      Float              @default(0)
+  logisticsCostSDG     Float              @default(0)
+  landedCostPerTonSDG  Float              @default(0)
+  notes                String?            @db.Text
+  status               String             @default("CONFIRMED")
+  createdById          Int?
+  createdByName        String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  items                GoodsReceiptItem[]
 
   @@index([branchId, receivedAt(sort: Desc)])
   @@index([warehouseBranchId])
   @@index([purchaseId])
+  @@index([truckTripId])
 }
 
 model GoodsReceiptItem {
@@ -740,4 +757,81 @@ model StockTransferItem {
   @@index([transferId])
   @@index([sourceProductId])
   @@index([targetProductId])
+}
+
+model Cheque {
+  id            Int       @id @default(autoincrement())
+  chequeNumber  String
+  bankName      String
+  direction     String    @default("INCOMING")
+  partyName     String
+  amount        Float
+  currency      String    @default("SDG")
+  currencyRate  Float     @default(1)
+  issueDate     DateTime  @default(now())
+  dueDate       DateTime
+  status        String    @default("PENDING")
+  collectedAt   DateTime?
+  notes         String?   @db.Text
+  saleId        Int?
+  sale          Sale?     @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  purchaseId    Int?
+  purchase      Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  customerId    Int?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplierId    Int?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  branchId      Int       @default(4)
+  branch        Branch    @relation(fields: [branchId], references: [id])
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([branchId, dueDate])
+  @@index([status, dueDate])
+  @@index([chequeNumber])
+}
+
+model StocktakeSession {
+  id               Int             @id @default(autoincrement())
+  sessionNumber    Int
+  title            String?
+  branchId         Int             @default(4)
+  branch           Branch          @relation(fields: [branchId], references: [id])
+  status           String          @default("DRAFT")
+  totalItems       Int             @default(0)
+  varianceItems    Int             @default(0)
+  totalVarianceQty Int             @default(0)
+  totalVarianceVal Float           @default(0)
+  notes            String?         @db.Text
+  createdById      Int?
+  createdByName    String?
+  approvedById     Int?
+  approvedByName   String?
+  approvedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  items            StocktakeItem[]
+
+  @@index([branchId, createdAt(sort: Desc)])
+  @@index([status])
+}
+
+model StocktakeItem {
+  id              Int              @id @default(autoincrement())
+  sessionId       Int
+  session         StocktakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  productId       Int
+  product         Product          @relation(fields: [productId], references: [id])
+  productName     String
+  systemQuantity  Int              @default(0)
+  countedQuantity Int?
+  variance        Int              @default(0)
+  unitPrice       Float            @default(0)
+  varianceValue   Float            @default(0)
+  notes           String?
+
+  @@index([sessionId])
+  @@index([productId])
 }

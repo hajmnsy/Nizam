@@ -41,10 +41,11 @@ export async function PUT(
                 purchasePriceUSD: parseFloat(json.purchasePriceUSD) || 0,
                 transportCostUSD: parseFloat(json.transportCostUSD) || 15,
                 quantity: parseInt(json.quantity),
-                weightPerUnit: parseFloat(json.weightPerUnit),
-                length: parseFloat(json.length),
-                thickness: parseFloat(json.thickness),
-                width: parseFloat(json.width),
+                ...(json.minStock !== undefined ? { minStock: Math.max(0, parseInt(json.minStock) || 0) } : {}),
+                weightPerUnit: json.weightPerUnit !== undefined && json.weightPerUnit !== '' ? parseFloat(json.weightPerUnit) : null,
+                length: json.length !== undefined && json.length !== '' ? parseFloat(json.length) : null,
+                thickness: json.thickness !== undefined && json.thickness !== '' ? parseFloat(json.thickness) : null,
+                width: json.width !== undefined && json.width !== '' ? parseFloat(json.width) : null,
                 categoryId: parseInt(json.categoryId)
             }
         })

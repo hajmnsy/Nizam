@@ -7,6 +7,8 @@ import { resolveBranchId } from '@/lib/branch'
 import { findOrCreateProductInBranch } from '@/lib/branchProduct'
 import { productMatchKey, recomputePurchaseReceiptStatus } from '@/lib/goodsReceipt'
 import { recordAuditLog } from '@/lib/audit'
+import { computeTripFinancials } from '@/lib/logistics'
+import { getUnitWeightKg } from '@/lib/tonnage'
 
 export async function GET(request: Request) {
     try {
@@ -23,7 +25,7 @@ export async function GET(request: Request) {
             receiptWhere.warehouseBranchId = activeBranchId
         }
 
-        const [receipts, purchases, branches] = await Promise.all([
+        const [receipts, purchases, branches, recentTrips] = await Promise.all([
             prisma.goodsReceipt.findMany({
                 where: receiptWhere,
                 include: {
@@ -31,9 +33,10 @@ export async function GET(request: Request) {
                     branch: { select: { id: true, name: true } },
                     supplierRel: { select: { id: true, name: true } },
                     purchase: { select: { id: true, invoiceNumber: true, supplier: true, total: true, createdAt: true } },
+                    truckTrip: { select: { id: true, tripNumber: true, plateNumber: true, driverName: true, weightTons: true, agreedFreightCost: true } },
                     items: {
                         include: {
-                            product: { select: { id: true, sku: true, name: true, quantity: true, thickness: true, type: true } }
+                            product: { select: { id: true, sku: true, name: true, quantity: true, thickness: true, type: true, weightPerUnit: true } }
                         }
                     }
                 },
@@ -45,7 +48,7 @@ export async function GET(request: Request) {
                     branch: { select: { id: true, name: true } },
                     items: {
                         include: {
-                            product: { select: { id: true, sku: true, name: true, thickness: true, type: true, branchId: true } }
+                            product: { select: { id: true, sku: true, name: true, thickness: true, type: true, branchId: true, weightPerUnit: true } }
                         }
                     },
                     goodsReceipts: {
@@ -63,8 +66,32 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'desc' },
                 take: 150
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } })
+            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.truckTrip.findMany({
+                include: {
+                    destinationBranch: { select: { id: true, name: true } },
+                    payments: true
+                },
+                orderBy: { departedAt: 'desc' },
+                take: 100
+            })
         ])
+
+        const truckTrips = recentTrips.map(t => {
+            const fin = computeTripFinancials(t)
+            return {
+                id: t.id,
+                tripNumber: t.tripNumber,
+                plateNumber: t.plateNumber,
+                driverName: t.driverName,
+                weightTons: t.weightTons,
+                status: t.status,
+                destinationBranchId: t.destinationBranchId,
+                destinationBranch: t.destinationBranch,
+                totalTripCostSDG: fin.totalTripCostSDG,
+                totalPaidToDriverSDG: fin.totalPaidToDriverSDG
+            }
+        })
 
         // Build side-by-side reconciliation per purchase invoice
         const purchasesReconciliation = purchases.map(p => {
@@ -177,6 +204,7 @@ export async function GET(request: Request) {
             receipts,
             purchasesReconciliation,
             branches,
+            truckTrips,
             summary
         })
     } catch (error) {
@@ -193,6 +221,9 @@ export async function POST(request: Request) {
 
         const warehouseBranchId = parseInt(String(body.warehouseBranchId || activeBranchId), 10)
         const purchaseId = body.purchaseId ? parseInt(String(body.purchaseId), 10) : null
+        const truckTripId = body.truckTripId ? parseInt(String(body.truckTripId), 10) : null
+        const weighbridgeTons = Math.max(0, parseFloat(String(body.weighbridgeTons || '0')) || 0)
+        let logisticsCostSDG = Math.max(0, parseFloat(String(body.logisticsCostSDG || '0')) || 0)
         const rawItems: any[] = Array.isArray(body.items) ? body.items : []
         const validItems = rawItems.filter(it => it && it.productId && parseInt(String(it.receivedQuantity), 10) > 0)
 
@@ -218,6 +249,18 @@ export async function POST(request: Request) {
             })
             if (!linkedPurchase) {
                 return NextResponse.json({ error: 'فاتورة المشتريات المرتبطة غير موجودة' }, { status: 404 })
+            }
+        }
+
+        let linkedTruck: any = null
+        if (truckTripId) {
+            linkedTruck = await prisma.truckTrip.findUnique({
+                where: { id: truckTripId },
+                include: { payments: true }
+            })
+            if (linkedTruck && logisticsCostSDG <= 0) {
+                const fin = computeTripFinancials(linkedTruck)
+                logisticsCostSDG = fin.totalTripCostSDG
             }
         }
 
@@ -251,6 +294,7 @@ export async function POST(request: Request) {
             }> = []
 
             let hasAnyVariance = false
+            let calculatedWeightKg = 0
 
             for (const item of validItems) {
                 const srcProductId = parseInt(String(item.productId), 10)
@@ -268,6 +312,9 @@ export async function POST(request: Request) {
                     data: { quantity: { increment: recQty } }
                 })
 
+                const unitKg = getUnitWeightKg(targetProd) || getUnitWeightKg(srcProd)
+                if (unitKg > 0) calculatedWeightKg += unitKg * recQty
+
                 const variance = purchaseId ? recQty - ordQty : 0
                 if (purchaseId && variance !== 0) hasAnyVariance = true
 
@@ -281,18 +328,30 @@ export async function POST(request: Request) {
                 })
             }
 
+            const calculatedWeightTons = Number((calculatedWeightKg / 1000).toFixed(4))
+            const effectiveTons = weighbridgeTons > 0 ? weighbridgeTons : calculatedWeightTons
+            const landedCostPerTonSDG =
+                effectiveTons > 0 && logisticsCostSDG > 0
+                    ? Math.round(logisticsCostSDG / effectiveTons)
+                    : 0
+
             const receipt = await tx.goodsReceipt.create({
                 data: {
                     receiptNumber,
                     purchaseId,
+                    truckTripId,
                     supplierId,
                     supplierName,
                     warehouseBranchId,
                     branchId: activeBranchId,
-                    truckPlate: body.truckPlate?.trim() || null,
-                    driverName: body.driverName?.trim() || null,
+                    truckPlate: body.truckPlate?.trim() || linkedTruck?.plateNumber || null,
+                    driverName: body.driverName?.trim() || linkedTruck?.driverName || null,
                     receivedBy: body.receivedBy?.trim() || auth?.displayName || null,
                     receivedAt: receivedAtDate,
+                    calculatedWeightTons,
+                    weighbridgeTons,
+                    logisticsCostSDG,
+                    landedCostPerTonSDG,
                     notes: body.notes?.trim() || null,
                     status: 'CONFIRMED',
                     createdById: auth?.userId ?? null,
@@ -302,9 +361,22 @@ export async function POST(request: Request) {
                 include: {
                     warehouseBranch: { select: { id: true, name: true } },
                     purchase: { select: { id: true, invoiceNumber: true, supplier: true } },
-                    items: { include: { product: { select: { id: true, name: true, quantity: true } } } }
+                    truckTrip: { select: { id: true, tripNumber: true, plateNumber: true } },
+                    items: { include: { product: { select: { id: true, name: true, quantity: true, weightPerUnit: true } } } }
                 }
             })
+
+            if (weighbridgeTons > 0 && calculatedWeightTons > 0 && Math.abs(weighbridgeTons - calculatedWeightTons) >= 0.05) {
+                const diffTons = Number((weighbridgeTons - calculatedWeightTons).toFixed(3))
+                await tx.notification.create({
+                    data: {
+                        title: `⚖️ تنبيه فرق ميزان — وارد مستلم #${receiptNumber}`,
+                        message: `الوزن الحسابي للأصناف (${calculatedWeightTons.toFixed(3)} طن) مقابل وزن الميزان الفعلي (${weighbridgeTons.toFixed(3)} طن) — الفرق: ${diffTons > 0 ? '+' : ''}${diffTons} طن.`,
+                        type: 'WARNING',
+                        branchId: warehouseBranchId
+                    }
+                })
+            }
 
             let nextPurchaseStatus: string | null = null
             if (purchaseId) {
