@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { recomputePurchaseReceiptStatus } from '@/lib/goodsReceipt'
 
@@ -12,6 +12,8 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -23,7 +25,7 @@ export async function DELETE(
             }
         })
 
-        if (!existing) {
+        if (!existing || !auth!.tenantBranchIds.includes(existing.warehouseBranchId)) {
             return NextResponse.json({ error: 'سند الوارد المستلم غير موجود' }, { status: 404 })
         }
 

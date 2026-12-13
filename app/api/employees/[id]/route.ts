@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveFirstOfMonthRate } from '@/lib/payroll'
 import { recordAuditLog } from '@/lib/audit'
 
@@ -12,11 +12,15 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
         const existing = await prisma.employee.findUnique({ where: { id } })
-        if (!existing) return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+        }
 
         const json = await request.json()
         const nextSalaryUSD =
@@ -30,12 +34,13 @@ export async function PUT(
             return NextResponse.json({ error: 'يرجى إدخال راتب شهري صالح بالدولار' }, { status: 400 })
         }
 
+        const parsedTargetB = json.branchId ? parseInt(json.branchId, 10) : NaN
         const targetBranchId =
-            auth?.role === 'ADMIN' && json.branchId && !isNaN(parseInt(json.branchId, 10))
-                ? parseInt(json.branchId, 10)
+            auth!.isAdmin && !isNaN(parsedTargetB) && auth!.tenantBranchIds.includes(parsedTargetB)
+                ? parsedTargetB
                 : existing.branchId
 
-        const rateInfo = await resolveFirstOfMonthRate(null, targetBranchId)
+        const rateInfo = await resolveFirstOfMonthRate(null, targetBranchId, auth!.tenantId, auth!.tenantBranchIds)
         const nextSalarySDG = Math.round(nextSalaryUSD * (rateInfo.rate || 0))
 
         const employee = await prisma.employee.update({
@@ -77,11 +82,15 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
         const existing = await prisma.employee.findUnique({ where: { id } })
-        if (!existing) return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+        }
 
         const attachedExpenses = await prisma.expense.count({
             where: { employeeId: id }

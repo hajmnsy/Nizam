@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { resolveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
 
 export async function GET(request: Request) {
+    const auth = await getAuthContext()
+    if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
     const { searchParams } = new URL(request.url)
     const productId = searchParams.get('productId')
 
@@ -12,7 +15,11 @@ export async function GET(request: Request) {
 
     try {
         const pId = parseInt(productId)
-        const branchId = await resolveBranchId()
+        const branchId = auth.activeBranchId
+        const product = await prisma.product.findUnique({ where: { id: pId }, select: { branchId: true } })
+        if (!product || !auth.tenantBranchIds.includes(product.branchId)) {
+            return NextResponse.json({ error: 'الصنف غير موجود' }, { status: 404 })
+        }
 
         // Get Sales History
         const sales = await prisma.saleItem.findMany({

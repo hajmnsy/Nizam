@@ -1,13 +1,25 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 
 export async function DELETE(
     request: Request,
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'المنصرف غير موجود' }, { status: 404 })
+        }
+
         await prisma.expense.delete({
             where: { id }
         })
@@ -22,9 +34,18 @@ export async function PUT(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
         if (isNaN(id)) {
             return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+        }
+
+        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'المنصرف غير موجود' }, { status: 404 })
         }
 
         const json = await request.json()

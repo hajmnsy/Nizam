@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { cookies } from 'next/headers'
-import { hashPasswordSecure, verifyPasswordSecure } from '@/lib/auth'
+import { getAuthContext, hashPasswordSecure, verifyPasswordSecure } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(request: Request) {
@@ -45,13 +45,15 @@ export async function PUT(request: Request) {
             }
         })
 
+        const auth = await getAuthContext()
         await recordAuditLog({
             action: 'CHANGE_PASSWORD',
             severity: 'INFO',
             entityType: 'USER',
             entityId: session.user.id,
             summary: `قام المستخدم (${session.user.username}) بتحديث كلمة المرور الخاصة به`,
-            branchId: session.user.branchId || 1
+            auth,
+            branchId: auth?.activeBranchId || session.user.branchId || undefined
         })
 
         return NextResponse.json({ success: true, message: 'تم تحديث كلمة المرور بنجاح' })

@@ -105,7 +105,7 @@ export async function GET(request: Request) {
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
             prisma.setting.findFirst({
-                where: { exchangeRate: { gt: 0 } },
+                where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
             prisma.expense.findMany({

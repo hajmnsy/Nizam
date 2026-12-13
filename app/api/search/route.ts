@@ -1,9 +1,12 @@
 export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
-import { resolveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
 
 export async function GET(request: Request) {
+    const auth = await getAuthContext()
+    if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')
 
@@ -12,7 +15,7 @@ export async function GET(request: Request) {
     }
 
     try {
-        const branchId = await resolveBranchId()
+        const branchId = auth.activeBranchId
         const [products, customers, sales] = await Promise.all([
             // Search Products
             prisma.product.findMany({

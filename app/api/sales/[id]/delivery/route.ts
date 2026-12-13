@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(
@@ -75,6 +75,8 @@ async function findOrCreateProductInBranch(tx: any, sourceProduct: any, targetBr
 async function handleDeliveryUpdate(request: Request, idParam: string) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(idParam)
         if (isNaN(id)) {
             return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })

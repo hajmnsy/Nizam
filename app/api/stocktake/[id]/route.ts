@@ -2,13 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(request: Request, { params }: { params: { id: string } }) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
 
         const id = parseInt(params.id, 10)
@@ -21,7 +23,9 @@ export async function PUT(request: Request, { params }: { params: { id: string }
                 items: true
             }
         })
-        if (!session) return NextResponse.json({ error: 'جلسة الجرد غير موجودة' }, { status: 404 })
+        if (!session || !auth.tenantBranchIds.includes(session.branchId)) {
+            return NextResponse.json({ error: 'جلسة الجرد غير موجودة' }, { status: 404 })
+        }
         if (session.status === 'APPROVED') {
             return NextResponse.json({ error: 'تم اعتماد هذه الجلسة مسبقاً ولا يمكن تعديلها' }, { status: 400 })
         }
@@ -176,13 +180,17 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
 
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'معرف غير صالح' }, { status: 400 })
 
         const session = await prisma.stocktakeSession.findUnique({ where: { id } })
-        if (!session) return NextResponse.json({ error: 'جلسة الجرد غير موجودة' }, { status: 404 })
+        if (!session || !auth.tenantBranchIds.includes(session.branchId)) {
+            return NextResponse.json({ error: 'جلسة الجرد غير موجودة' }, { status: 404 })
+        }
         if (session.status === 'APPROVED') {
             return NextResponse.json({ error: 'لا يمكن حذف جلسة جرد معتمدة حفاظاً على سجل التدقيق' }, { status: 400 })
         }

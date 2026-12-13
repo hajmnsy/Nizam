@@ -146,7 +146,7 @@ export async function POST(request: Request) {
                 const reqProdId = parseInt(String(item.productId), 10)
                 const qty = parseInt(String(item.quantity), 10)
                 const passedProd = await tx.product.findUnique({ where: { id: reqProdId } })
-                if (!passedProd) {
+                if (!passedProd || !auth!.tenantBranchIds.includes(passedProd.branchId)) {
                     throw new Error(`الصنف المحدد (#${reqProdId}) غير موجود`)
                 }
 

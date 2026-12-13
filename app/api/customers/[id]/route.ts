@@ -2,11 +2,17 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const id = parseInt(params.id)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
         const customer = await prisma.customer.findUnique({
             where: { id },
             include: {
@@ -24,7 +30,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
             }
         })
 
-        if (!customer) {
+        if (!customer || !auth.tenantBranchIds.includes(customer.branchId)) {
             return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 })
         }
 
@@ -45,7 +51,18 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
 export async function PUT(request: Request, { params }: { params: { id: string } }) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.customer.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 })
+        }
+
         const body = await request.json()
         const { name, phone, company, address, notes, creditLimit } = body
 
@@ -70,7 +87,18 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.customer.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 })
+        }
+
         await prisma.customer.delete({ where: { id } })
         return NextResponse.json({ success: true })
     } catch (error) {

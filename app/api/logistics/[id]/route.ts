@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, normalizeTripStatus } from '@/lib/logistics'
 
@@ -21,6 +21,9 @@ export async function GET(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'معرف غير صالح' }, { status: 400 })
 
@@ -33,7 +36,9 @@ export async function GET(
             }
         })
 
-        if (!trip) return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        if (!trip || !auth.tenantBranchIds.includes(trip.branchId)) {
+            return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        }
 
         return NextResponse.json({
             ...trip,
@@ -51,6 +56,8 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'معرف غير صالح' }, { status: 400 })
 
@@ -58,7 +65,9 @@ export async function PUT(
             where: { id },
             include: { payments: true }
         })
-        if (!existing) return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        }
 
         const json = await request.json()
         const updateData: any = {}
@@ -89,7 +98,8 @@ export async function PUT(
             if (json.driverPhone !== undefined) updateData.driverPhone = json.driverPhone ? String(json.driverPhone).trim() : null
             if (json.origin !== undefined) updateData.origin = String(json.origin).trim() || 'المستودع الرئيسي'
             if (json.destinationBranchId !== undefined) {
-                const destBId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
+                const parsedDestB = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
+                const destBId = parsedDestB && auth!.tenantBranchIds.includes(parsedDestB) ? parsedDestB : null
                 updateData.destinationBranchId = destBId
                 if (destBId && !json.destinationName) {
                     const b = await prisma.branch.findUnique({ where: { id: destBId }, select: { name: true } })
@@ -157,6 +167,8 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'معرف غير صالح' }, { status: 400 })
 
@@ -164,7 +176,9 @@ export async function DELETE(
             where: { id },
             include: { payments: true }
         })
-        if (!existing) return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        }
 
         const linkedExpenseIds = existing.payments
             .map(p => p.expenseId)

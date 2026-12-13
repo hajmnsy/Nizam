@@ -3,10 +3,12 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { resolveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
 
 export async function GET(request: Request) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
         const { searchParams } = new URL(request.url)
         const startDateParam = searchParams.get('startDate')
         const endDateParam = searchParams.get('endDate')
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
              endDate = new Date(`${khartoumDateStr}T23:59:59.999+02:00`);
         }
 
-        const branchId = await resolveBranchId()
+        const branchId = auth.activeBranchId
 
         // Fetch Settings to check for manual Initial Balance
         const setting: any = await prisma.setting.findFirst({ where: { branchId } })

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, getCategoryMeta } from '@/lib/logistics'
@@ -28,7 +28,9 @@ export async function POST(
 ) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const activeBranchId = auth!.activeBranchId
         const tripId = parseInt(params.id, 10)
         if (isNaN(tripId)) return NextResponse.json({ error: 'معرف الرحلة غير صالح' }, { status: 400 })
 
@@ -36,7 +38,9 @@ export async function POST(
             where: { id: tripId },
             include: { payments: true }
         })
-        if (!trip) return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        if (!trip || !auth!.tenantBranchIds.includes(trip.branchId)) {
+            return NextResponse.json({ error: 'رحلة العربة غير موجودة' }, { status: 404 })
+        }
 
         const json = await request.json()
         const amount = parseFloat(json.amount)
@@ -159,6 +163,8 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const tripId = parseInt(params.id, 10)
         const { searchParams } = new URL(request.url)
         const paymentId = parseInt(searchParams.get('paymentId') || '', 10)
@@ -168,7 +174,7 @@ export async function DELETE(
         }
 
         const existingPayment = await prisma.truckPayment.findFirst({
-            where: { id: paymentId, tripId }
+            where: { id: paymentId, tripId, branchId: { in: auth!.tenantBranchIds } }
         })
         if (!existingPayment) {
             return NextResponse.json({ error: 'الدفعة غير موجودة' }, { status: 404 })

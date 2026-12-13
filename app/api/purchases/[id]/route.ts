@@ -2,11 +2,14 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const purchase = await prisma.purchase.findUnique({
             where: { id: parseInt(params.id, 10) },
             include: {
@@ -26,7 +29,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
             }
         })
 
-        if (!purchase) {
+        if (!purchase || !auth.tenantBranchIds.includes(purchase.branchId)) {
             return NextResponse.json({ error: 'فاتورة المشتريات غير موجودة' }, { status: 404 })
         }
 
@@ -39,6 +42,8 @@ export async function GET(request: Request, { params }: { params: { id: string }
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
 
         const purchase = await prisma.purchase.findUnique({
@@ -49,7 +54,7 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
             }
         })
 
-        if (!purchase) {
+        if (!purchase || !auth!.tenantBranchIds.includes(purchase.branchId)) {
             return NextResponse.json({ error: 'فاتورة المشتريات غير موجودة' }, { status: 404 })
         }
 

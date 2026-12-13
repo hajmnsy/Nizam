@@ -22,6 +22,21 @@ export async function POST(request: Request) {
             0
         )
         const supplierId = json.supplierId ? parseInt(json.supplierId, 10) : null
+        if (supplierId) {
+            const sup = await prisma.supplier.findUnique({ where: { id: supplierId }, select: { branchId: true } })
+            if (!sup || !auth!.tenantBranchIds.includes(sup.branchId)) {
+                return NextResponse.json({ error: 'المورد المحدد غير موجود داخل منشأتك' }, { status: 404 })
+            }
+        }
+        const reqProdIds: number[] = Array.from(
+            new Set(json.items.map((i: any) => parseInt(i.productId, 10)).filter((n: number) => !isNaN(n)))
+        )
+        const tenantProductsCount = await prisma.product.count({
+            where: { id: { in: reqProdIds }, branchId: { in: auth!.tenantBranchIds } }
+        })
+        if (tenantProductsCount !== reqProdIds.length) {
+            return NextResponse.json({ error: 'أحد الأصناف المحددة غير موجود داخل منشأتك' }, { status: 404 })
+        }
         const currency = json.currency || 'SDG'
         const currencyRate = parseFloat(json.currencyRate) || 1
         const paymentMethod = json.paymentMethod || 'CASH'

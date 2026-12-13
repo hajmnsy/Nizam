@@ -1,12 +1,16 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 
 export async function GET(
     request: Request,
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -14,7 +18,9 @@ export async function GET(
             where: { id }
         })
 
-        if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
+        if (!product || !auth.tenantBranchIds.includes(product.branchId)) {
+            return NextResponse.json({ error: 'Product not found' }, { status: 404 })
+        }
 
         return NextResponse.json(product)
     } catch (error) {
@@ -27,8 +33,17 @@ export async function PUT(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.product.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'الصنف غير موجود' }, { status: 404 })
+        }
 
         const json = await request.json()
 
@@ -73,7 +88,18 @@ export async function DELETE(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const id = parseInt(params.id)
+        if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+
+        const existing = await prisma.product.findUnique({ where: { id }, select: { branchId: true } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'الصنف غير موجود' }, { status: 404 })
+        }
+
         await prisma.product.delete({
             where: { id }
         })

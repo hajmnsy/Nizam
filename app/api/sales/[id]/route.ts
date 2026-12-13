@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
@@ -14,12 +14,15 @@ export async function GET(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const id = parseInt(params.id)
         if (isNaN(id)) {
             return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
         }
 
-        const branchId = await resolveBranchId()
+        const branchId = auth.activeBranchId
 
         const includeRelations = {
             branch: { select: { id: true, name: true, code: true, phone: true, address: true } },
@@ -66,14 +69,14 @@ export async function GET(
             include: includeRelations
         })
 
-        if (!sale) {
+        if (!sale || !auth.tenantBranchIds.includes(sale.branchId)) {
             sale = await prisma.sale.findFirst({
                 where: { branchId, invoiceNumber: id },
                 include: includeRelations
             })
         }
 
-        if (!sale) {
+        if (!sale || !auth.tenantBranchIds.includes(sale.branchId)) {
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
         }
 
@@ -96,7 +99,7 @@ export async function GET(
         const fallbackSetting =
             !branchSetting?.exchangeRate || !branchSetting?.aedExchangeRate
                 ? await prisma.setting.findFirst({
-                      where: { exchangeRate: { gt: 0 } },
+                      where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                       select: { exchangeRate: true, aedExchangeRate: true }
                   })
                 : null
@@ -122,14 +125,22 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
-        if (!auth || !hasPermission(auth, 'canDeleteSales')) {
-            return NextResponse.json({ error: 'ليس لديك صلاحية حذف الفواتير' }, { status: 403 })
-        }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
+        const targetCheck = await prisma.sale.findUnique({ where: { id }, select: { branchId: true } })
+        if (!targetCheck || !auth!.tenantBranchIds.includes(targetCheck.branchId)) {
+            return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+        }
+
         const json = await request.json()
         const { status, items, discount, customer, createdAt } = json
+        const isDeliveryOnlyUpdate = json.deliveryStatus !== undefined || status === 'DELIVERED'
+        if (!isDeliveryOnlyUpdate && !hasPermission(auth, 'canEditSales') && !hasPermission(auth, 'canDeleteSales')) {
+            return NextResponse.json({ error: 'ليس لديك صلاحية تعديل الفواتير' }, { status: 403 })
+        }
 
         let parsedCreatedAt: Date | undefined = undefined
         if (createdAt) {
@@ -248,7 +259,7 @@ export async function PUT(
             if (!originalSale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
 
             // Same-Day Editing Rule for non-admins (Admins may edit anytime)
-            if (auth?.role !== 'ADMIN') {
+            if (!auth!.isAdmin) {
                 const saleDay = getSudanDateStr(originalSale.createdAt)
                 const todayDay = getSudanDateStr()
                 if (saleDay !== todayDay) {
@@ -675,6 +686,8 @@ export async function DELETE(
         if (!auth || !hasPermission(auth, 'canDeleteSales')) {
             return NextResponse.json({ error: 'ليس لديك صلاحية حذف الفواتير' }, { status: 403 })
         }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -683,7 +696,7 @@ export async function DELETE(
             include: { items: true }
         })
 
-        if (!sale) {
+        if (!sale || !auth.tenantBranchIds.includes(sale.branchId)) {
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
         }
 

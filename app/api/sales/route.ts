@@ -30,7 +30,7 @@ export async function POST(request: Request) {
                     dispatchBranch: true
                 }
             })
-            if (existingByLocalId) {
+            if (existingByLocalId && auth!.tenantBranchIds.includes(existingByLocalId.branchId)) {
                 return NextResponse.json({ ...existingByLocalId, idempotentReplay: true })
             }
         }
@@ -174,8 +174,17 @@ export async function POST(request: Request) {
                 ? 'CREDIT'
                 : 'PAID'
 
-        // 2b. Customer Credit Limit Enforcement (when selling on CREDIT to a registered customer with creditLimit > 0)
+        // 2b. Verify requestedCustomerId strictly belongs to caller's Tenant & enforce Credit Limit
         const requestedCustomerId = json.customerId ? parseInt(String(json.customerId), 10) : null
+        if (requestedCustomerId && !isNaN(requestedCustomerId)) {
+            const custOwnerCheck = await prisma.customer.findUnique({
+                where: { id: requestedCustomerId },
+                select: { branchId: true }
+            })
+            if (!custOwnerCheck || !auth!.tenantBranchIds.includes(custOwnerCheck.branchId)) {
+                return NextResponse.json({ error: 'العميل المحدد غير موجود داخل منشأتك' }, { status: 404 })
+            }
+        }
         if (finalStatus === 'CREDIT' && requestedCustomerId && !isNaN(requestedCustomerId) && actualRemainingAmount > 0) {
             const custCheck = await prisma.customer.findUnique({
                 where: { id: requestedCustomerId },
@@ -347,7 +356,7 @@ export async function POST(request: Request) {
         const supplierLookupMap = new Map<number, string>()
         if (supplierIdsToFetch.length > 0) {
             const dbSuppliers = await prisma.supplier.findMany({
-                where: { id: { in: supplierIdsToFetch } },
+                where: { id: { in: supplierIdsToFetch }, branchId: { in: auth!.tenantBranchIds } },
                 select: { id: true, name: true }
             })
             for (const sp of dbSuppliers) supplierLookupMap.set(sp.id, sp.name)
@@ -373,7 +382,10 @@ export async function POST(request: Request) {
             ? supplierDirectTransfers[0]
             : null
 
-        const defaultDispatchBranchId = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
+        const parsedDefaultDispatch = json.dispatchBranchId ? parseInt(json.dispatchBranchId) : branchId
+        const defaultDispatchBranchId = auth!.tenantBranchIds.includes(parsedDefaultDispatch)
+            ? parsedDefaultDispatch
+            : branchId
         const customerId = json.customerId ? parseInt(json.customerId) : null
 
         // Verify sufficient customer balance whenever deducting from customer's deposited account
@@ -421,14 +433,15 @@ export async function POST(request: Request) {
             prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true, aedExchangeRate: true } }),
             prisma.product.findMany({
                 where: {
-                    id: { in: (json.items || []).map((i: any) => parseInt(i.productId)) }
+                    id: { in: (json.items || []).map((i: any) => parseInt(i.productId)) },
+                    branchId: { in: auth!.tenantBranchIds }
                 }
             })
         ])
         const fallbackSetting =
             !setting?.exchangeRate || !setting?.aedExchangeRate
                 ? await prisma.setting.findFirst({
-                      where: { exchangeRate: { gt: 0 } },
+                      where: { branchId: { in: auth!.tenantBranchIds }, exchangeRate: { gt: 0 } },
                       select: { exchangeRate: true, aedExchangeRate: true }
                   })
                 : null
@@ -444,6 +457,12 @@ export async function POST(request: Request) {
             fallbackSetting?.aedExchangeRate ||
             0
         const productMap = new Map(productRecords.map(p => [p.id, p]))
+        for (const item of json.items || []) {
+            const pId = parseInt(item.productId)
+            if (!productMap.has(pId)) {
+                return NextResponse.json({ error: `الصنف المحدد (#${pId}) غير موجود داخل منشأتك` }, { status: 404 })
+            }
+        }
 
         // Floating Credit Pricing Fields (FIXED | FLOATING_USD | FLOATING_AED | FLOATING_ITEM_PRICE)
         const creditPricingMode =
@@ -473,8 +492,11 @@ export async function POST(request: Request) {
         const resolvedItemPlan = (json.items || []).map((item: any) => {
             const pId = parseInt(item.productId)
             const prod = productMap.get(pId)
-            const itemDispatchBranchId = item.dispatchBranchId
+            const parsedItemDispatch = item.dispatchBranchId
                 ? parseInt(item.dispatchBranchId)
+                : defaultDispatchBranchId
+            const itemDispatchBranchId = auth!.tenantBranchIds.includes(parsedItemDispatch)
+                ? parsedItemDispatch
                 : defaultDispatchBranchId
             return {
                 rawItem: item,
@@ -920,7 +942,7 @@ export async function GET(request: Request) {
                 take
             }),
             prisma.setting.findFirst({
-                where: { exchangeRate: { gt: 0 } },
+                where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                 select: { exchangeRate: true, aedExchangeRate: true }
             })
         ])

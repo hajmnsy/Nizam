@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(
@@ -11,6 +11,8 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -25,7 +27,7 @@ export async function PUT(
             }
         })
 
-        if (!existing) {
+        if (!existing || !auth!.tenantBranchIds.includes(existing.fromBranchId)) {
             return NextResponse.json({ error: 'إذن التحويل غير موجود' }, { status: 404 })
         }
 
@@ -95,6 +97,8 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -107,7 +111,7 @@ export async function DELETE(
             }
         })
 
-        if (!existing) {
+        if (!existing || !auth!.tenantBranchIds.includes(existing.fromBranchId)) {
             return NextResponse.json({ error: 'إذن التحويل غير موجود' }, { status: 404 })
         }
 

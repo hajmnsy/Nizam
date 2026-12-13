@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import {
     extractAndValidateTransfers,
@@ -17,8 +17,10 @@ import { recordAuditLog } from '@/lib/audit'
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const customerId = parseInt(params.id)
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const branchId = auth!.activeBranchId
         const body = await request.json()
         const {
             amount,
@@ -70,7 +72,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         }
 
         const customer = await prisma.customer.findUnique({ where: { id: customerId } })
-        if (!customer) {
+        if (!customer || !auth!.tenantBranchIds.includes(customer.branchId)) {
             return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 })
         }
 
@@ -226,7 +228,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         const supplierLookupMap = new Map<number, string>()
         if (supplierIdsToFetch.length > 0) {
             const dbSuppliers = await prisma.supplier.findMany({
-                where: { id: { in: supplierIdsToFetch } },
+                where: { id: { in: supplierIdsToFetch }, branchId: { in: auth!.tenantBranchIds } },
                 select: { id: true, name: true }
             })
             for (const sp of dbSuppliers) supplierLookupMap.set(sp.id, sp.name)

@@ -161,7 +161,9 @@ export async function POST(request: Request) {
             )
         }
 
-        const destinationBranchId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
+        const parsedDestBranchId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
+        const destinationBranchId =
+            parsedDestBranchId && auth!.tenantBranchIds.includes(parsedDestBranchId) ? parsedDestBranchId : null
         let destinationName = json.destinationName ? String(json.destinationName).trim() : null
         if (destinationBranchId && !destinationName) {
             const b = await prisma.branch.findUnique({ where: { id: destinationBranchId }, select: { name: true } })

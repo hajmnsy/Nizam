@@ -276,7 +276,7 @@ export async function POST(request: Request) {
                     items: { include: { product: { select: { id: true, sku: true, name: true } } } }
                 }
             })
-            if (!linkedPurchase) {
+            if (!linkedPurchase || !auth!.tenantBranchIds.includes(linkedPurchase.branchId)) {
                 return NextResponse.json({ error: 'فاتورة المشتريات المرتبطة غير موجودة' }, { status: 404 })
             }
         }
@@ -287,6 +287,9 @@ export async function POST(request: Request) {
                 where: { id: truckTripId },
                 include: { payments: true }
             })
+            if (linkedTruck && !auth!.tenantBranchIds.includes(linkedTruck.branchId)) {
+                return NextResponse.json({ error: 'رحلة العربة المحددة غير موجودة' }, { status: 404 })
+            }
             if (linkedTruck && logisticsCostSDG <= 0) {
                 const fin = computeTripFinancials(linkedTruck)
                 logisticsCostSDG = fin.totalTripCostSDG
@@ -309,6 +312,7 @@ export async function POST(request: Request) {
 
         const created = await prisma.$transaction(async tx => {
             const maxNum = await tx.goodsReceipt.aggregate({
+                where: { warehouseBranchId: { in: auth!.tenantBranchIds } },
                 _max: { receiptNumber: true }
             })
             const receiptNumber = (maxNum._max.receiptNumber || 0) + 1
@@ -333,7 +337,7 @@ export async function POST(request: Request) {
                 const scrapQty = Math.max(0, parseInt(String(item.scrapQuantity || '0'), 10) || 0)
                 const ordQty = Math.max(0, parseInt(String(item.orderedQuantity || '0'), 10) || 0)
                 const srcProd = await tx.product.findUnique({ where: { id: srcProductId } })
-                if (!srcProd) {
+                if (!srcProd || !auth!.tenantBranchIds.includes(srcProd.branchId)) {
                     throw new Error(`الصنف المحدد (#${srcProductId}) غير موجود`)
                 }
 

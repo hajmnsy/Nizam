@@ -92,7 +92,7 @@ export async function GET(request: Request) {
             branches,
             lowStockAlerts,
             productsForMinStock: allProducts
-                .filter(p => (auth.role === 'ADMIN' ? (branchParam !== 'ALL' ? String(p.branchId) === branchParam : true) : p.branchId === auth.activeBranchId))
+                .filter(p => (auth.isAdmin ? (branchParam !== 'ALL' ? String(p.branchId) === branchParam : true) : p.branchId === auth.activeBranchId))
                 .map(p => ({
                     id: p.id,
                     name: p.name,

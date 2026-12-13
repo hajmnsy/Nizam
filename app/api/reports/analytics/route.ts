@@ -23,7 +23,8 @@ export async function GET() {
         }).reverse()
 
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        const branchId = auth.activeBranchId
 
         // 1. Cashflow Chart Data (Last 30 Days)
         const salesPeriod = await prisma.sale.findMany({
@@ -60,7 +61,7 @@ export async function GET() {
         const fallbackSetting =
             !setting?.exchangeRate || !setting?.aedExchangeRate
                 ? await prisma.setting.findFirst({
-                      where: { exchangeRate: { gt: 0 } },
+                      where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                       select: { exchangeRate: true, aedExchangeRate: true }
                   })
                 : null

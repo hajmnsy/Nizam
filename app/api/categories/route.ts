@@ -57,10 +57,19 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const { id, sellingPricePerTonUSD } = await request.json()
         
         if (!id || typeof sellingPricePerTonUSD !== 'number') {
              return NextResponse.json({ error: 'Invalid data' }, { status: 400 })
+        }
+
+        const existing = await prisma.category.findUnique({ where: { id: parseInt(id) } })
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
+            return NextResponse.json({ error: 'التصنيف غير موجود' }, { status: 404 })
         }
 
         const category = await prisma.category.update({

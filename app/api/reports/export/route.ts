@@ -1,11 +1,13 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { resolveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
 
 export async function GET() {
     try {
-        const branchId = await resolveBranchId()
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        const branchId = auth.activeBranchId
         const [sales, expenses, inventory] = await Promise.all([
             prisma.sale.findMany({
                 where: { branchId },

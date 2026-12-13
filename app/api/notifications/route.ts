@@ -1,11 +1,13 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { resolveBranchId } from '@/lib/branch'
+import { getAuthContext } from '@/lib/auth'
 
 export async function GET() {
     try {
-        const branchId = await resolveBranchId()
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        const branchId = auth.activeBranchId
         const notifications = await prisma.notification.findMany({
             where: { branchId },
             orderBy: { createdAt: 'desc' },
@@ -18,9 +20,11 @@ export async function GET() {
     }
 }
 
-// Mark notifications as read
+// Mark notifications as read (strictly scoped to caller's Tenant)
 export async function PUT(request: Request) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
         const { ids } = await request.json()
 
         if (!ids || !Array.isArray(ids)) {
@@ -28,7 +32,7 @@ export async function PUT(request: Request) {
         }
 
         await prisma.notification.updateMany({
-            where: { id: { in: ids } },
+            where: { id: { in: ids }, branchId: { in: auth.tenantBranchIds } },
             data: { isRead: true }
         })
 

@@ -2,12 +2,12 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 
-async function getCurrentRates(branchId: number): Promise<{ usdRate: number; aedRate: number }> {
+async function getCurrentRates(branchId: number, tenantBranchIds: number[]): Promise<{ usdRate: number; aedRate: number }> {
     const branchSetting = await prisma.setting.findFirst({
         where: { branchId },
         select: { exchangeRate: true, aedExchangeRate: true }
@@ -17,7 +17,7 @@ async function getCurrentRates(branchId: number): Promise<{ usdRate: number; aed
 
     if (!usdRate || !aedRate) {
         const anySetting = await prisma.setting.findFirst({
-            where: { exchangeRate: { gt: 0 } },
+            where: { branchId: { in: tenantBranchIds }, exchangeRate: { gt: 0 } },
             select: { exchangeRate: true, aedExchangeRate: true }
         })
         if (!usdRate) usdRate = anySetting?.exchangeRate || 0
@@ -36,6 +36,9 @@ export async function GET(
     { params }: { params: { id: string } }
 ) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -48,9 +51,11 @@ export async function GET(
             }
         })
 
-        if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
+        if (!sale || !auth.tenantBranchIds.includes(sale.branchId)) {
+            return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
+        }
 
-        const rates = await getCurrentRates(sale.branchId)
+        const rates = await getCurrentRates(sale.branchId, auth.tenantBranchIds)
         const valuation = computeLiveCreditValuation(sale, rates)
 
         return NextResponse.json({
@@ -79,6 +84,8 @@ export async function POST(
 ) {
     try {
         const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
         const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
@@ -97,9 +104,9 @@ export async function POST(
         if (destinationType === 'SUPPLIER' && targetSupplierId) {
             const sup = await prisma.supplier.findUnique({
                 where: { id: targetSupplierId },
-                select: { id: true, name: true }
+                select: { id: true, name: true, branchId: true }
             })
-            if (!sup) {
+            if (!sup || !auth!.tenantBranchIds.includes(sup.branchId)) {
                 return NextResponse.json({ error: 'المورد المحدد غير موجود في النظام' }, { status: 400 })
             }
             targetSupplierName = sup.name
@@ -147,7 +154,7 @@ export async function POST(
         }
 
         const mode = normalizeCreditPricingMode(sale.creditPricingMode)
-        const currentRates = await getCurrentRates(sale.branchId)
+        const currentRates = await getCurrentRates(sale.branchId, auth.tenantBranchIds)
         const overrideRate =
             json.paymentExchangeRate && parseFloat(json.paymentExchangeRate) > 0
                 ? parseFloat(json.paymentExchangeRate)

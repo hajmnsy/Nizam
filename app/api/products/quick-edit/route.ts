@@ -2,15 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(request: Request) {
     try {
         const auth = await getAuthContext()
-        if (!auth) {
-            return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-        }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
 
         const data = await request.json()
         const { id, quantity, price, purchasePriceUSD, transportCostUSD, reason } = data
@@ -22,12 +22,12 @@ export async function PUT(request: Request) {
         const existing = await prisma.product.findUnique({
             where: { id: Number(id) }
         })
-        if (!existing) {
+        if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
             return NextResponse.json({ error: 'الصنف غير موجود' }, { status: 404 })
         }
 
         // Non-admins (CASHIER & WAREHOUSE) can ONLY edit products belonging to their assigned branch
-        if (auth.role !== 'ADMIN' && existing.branchId !== auth.activeBranchId) {
+        if (!auth!.isAdmin && existing.branchId !== auth!.activeBranchId) {
             return NextResponse.json(
                 { error: 'غير مسموح بتعديل مخزون أو أسعار فرع آخر (للاطلاع فقط)' },
                 { status: 403 }

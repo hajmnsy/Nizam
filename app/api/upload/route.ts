@@ -2,9 +2,14 @@ export const dynamic = 'force-dynamic';
 
 
 import { NextResponse } from 'next/server'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 
 export async function POST(request: Request) {
     try {
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+
         const formData = await request.formData()
         const file = formData.get('file') as File | null
 

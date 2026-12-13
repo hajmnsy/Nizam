@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
 
@@ -10,7 +10,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
     try {
         const supplierId = parseInt(params.id, 10)
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const body = await request.json()
         const {
             amount,
@@ -32,7 +34,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         }
 
         const supplier = await prisma.supplier.findUnique({ where: { id: supplierId } })
-        if (!supplier) {
+        if (!supplier || !auth!.tenantBranchIds.includes(supplier.branchId)) {
             return NextResponse.json({ error: 'المورد غير موجود' }, { status: 404 })
         }
 
