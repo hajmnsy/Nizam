@@ -1,28 +1,29 @@
 import './globals.css'
 import type { Metadata, Viewport } from 'next'
 import { Cairo } from 'next/font/google'
+import OfflineSyncBanner from '@/components/OfflineSyncBanner'
+import PWARegister from '@/components/PWARegister'
+import TenantProvider from '@/components/TenantProvider'
 
-const cairo = Cairo({ 
-  subsets: ['arabic', 'latin'],
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
-  variable: '--font-cairo',
+const cairo = Cairo({
+    subsets: ['arabic', 'latin'],
+    weight: ['300', '400', '500', '600', '700', '800', '900'],
+    variable: '--font-cairo'
 })
 
 export const metadata: Metadata = {
-    title: 'مصنع الجودة للمنتجات الحديدية - نظام الإدارة التنفيذي',
-    description: 'نظام إدارة المخازن والمبيعات والمنصرفات لمصنع الجودة',
-    manifest: '/manifest.json',
+    title: 'نظام كلاود — منصة إدارة المصانع والشركات متعددة الفروع',
+    description:
+        'منصة ERP سحابية قابلة للتخصيص بهوية شركتك لإدارة المبيعات والمخازن والفروع المتعددة وتعدد العملات واللوجستيات والمرتبات.',
+    manifest: '/manifest.json'
 }
 
 export const viewport: Viewport = {
-    themeColor: '#0f172a',
+    themeColor: '#0f172a'
 }
 
-import OfflineSyncBanner from '@/components/OfflineSyncBanner'
-import PWARegister from '@/components/PWARegister'
-
 export default function RootLayout({
-    children,
+    children
 }: {
     children: React.ReactNode
 }) {
@@ -35,7 +36,7 @@ export default function RootLayout({
             <body className={`${cairo.className} bg-slate-50 text-slate-900 antialiased selection:bg-indigo-500 selection:text-white`}>
                 <PWARegister />
                 <OfflineSyncBanner />
-                {children}
+                <TenantProvider>{children}</TenantProvider>
             </body>
         </html>
     )

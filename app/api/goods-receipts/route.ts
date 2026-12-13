@@ -2,8 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { findOrCreateProductInBranch } from '@/lib/branchProduct'
 import { productMatchKey, recomputePurchaseReceiptStatus } from '@/lib/goodsReceipt'
 import { recordAuditLog } from '@/lib/audit'
@@ -13,15 +12,16 @@ import { getUnitWeightKg } from '@/lib/tonnage'
 export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const activeBranchId = auth.activeBranchId
         const { searchParams } = new URL(request.url)
         const branchParam = searchParams.get('branchId')
 
-        const receiptWhere: any = {}
+        const receiptWhere: any = { warehouseBranchId: { in: auth.tenantBranchIds } }
         if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) receiptWhere.warehouseBranchId = bId
-        } else if (auth?.role === 'WAREHOUSE' && !branchParam) {
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) receiptWhere.warehouseBranchId = bId
+        } else if (auth.role === 'WAREHOUSE' && !branchParam) {
             receiptWhere.warehouseBranchId = activeBranchId
         }
 
@@ -44,6 +44,7 @@ export async function GET(request: Request) {
                 take: 200
             }),
             prisma.purchase.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
                 include: {
                     branch: { select: { id: true, name: true } },
                     items: {
@@ -66,8 +67,9 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'desc' },
                 take: 150
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
             prisma.truckTrip.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
                 include: {
                     destinationBranch: { select: { id: true, name: true } },
                     payments: true
@@ -235,10 +237,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const activeBranchId = auth!.activeBranchId
         const body = await request.json()
 
-        const warehouseBranchId = parseInt(String(body.warehouseBranchId || activeBranchId), 10)
+        const parsedWh = body.warehouseBranchId ? parseInt(String(body.warehouseBranchId), 10) : activeBranchId
+        const warehouseBranchId = auth!.tenantBranchIds.includes(parsedWh) ? parsedWh : activeBranchId
         const purchaseId = body.purchaseId ? parseInt(String(body.purchaseId), 10) : null
         const truckTripId = body.truckTripId ? parseInt(String(body.truckTripId), 10) : null
         const weighbridgeTons = Math.max(0, parseFloat(String(body.weighbridgeTons || '0')) || 0)

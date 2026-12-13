@@ -2,15 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { getMonthDateBoundsSudan, normalizeMonthKey, resolveFirstOfMonthRate } from '@/lib/payroll'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const activeBranchId = auth.activeBranchId
 
         const { searchParams } = new URL(request.url)
         const monthParam = searchParams.get('month') || searchParams.get('date')
@@ -21,23 +21,22 @@ export async function GET(request: Request) {
         const monthKey = normalizeMonthKey(monthParam)
         const { startOfMonth, endOfMonth } = getMonthDateBoundsSudan(monthKey)
 
-        // Branch scoping: non-admin locked to active branch; admin can view ALL or a specific branch
-        const whereClause: any = {}
+        // Branch scoping: strictly within auth.tenantBranchIds
+        const whereClause: any = { branchId: { in: auth.tenantBranchIds } }
         if (!includeInactive) {
             whereClause.isActive = true
         }
-        if (auth && auth.role !== 'ADMIN') {
+        if (!auth.isAdmin) {
             whereClause.branchId = activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             const parsedB = parseInt(branchParam, 10)
-            if (!isNaN(parsedB)) whereClause.branchId = parsedB
+            if (!isNaN(parsedB) && auth.tenantBranchIds.includes(parsedB)) whereClause.branchId = parsedB
         } else if (!branchParam && !detailed) {
-            // Default legacy callers (e.g. /expenses) to activeBranchId
             whereClause.branchId = activeBranchId
         }
 
         const [payrollRate, employees] = await Promise.all([
-            resolveFirstOfMonthRate(monthKey, activeBranchId),
+            resolveFirstOfMonthRate(monthKey, activeBranchId, auth.tenantId, auth.tenantBranchIds),
             prisma.employee.findMany({
                 where: whereClause,
                 include: {
@@ -171,7 +170,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const activeBranchId = auth!.activeBranchId
         const json = await request.json()
 
         const name = String(json.name || '').trim()
@@ -184,12 +185,13 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'يرجى إدخال راتب شهري صالح بالدولار' }, { status: 400 })
         }
 
+        const parsedBranch = json.branchId ? parseInt(json.branchId, 10) : NaN
         const targetBranchId =
-            auth?.role === 'ADMIN' && json.branchId && !isNaN(parseInt(json.branchId, 10))
-                ? parseInt(json.branchId, 10)
+            auth!.isAdmin && !isNaN(parsedBranch) && auth!.tenantBranchIds.includes(parsedBranch)
+                ? parsedBranch
                 : activeBranchId
 
-        const currentRateInfo = await resolveFirstOfMonthRate(null, targetBranchId)
+        const currentRateInfo = await resolveFirstOfMonthRate(null, targetBranchId, auth!.tenantId, auth!.tenantBranchIds)
         const salarySDG = Math.round(salaryUSD * (currentRateInfo.rate || 0))
 
         const employee = await prisma.employee.create({

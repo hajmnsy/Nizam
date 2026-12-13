@@ -2,26 +2,26 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { findOrCreateProductInBranch } from '@/lib/branchProduct'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const activeBranchId = auth.activeBranchId
         const { searchParams } = new URL(request.url)
         const branchParam = searchParams.get('branchId')
         const statusParam = searchParams.get('status')
 
-        const whereClause: any = {}
+        const whereClause: any = { fromBranchId: { in: auth.tenantBranchIds } }
         if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) {
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) {
                 whereClause.OR = [{ fromBranchId: bId }, { toBranchId: bId }]
             }
-        } else if (auth?.role === 'WAREHOUSE' && !branchParam) {
+        } else if (auth.role === 'WAREHOUSE' && !branchParam) {
             whereClause.OR = [{ fromBranchId: activeBranchId }, { toBranchId: activeBranchId }]
         }
 
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
                 orderBy: { transferDate: 'desc' },
                 take: 200
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } })
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } })
         ])
 
         const summary = {
@@ -76,7 +76,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const activeBranchId = auth!.activeBranchId
         const body = await request.json()
 
         const fromBranchId = parseInt(String(body.fromBranchId || activeBranchId), 10)
@@ -86,6 +88,9 @@ export async function POST(request: Request) {
 
         if (isNaN(fromBranchId) || isNaN(toBranchId)) {
             return NextResponse.json({ error: 'يرجى تحديد المخزن المُرسِل والمخزن المُستقبِل' }, { status: 400 })
+        }
+        if (!auth!.tenantBranchIds.includes(fromBranchId) || !auth!.tenantBranchIds.includes(toBranchId)) {
+            return NextResponse.json({ error: 'لا يمكن التحويل خارج فروع منشأتك' }, { status: 403 })
         }
         if (fromBranchId === toBranchId) {
             return NextResponse.json({ error: 'لا يمكن التحويل إلى نفس المخزن — يرجى اختيار مخزن آخر' }, { status: 400 })
@@ -123,7 +128,10 @@ export async function POST(request: Request) {
         const recordAsExpense = body.recordAsExpense !== false
 
         const created = await prisma.$transaction(async tx => {
-            const maxNum = await tx.stockTransfer.aggregate({ _max: { transferNumber: true } })
+            const maxNum = await tx.stockTransfer.aggregate({
+                where: { fromBranchId: { in: auth!.tenantBranchIds } },
+                _max: { transferNumber: true }
+            })
             const transferNumber = (maxNum._max.transferNumber || 0) + 1
 
             const itemsCreate: Array<{

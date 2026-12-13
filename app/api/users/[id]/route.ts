@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getAuthContext, hashPasswordSecure } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext, hashPasswordSecure } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { resolveUserPermissions } from '@/lib/permissions'
 
@@ -12,26 +12,44 @@ export async function PUT(
 ) {
     try {
         const auth = await getAuthContext()
-        if (!auth || auth.role !== 'ADMIN') {
-            return NextResponse.json({ error: 'صلاحية مدير النظام مطلوبة' }, { status: 403 })
+        if (!auth || !auth.isAdmin) {
+            return NextResponse.json({ error: 'صلاحية مدير المنشأة مطلوبة' }, { status: 403 })
         }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
 
-        const id = parseInt(params.id)
+        const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
+        const target = await prisma.user.findUnique({ where: { id } })
+        if (!target || target.tenantId !== auth.tenantId || (!auth.isSuperAdmin && target.role === 'SUPER_ADMIN')) {
+            return NextResponse.json({ error: 'المستخدم غير موجود داخل منشأتك' }, { status: 404 })
+        }
+
         const json = await request.json()
+        const safeRole =
+            json.role === 'ADMIN' || json.role === 'WAREHOUSE' || json.role === 'CASHIER'
+                ? json.role
+                : target.role
+
+        let finalBranchId: number | null = null
+        if (safeRole !== 'ADMIN' && safeRole !== 'SUPER_ADMIN') {
+            const parsedB = json.branchId ? parseInt(String(json.branchId), 10) : auth.activeBranchId
+            finalBranchId = auth.tenantBranchIds.includes(parsedB) ? parsedB : auth.activeBranchId
+        }
+
         const updateData: any = {
-            role: json.role,
-            fullName: json.fullName !== undefined ? (json.fullName?.trim() || null) : undefined,
-            branchId: json.role === 'ADMIN' ? null : json.branchId ? parseInt(json.branchId) : null
+            role: safeRole,
+            fullName: json.fullName !== undefined ? json.fullName?.trim() || null : undefined,
+            branchId: finalBranchId
         }
 
         if (json.permissions !== undefined) {
             updateData.permissions =
-                json.role === 'ADMIN'
+                safeRole === 'ADMIN' || safeRole === 'SUPER_ADMIN'
                     ? null
                     : json.permissions && typeof json.permissions === 'object'
-                    ? JSON.stringify(resolveUserPermissions(json.role || 'CASHIER', json.permissions))
+                    ? JSON.stringify(resolveUserPermissions(safeRole, json.permissions))
                     : null
         }
 
@@ -42,7 +60,15 @@ export async function PUT(
         const user = await prisma.user.update({
             where: { id },
             data: updateData,
-            select: { id: true, username: true, fullName: true, role: true, permissions: true, createdAt: true, branchId: true }
+            select: {
+                id: true,
+                username: true,
+                fullName: true,
+                role: true,
+                permissions: true,
+                createdAt: true,
+                branchId: true
+            }
         })
 
         await recordAuditLog({
@@ -70,18 +96,27 @@ export async function DELETE(
 ) {
     try {
         const auth = await getAuthContext()
-        if (!auth || auth.role !== 'ADMIN') {
-            return NextResponse.json({ error: 'صلاحية مدير النظام مطلوبة' }, { status: 403 })
+        if (!auth || !auth.isAdmin) {
+            return NextResponse.json({ error: 'صلاحية مدير المنشأة مطلوبة' }, { status: 403 })
         }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
 
-        const id = parseInt(params.id)
+        const id = parseInt(params.id, 10)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
-        const adminCount = await prisma.user.count({ where: { role: 'ADMIN' } })
         const userToDelete = await prisma.user.findUnique({ where: { id } })
+        if (!userToDelete || userToDelete.tenantId !== auth.tenantId || userToDelete.role === 'SUPER_ADMIN') {
+            return NextResponse.json({ error: 'المستخدم غير موجود داخل منشأتك' }, { status: 404 })
+        }
 
-        if (userToDelete?.role === 'ADMIN' && adminCount <= 1) {
-            return NextResponse.json({ error: 'لا يمكن حذف حساب المدير الوحيد في النظام' }, { status: 400 })
+        if (userToDelete.role === 'ADMIN') {
+            const adminCount = await prisma.user.count({
+                where: { tenantId: auth.tenantId, role: 'ADMIN' }
+            })
+            if (adminCount <= 1) {
+                return NextResponse.json({ error: 'لا يمكن حذف حساب المدير الوحيد في المنشأة' }, { status: 400 })
+            }
         }
 
         await prisma.user.delete({ where: { id } })
@@ -91,7 +126,7 @@ export async function DELETE(
             severity: 'WARNING',
             entityType: 'USER',
             entityId: id,
-            summary: `حذف حساب الموظف (${userToDelete?.fullName || userToDelete?.username || id})`,
+            summary: `حذف حساب الموظف (${userToDelete.fullName || userToDelete.username})`,
             auth
         })
 

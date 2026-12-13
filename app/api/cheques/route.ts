@@ -2,8 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request) {
@@ -16,12 +15,12 @@ export async function GET(request: Request) {
         const statusParam = searchParams.get('status') || 'ALL'
         const directionParam = searchParams.get('direction') || 'ALL'
 
-        const whereClause: any = {}
-        if (auth.role !== 'ADMIN') {
+        const whereClause: any = { branchId: { in: auth.tenantBranchIds } }
+        if (!auth.isAdmin) {
             whereClause.branchId = auth.activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) whereClause.branchId = bId
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) whereClause.branchId = bId
         }
         if (statusParam !== 'ALL') whereClause.status = statusParam
         if (directionParam !== 'ALL') whereClause.direction = directionParam
@@ -38,9 +37,17 @@ export async function GET(request: Request) {
                 },
                 orderBy: [{ status: 'asc' }, { dueDate: 'asc' }]
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
-            prisma.customer.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
-            prisma.supplier.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } })
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
+            prisma.customer.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
+                select: { id: true, name: true },
+                orderBy: { name: 'asc' }
+            }),
+            prisma.supplier.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
+                select: { id: true, name: true },
+                orderBy: { name: 'asc' }
+            })
         ])
 
         const todayStart = new Date()
@@ -118,10 +125,13 @@ export async function POST(request: Request) {
             )
         }
 
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const parsedB = body.branchId ? parseInt(String(body.branchId), 10) : NaN
         const branchId =
-            auth.role === 'ADMIN' && body.branchId
-                ? parseInt(String(body.branchId), 10)
-                : auth.activeBranchId || (await resolveBranchId())
+            auth.isAdmin && !isNaN(parsedB) && auth.tenantBranchIds.includes(parsedB)
+                ? parsedB
+                : auth.activeBranchId
 
         const cheque = await prisma.cheque.create({
             data: {

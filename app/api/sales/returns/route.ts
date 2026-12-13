@@ -2,11 +2,12 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function GET(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
         const returns = await prisma.saleReturn.findMany({
             where: { branchId },
             include: {
@@ -36,7 +37,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const json = await request.json()
         const { saleId, reason, items } = json
 
@@ -49,7 +53,7 @@ export async function POST(request: Request) {
             include: { items: true }
         })
 
-        if (!sale) {
+        if (!sale || !auth!.tenantBranchIds.includes(sale.branchId)) {
             return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
         }
 

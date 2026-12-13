@@ -2,19 +2,23 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getAuthContext, hashPasswordSecure } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext, hashPasswordSecure } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { resolveUserPermissions } from '@/lib/permissions'
 
 export async function GET() {
     try {
         const auth = await getAuthContext()
-        if (!auth || auth.role !== 'ADMIN') {
-            return NextResponse.json({ error: 'صلاحية مدير النظام مطلوبة' }, { status: 403 })
+        if (!auth || !auth.isAdmin) {
+            return NextResponse.json({ error: 'صلاحية مدير المنشأة مطلوبة' }, { status: 403 })
         }
 
         const [users, recentUserAudits] = await Promise.all([
             prisma.user.findMany({
+                where: {
+                    tenantId: auth.tenantId,
+                    ...(auth.isSuperAdmin ? {} : { role: { not: 'SUPER_ADMIN' } })
+                },
                 select: {
                     id: true,
                     username: true,
@@ -23,18 +27,13 @@ export async function GET() {
                     permissions: true,
                     createdAt: true,
                     branchId: true,
-                    branch: {
-                        select: {
-                            id: true,
-                            name: true,
-                            code: true
-                        }
-                    }
+                    branch: { select: { id: true, name: true, code: true } }
                 },
                 orderBy: [{ branchId: 'asc' }, { role: 'asc' }, { id: 'asc' }]
             }),
             prisma.auditLog.findMany({
                 where: {
+                    branchId: { in: auth.tenantBranchIds },
                     action: {
                         in: [
                             'CREATE_SALE',
@@ -47,9 +46,7 @@ export async function GET() {
                         ]
                     }
                 },
-                include: {
-                    branch: { select: { name: true } }
-                },
+                include: { branch: { select: { name: true } } },
                 orderBy: { createdAt: 'desc' },
                 take: 50
             })
@@ -70,32 +67,52 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        if (!auth || auth.role !== 'ADMIN') {
-            return NextResponse.json({ error: 'صلاحية مدير النظام مطلوبة' }, { status: 403 })
+        if (!auth || !auth.isAdmin) {
+            return NextResponse.json({ error: 'صلاحية مدير المنشأة مطلوبة' }, { status: 403 })
         }
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
 
         const { username, fullName, password, role, branchId, permissions } = await request.json()
-
         if (!username || !password) {
             return NextResponse.json({ error: 'اسم المستخدم وكلمة المرور مطلوبان' }, { status: 400 })
         }
 
+        // Enforce SaaS Plan maxUsers limit
+        const currentUsers = await prisma.user.count({
+            where: { tenantId: auth.tenantId, role: { not: 'SUPER_ADMIN' } }
+        })
+        if (!auth.isSuperAdmin && currentUsers >= auth.tenant.maxUsers) {
+            return NextResponse.json(
+                {
+                    error: `وصلت للحد الأقصى لعدد المستخدمين في باقتك الحالية (${auth.tenant.maxUsers} مستخدمين). يرجى ترقية الباقة لإضافة موظفين جدد.`,
+                    code: 'PLAN_USER_LIMIT'
+                },
+                { status: 403 }
+            )
+        }
+
+        const safeRole = role === 'ADMIN' || role === 'WAREHOUSE' || role === 'CASHIER' ? role : 'CASHIER'
+
         const existingUser = await prisma.user.findUnique({
             where: { username: String(username).trim() }
         })
-
         if (existingUser) {
-            return NextResponse.json({ error: 'اسم المستخدم مسجل مسبقاً' }, { status: 400 })
+            return NextResponse.json({ error: 'اسم المستخدم مسجل مسبقاً — يرجى اختيار اسم آخر' }, { status: 400 })
         }
 
-        const finalBranchId = role === 'ADMIN' ? null : branchId ? parseInt(branchId) : 1
-        const hashedPassword = await hashPasswordSecure(password)
+        let finalBranchId: number | null = null
+        if (safeRole !== 'ADMIN') {
+            const parsedB = branchId ? parseInt(String(branchId), 10) : auth.activeBranchId
+            finalBranchId = auth.tenantBranchIds.includes(parsedB) ? parsedB : auth.activeBranchId
+        }
 
+        const hashedPassword = await hashPasswordSecure(password)
         const normalizedPerms =
-            role === 'ADMIN'
+            safeRole === 'ADMIN'
                 ? null
                 : permissions && typeof permissions === 'object'
-                ? JSON.stringify(resolveUserPermissions(role || 'CASHIER', permissions))
+                ? JSON.stringify(resolveUserPermissions(safeRole, permissions))
                 : null
 
         const user = await prisma.user.create({
@@ -103,11 +120,20 @@ export async function POST(request: Request) {
                 username: String(username).trim(),
                 fullName: fullName?.trim() || null,
                 password: hashedPassword,
-                role: role || 'CASHIER',
+                role: safeRole,
                 permissions: normalizedPerms,
+                tenantId: auth.tenantId,
                 branchId: finalBranchId
             },
-            select: { id: true, username: true, fullName: true, role: true, permissions: true, createdAt: true, branchId: true }
+            select: {
+                id: true,
+                username: true,
+                fullName: true,
+                role: true,
+                permissions: true,
+                createdAt: true,
+                branchId: true
+            }
         })
 
         await recordAuditLog({

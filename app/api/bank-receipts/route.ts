@@ -19,10 +19,10 @@ export async function GET(request: Request) {
         const dateFilter = (searchParams.get('date') || '').trim()
         const scope = searchParams.get('scope') || 'ALL'
 
-        // Cashiers & Admins can inspect bank receipts across branches to verify transfer status
+        // Cashiers & Admins can inspect bank receipts strictly within their own Tenant's branches
         const branchWhere =
             scope === 'ALL'
-                ? {}
+                ? { branchId: { in: auth.tenantBranchIds } }
                 : { branchId: auth.activeBranchId }
 
         const normalizedSearch = q ? normalizeBankRef(q) : ''

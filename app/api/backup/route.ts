@@ -8,9 +8,11 @@ import { recordAuditLog } from '@/lib/audit'
 export async function GET() {
     try {
         const auth = await getAuthContext()
-        if (!auth || auth.role !== 'ADMIN') {
-            return NextResponse.json({ error: 'تنزيل النسخة الاحتياطية متاح لمدير النظام فقط' }, { status: 403 })
+        if (!auth || !auth.isAdmin) {
+            return NextResponse.json({ error: 'تنزيل النسخة الاحتياطية متاح لمدير المنشأة فقط' }, { status: 403 })
         }
+
+        const bFilter = { in: auth.tenantBranchIds }
 
         const [
             branches,
@@ -33,30 +35,31 @@ export async function GET() {
             stocktakeSessions,
             bankReceipts
         ] = await Promise.all([
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
-            prisma.setting.findMany(),
-            prisma.category.findMany(),
-            prisma.product.findMany(),
-            prisma.customer.findMany(),
-            prisma.customerDeposit.findMany(),
-            prisma.supplier.findMany(),
-            prisma.supplierDeposit.findMany(),
-            prisma.sale.findMany({ include: { items: true, payments: true } }),
-            prisma.purchase.findMany({ include: { items: true } }),
-            prisma.goodsReceipt.findMany({ include: { items: true } }),
-            prisma.stockTransfer.findMany({ include: { items: true } }),
-            prisma.truckTrip.findMany({ include: { payments: true } }),
-            prisma.cheque.findMany(),
-            prisma.expense.findMany(),
-            prisma.employee.findMany(),
-            prisma.shiftClose.findMany(),
-            prisma.stocktakeSession.findMany({ include: { items: true } }),
-            prisma.bankReceiptRegistry.findMany()
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
+            prisma.setting.findMany({ where: { branchId: bFilter } }),
+            prisma.category.findMany({ where: { branchId: bFilter } }),
+            prisma.product.findMany({ where: { branchId: bFilter } }),
+            prisma.customer.findMany({ where: { branchId: bFilter } }),
+            prisma.customerDeposit.findMany({ where: { branchId: bFilter } }),
+            prisma.supplier.findMany({ where: { branchId: bFilter } }),
+            prisma.supplierDeposit.findMany({ where: { branchId: bFilter } }),
+            prisma.sale.findMany({ where: { branchId: bFilter }, include: { items: true, payments: true } }),
+            prisma.purchase.findMany({ where: { branchId: bFilter }, include: { items: true } }),
+            prisma.goodsReceipt.findMany({ where: { branchId: bFilter }, include: { items: true } }),
+            prisma.stockTransfer.findMany({ where: { fromBranchId: bFilter }, include: { items: true } }),
+            prisma.truckTrip.findMany({ where: { branchId: bFilter }, include: { payments: true } }),
+            prisma.cheque.findMany({ where: { branchId: bFilter } }),
+            prisma.expense.findMany({ where: { branchId: bFilter } }),
+            prisma.employee.findMany({ where: { branchId: bFilter } }),
+            prisma.shiftClose.findMany({ where: { branchId: bFilter } }),
+            prisma.stocktakeSession.findMany({ where: { branchId: bFilter }, include: { items: true } }),
+            prisma.bankReceiptRegistry.findMany({ where: { tenantId: auth.tenantId } })
         ])
 
         const payload = {
             meta: {
-                system: 'المصنع السوداني الماليزي — Nizam v2',
+                system: `${auth.tenant.name} — Nizam Cloud ERP`,
+                tenantSlug: auth.tenant.slug,
                 exportedAt: new Date().toISOString(),
                 exportedBy: auth.displayName,
                 counts: {
@@ -104,7 +107,7 @@ export async function GET() {
             severity: 'INFO',
             entityType: 'SYSTEM',
             entityId: 'FULL_BACKUP',
-            summary: `تنزيل نسخة احتياطية كاملة لقاعدة البيانات بواسطة (${auth.displayName})`,
+            summary: `تنزيل نسخة احتياطية كاملة لبيانات (${auth.tenant.name}) بواسطة (${auth.displayName})`,
             details: payload.meta.counts,
             auth
         })
@@ -114,7 +117,7 @@ export async function GET() {
             status: 200,
             headers: {
                 'Content-Type': 'application/json; charset=utf-8',
-                'Content-Disposition': `attachment; filename="nizam-v2-backup-${dateTag}.json"`
+                'Content-Disposition': `attachment; filename="${auth.tenant.slug}-backup-${dateTag}.json"`
             }
         })
     } catch (error) {

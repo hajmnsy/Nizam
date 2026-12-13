@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function GET(request: Request) {
     try {
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
              endDate = new Date(`${khartoumDateStr}T23:59:59.999+02:00`);
         }
 
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
 
         // Fetch Settings to check for manual Initial Balance
         const setting: any = await prisma.setting.findFirst({ where: { branchId } })

@@ -655,7 +655,9 @@ export default function InvoiceDetails() {
             ? sale.items.filter(it => String(getItemPickupBranchId(it)) === deliveryBranchFilter)
             : sale.items
 
-    const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-v2.vercel.app/sales/${sale.id}`;
+    const invoiceBrandName = settings?.companyName || 'نظام إدارة الأعمال'
+    const invoiceLogoUrl = settings?.logoUrl || null
+    const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-saas.vercel.app/sales/${sale.id}`;
     const customerPhone = sale.customerRel?.phone ? sale.customerRel.phone.replace(/[^0-9]/g, '') : '';
     const whatsappPhone = customerPhone ? (customerPhone.startsWith('0') ? `249${customerPhone.substring(1)}` : customerPhone) : '';
 
@@ -663,7 +665,7 @@ export default function InvoiceDetails() {
         .map(it => `• ${it.product?.name} (${it.quantity}) ⬅️ الاستلام: *${getItemPickupBranchName(it)}*`)
         .join('\n')
 
-    const whatsappMessage = `*المصنع السوداني الماليزي*
+    const whatsappMessage = `*${invoiceBrandName}*
 📄 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
 🏢 الفرع: ${branchDisplayName}
 👤 العميل: ${sale.customer || 'عميل نقدي'}
@@ -1080,7 +1082,7 @@ ${invoiceUrl}
                         {/* Right: Company and Individual Branch Info */}
                         <div className="text-right space-y-1 print:space-y-0.5">
                             <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-tight print:text-base">
-                                المصنع السوداني الماليزي
+                                {invoiceBrandName}
                             </h1>
                             <div className="flex items-center gap-1.5 pt-0.5 print:gap-1 print:pt-0">
                                 <span className="inline-block bg-slate-900 text-white text-[11px] font-black px-2.5 py-0.5 rounded shadow-sm print:text-[9px] print:px-1.5 print:py-0 print:bg-slate-900">
@@ -1091,7 +1093,7 @@ ${invoiceUrl}
                                 <div className="flex items-center gap-1 text-slate-900 print:gap-0.5">
                                     <Phone size={12} className="text-slate-600 print:w-2.5 print:h-2.5" />
                                     <span className="font-black">هاتف الفرع:</span>
-                                    <span dir="ltr" className="font-mono font-black">{sale.branch?.phone || settings?.phone || '0120021085'}</span>
+                                    <span dir="ltr" className="font-mono font-black">{sale.branch?.phone || settings?.phone || '-'}</span>
                                 </div>
                                 <div className="flex items-center gap-1 text-slate-700 text-[10.5px] print:text-[8.5px] print:gap-0.5">
                                     <MapPin size={12} className="text-slate-500 print:w-2.5 print:h-2.5" />
@@ -1106,14 +1108,20 @@ ${invoiceUrl}
                             </div>
                         </div>
 
-                        {/* Center: Official Factory Logo */}
+                        {/* Center: Dynamic Tenant Logo */}
                         <div className="flex flex-col justify-center items-center text-center">
                             <div className="flex flex-col items-center justify-center select-none mx-auto py-1">
-                                <img
-                                    src="/malaysi_logo_square.png"
-                                    alt="شعار المصنع السوداني الماليزي"
-                                    className="h-20 sm:h-24 w-auto object-contain print:h-16 drop-shadow-md transition-transform"
-                                />
+                                {invoiceLogoUrl ? (
+                                    <img
+                                        src={invoiceLogoUrl}
+                                        alt={`شعار ${invoiceBrandName}`}
+                                        className="h-20 sm:h-24 w-auto object-contain print:h-16 drop-shadow-md transition-transform"
+                                    />
+                                ) : (
+                                    <div className="h-16 w-16 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-black text-2xl print:h-12 print:w-12 print:text-xl">
+                                        {invoiceBrandName.trim()[0] || 'ن'}
+                                    </div>
+                                )}
                             </div>
                         </div>
 
@@ -1940,7 +1948,7 @@ ${invoiceUrl}
                                 : 'البضاعة التي تخرج من حرم المصنع لا ترد ولا تستبدل إلا بموافقة الإدارة ووفقاً لللوائح المعتمدة.'}
                         </p>
                         <p className="text-slate-500 font-bold">
-                            {`المصنع السوداني الماليزي | ${branchDisplayName}${sale.branch?.address ? ` | الموقع: ${sale.branch.address}` : ''} | هاتف: ${sale.branch?.phone || settings?.phone || '0120021085'}`}
+                            {`${invoiceBrandName} | ${branchDisplayName}${sale.branch?.address ? ` | الموقع: ${sale.branch.address}` : ''}${sale.branch?.phone || settings?.phone ? ` | هاتف: ${sale.branch?.phone || settings?.phone}` : ''}`}
                         </p>
                     </div>
                 </div>

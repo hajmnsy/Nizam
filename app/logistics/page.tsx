@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -126,6 +127,7 @@ function formatDateTimeAr(iso?: string | null): string {
 }
 
 export default function LogisticsPage() {
+    const { tenant } = useTenant()
     const [trips, setTrips] = useState<TruckTrip[]>([])
     const [summary, setSummary] = useState<any>(null)
     const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([])
@@ -146,7 +148,7 @@ export default function LogisticsPage() {
         truckType: 'تريلة (شاحنة كبيرة)',
         driverName: '',
         driverPhone: '',
-        origin: 'المصنع السوداني الماليزي',
+        origin: 'المصنع / المستودع الرئيسي',
         destinationBranchId: '',
         destinationName: '',
         cargoDetails: '',
@@ -270,7 +272,7 @@ export default function LogisticsPage() {
             truckType: 'تريلة (شاحنة كبيرة)',
             driverName: '',
             driverPhone: '',
-            origin: 'المصنع السوداني الماليزي',
+            origin: 'المصنع / المستودع الرئيسي',
             destinationBranchId: branches[0]?.id ? String(branches[0].id) : '',
             destinationName: '',
             cargoDetails: '',
@@ -300,7 +302,7 @@ export default function LogisticsPage() {
             truckType: trip.truckType || 'تريلة (شاحنة كبيرة)',
             driverName: trip.driverName,
             driverPhone: trip.driverPhone || '',
-            origin: trip.origin || 'المصنع السوداني الماليزي',
+            origin: trip.origin || tenant?.name || 'المستودع الرئيسي',
             destinationBranchId: trip.destinationBranchId ? String(trip.destinationBranchId) : '',
             destinationName: trip.destinationName || '',
             cargoDetails: trip.cargoDetails || '',
@@ -335,7 +337,7 @@ export default function LogisticsPage() {
                 truckType: tripForm.truckType,
                 driverName: tripForm.driverName.trim(),
                 driverPhone: tripForm.driverPhone.trim() || null,
-                origin: tripForm.origin.trim() || 'المصنع السوداني الماليزي',
+                origin: tripForm.origin.trim() || tenant?.name || 'المستودع الرئيسي',
                 destinationBranchId: tripForm.destinationBranchId ? parseInt(tripForm.destinationBranchId, 10) : null,
                 destinationName: tripForm.destinationName.trim() || null,
                 cargoDetails: tripForm.cargoDetails.trim() || null,
@@ -513,7 +515,7 @@ export default function LogisticsPage() {
                         <div className="space-y-1.5">
                             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-black">
                                 <Truck size={14} />
-                                <span>المصنع السوداني الماليزي — وحدة الدعم اللوجستي والأسطول</span>
+                                <span>{tenant?.name || 'نظام إدارة الأعمال'} — وحدة الدعم اللوجستي والأسطول</span>
                             </div>
                             <h1 className="text-2xl md:text-3xl font-black tracking-tight">
                                 إدارة العربات، الترحيل، ومستحقات السائقين
@@ -1571,9 +1573,11 @@ export default function LogisticsPage() {
                             {/* Print Branding Header */}
                             <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3">
                                 <div className="flex items-center gap-3">
-                                    <img src="/malaysi_logo_square.png" alt="الشعار" className="w-12 h-12 object-contain" />
+                                    {tenant?.logoUrl && (
+                                        <img src={tenant.logoUrl} alt="الشعار" className="w-12 h-12 object-contain" />
+                                    )}
                                     <div>
-                                        <h2 className="text-lg font-black text-slate-900">المصنع السوداني الماليزي</h2>
+                                        <h2 className="text-lg font-black text-slate-900">{tenant?.name || 'نظام إدارة الأعمال'}</h2>
                                         <p className="text-xs font-bold text-slate-600">كشف حركة العربة والمبالغ المستلمة للسائق (الدعم اللوجستي)</p>
                                     </div>
                                 </div>

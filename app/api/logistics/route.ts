@@ -2,8 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, getCategoryMeta, normalizeTripStatus } from '@/lib/logistics'
 
@@ -20,7 +19,7 @@ function parseDateTimeInput(val?: string | null): Date | null {
 export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         const { searchParams } = new URL(request.url)
 
         const statusParam = searchParams.get('status') || 'ALL'
@@ -29,11 +28,11 @@ export async function GET(request: Request) {
         const endDateParam = searchParams.get('endDate')
         const q = (searchParams.get('q') || '').trim()
 
-        const whereClause: any = {}
+        const whereClause: any = { branchId: { in: auth.tenantBranchIds } }
 
         if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) {
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) {
                 whereClause.OR = [{ destinationBranchId: bId }, { branchId: bId }]
             }
         }
@@ -134,7 +133,7 @@ export async function GET(request: Request) {
             totalExtrasSDG: enriched.reduce((s, t) => s + t.financials.extrasTotalSDG, 0),
             totalPaidToDriversSDG: enriched.reduce((s, t) => s + t.financials.totalPaidToDriverSDG, 0),
             totalTripCostSDG: enriched.reduce((s, t) => s + t.financials.totalTripCostSDG, 0),
-            activeBranchId
+            activeBranchId: auth.activeBranchId
         }
 
         return NextResponse.json({ trips: enriched, summary })
@@ -147,7 +146,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const json = await request.json()
 
         const plateNumber = String(json.plateNumber || '').trim()
@@ -200,7 +201,10 @@ export async function POST(request: Request) {
             : []
 
         const created = await prisma.$transaction(async tx => {
-            const agg = await tx.truckTrip.aggregate({ _max: { tripNumber: true } })
+            const agg = await tx.truckTrip.aggregate({
+                where: { branchId: { in: auth!.tenantBranchIds } },
+                _max: { tripNumber: true }
+            })
             const tripNumber = (agg._max.tripNumber || 0) + 1
 
             const trip = await tx.truckTrip.create({
@@ -210,7 +214,7 @@ export async function POST(request: Request) {
                     truckType: json.truckType ? String(json.truckType).trim() : null,
                     driverName,
                     driverPhone: json.driverPhone ? String(json.driverPhone).trim() : null,
-                    origin: json.origin ? String(json.origin).trim() : 'المصنع السوداني الماليزي',
+                    origin: json.origin ? String(json.origin).trim() : auth!.tenant.name,
                     destinationBranchId,
                     destinationName,
                     cargoDetails: json.cargoDetails ? String(json.cargoDetails).trim() : null,

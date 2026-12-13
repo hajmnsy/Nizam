@@ -2,13 +2,15 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck, ClipboardCheck, ArrowLeftRight, BarChart3, ShieldAlert, Calculator, Clock, CreditCard, ClipboardList } from 'lucide-react'
+import { LogOut, Menu, X, Rocket, Search, DollarSign, Bell, ChevronDown, RotateCcw, Activity, Users, Settings, UserCheck, ShieldCheck, Wallet, Package, Truck, ClipboardCheck, ArrowLeftRight, BarChart3, ShieldAlert, Calculator, Clock, CreditCard, ClipboardList, Crown, Shield } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
+import { useTenant } from './TenantProvider'
 
 export default function Navbar() {
     const pathname = usePathname()
     const router = useRouter()
+    const { tenant } = useTenant()
     const [isOpen, setIsOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
 
@@ -259,59 +261,67 @@ export default function Navbar() {
     }
 
     const isWarehouseRole = currentUser?.role === 'WAREHOUSE'
-    const canChangeRate = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canChangeExchangeRate)
-    const canViewExecutiveAudit = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canViewAuditAndExecutive)
+    const isAdminUser = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN'
+    const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN'
+    const canChangeRate = isAdminUser || Boolean(currentUser?.permissions?.canChangeExchangeRate)
+    const canViewExecutiveAudit = isAdminUser || Boolean(currentUser?.permissions?.canViewAuditAndExecutive)
+    const mods = tenant?.enabledModules
+    const hasMod = (k: keyof NonNullable<typeof mods>) => (mods ? mods[k] !== false : true)
 
     const primaryNavLinks = isWarehouseRole
         ? [
-              { name: 'العربات', path: '/logistics' },
-              { name: 'فواتير الاستلام', path: '/goods-receipts' },
+              ...(hasMod('logistics') ? [{ name: 'العربات', path: '/logistics' }] : []),
+              ...(hasMod('goodsReceipts') ? [{ name: 'فواتير الاستلام', path: '/goods-receipts' }] : []),
               { name: 'المخزن والتسليم', path: '/warehouse' },
-              { name: 'التحويل بين المخازن', path: '/transfers' },
-              { name: 'أرصدة المخزون', path: '/inventory' },
+              ...(hasMod('transfers') ? [{ name: 'التحويل بين المخازن', path: '/transfers' }] : []),
+              { name: 'أرصدة المخزون', path: '/inventory' }
           ]
         : [
               { name: 'الرئيسية', path: '/' },
               { name: 'الموردين', path: '/suppliers' },
               { name: 'المشتريات', path: '/purchases' },
-              { name: 'العربات', path: '/logistics' },
-              { name: 'فواتير الاستلام', path: '/goods-receipts' },
+              ...(hasMod('logistics') ? [{ name: 'العربات', path: '/logistics' }] : []),
+              ...(hasMod('goodsReceipts') ? [{ name: 'فواتير الاستلام', path: '/goods-receipts' }] : []),
               { name: 'المخزن', path: '/warehouse' },
               { name: 'المبيعات', path: '/sales' },
               { name: 'العملاء', path: '/customers' },
-              { name: 'المنصرفات', path: '/expenses' },
+              { name: 'المنصرفات', path: '/expenses' }
           ]
 
     const secondaryNavLinks = isWarehouseRole
         ? [
-              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الفعلي واقتراح التحويل' },
+              ...(hasMod('stocktake') ? [{ name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الفعلي واقتراح التحويل' }] : []),
               { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
-              { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' },
+              { name: 'سجل المبيعات والفواتير', path: '/sales', icon: Activity, description: 'الاطلاع على أذونات وفواتير البيع' }
           ]
         : [
               { name: 'أرصدة المخزون', path: '/inventory', icon: Package, description: 'إدارة الأصناف والكميات والأسعار' },
-              { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' },
-              { name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الدوري والحد الأدنى للمخزون' },
+              ...(hasMod('transfers') ? [{ name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, description: 'نقل البضاعة داخلياً بين مخازن الفروع' }] : []),
+              ...(hasMod('stocktake') ? [{ name: 'الجرد والنواقص الذكية', path: '/stocktake', icon: ClipboardList, description: 'جلسات الجرد الدوري والحد الأدنى للمخزون' }] : []),
               { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, description: 'كشف حركة وكميات الأصناف' },
               { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, description: 'إرجاع واستبدال الفواتير' },
               { name: 'أعمار الديون والتحصيل', path: '/aging', icon: Clock, description: 'متابعة الآجل المتأخر والسقف الائتماني' },
-              { name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck, description: 'سجل وفحص إشعارات التحويل البنكي' },
-              { name: 'الشيكات وتواريخ الاستحقاق', path: '/cheques', icon: CreditCard, description: 'الشيكات الواردة والصادرة تحت التحصيل' },
+              ...(hasMod('bankReceipts') ? [{ name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck, description: 'سجل وفحص إشعارات التحويل البنكي' }] : []),
+              ...(hasMod('cheques') ? [{ name: 'الشيكات وتواريخ الاستحقاق', path: '/cheques', icon: CreditCard, description: 'الشيكات الواردة والصادرة تحت التحصيل' }] : []),
               { name: 'الخزنة', path: '/treasury', icon: Wallet, description: 'حركة الخزنة والبنوك اليومية' },
               { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, description: 'مطابقة الكاش الفعلي بالدرج وتسليم العهدة' },
-              { name: 'الموظفين والرواتب', path: '/employees', icon: Users, description: 'إدارة الرواتب بالدولار وسجلات العمال' },
+              ...(hasMod('payroll') ? [{ name: 'الموظفين والرواتب', path: '/employees', icon: Users, description: 'إدارة الرواتب بالدولار والنثريات والحوافز' }] : []),
               { name: 'التقارير والأرباح', path: '/reports', icon: BarChart3, description: 'التقارير التحليلية والربح المحقق وغير المحقق' },
               ...(canViewExecutiveAudit
                   ? [
-                        { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, description: 'مقارنة الفروع الثلاثة + النسخ الاحتياطي' },
-                        { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, description: 'مراقبة الحركات الحساسة وتكرار الإشعارات' },
+                        { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, description: 'مقارنة جميع الفروع + النسخ الاحتياطي' },
+                        { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, description: 'مراقبة الحركات الحساسة وتكرار الإشعارات' }
                     ]
-                  : []),
+                  : [])
           ]
 
-    if (currentUser?.role === 'ADMIN') {
-        secondaryNavLinks.push({ name: 'الإعدادات المتقدمة', path: '/settings', icon: Settings, description: 'إعدادات النظام والشركة' })
-        secondaryNavLinks.push({ name: 'المستخدمين', path: '/users', icon: UserCheck, description: 'إدارة حسابات وصلاحيات النظام' })
+    if (isAdminUser) {
+        secondaryNavLinks.push({ name: 'التخصيص وإعدادات المنشأة', path: '/settings', icon: Settings, description: 'تغيير الاسم والشعار والألوان والوحدات والفروع' })
+        secondaryNavLinks.push({ name: 'المستخدمين والصلاحيات', path: '/users', icon: UserCheck, description: 'إدارة حسابات وصلاحيات موظفي المنشأة' })
+        secondaryNavLinks.push({ name: 'الباقة والاشتراك', path: '/billing', icon: Crown, description: 'حالة الاشتراك، ترقية الباقة، وتجديد السداد' })
+    }
+    if (isSuperAdmin) {
+        secondaryNavLinks.push({ name: 'لوحة السوبر أدمن (المنصة)', path: '/super-admin', icon: Shield, description: 'إدارة جميع الشركات المشتركة واعتماد المدفوعات' })
     }
 
     const allNavLinks = [...primaryNavLinks, ...secondaryNavLinks]
@@ -334,20 +344,25 @@ export default function Navbar() {
                         
                         {/* Right: Logo & Primary Nav */}
                         <div className="flex items-center gap-2 2xl:gap-4 shrink-0">
-                            {/* Logo */}
+                            {/* Dynamic White-Label Logo & Tenant Name */}
                             <Link href="/" className="flex items-center gap-2 group shrink-0">
-                                <img 
-                                    src="/malaysi_logo_square.png" 
-                                    alt="شعار الشركة" 
-                                    className="h-9 w-9 object-contain drop-shadow-sm group-hover:scale-105 transition-transform" 
-                                />
-                                {settings?.companyName && 
-                                 !settings.companyName.includes('المصنع السوداني الماليزي') && 
-                                 !settings.companyName.includes('السوداني الماليزي') && (
-                                    <span className="font-black text-base text-slate-800 tracking-tight hidden 2xl:block group-hover:text-indigo-600 transition-colors">
-                                        {settings.companyName}
-                                    </span>
+                                {tenant?.logoUrl ? (
+                                    <img
+                                        src={tenant.logoUrl}
+                                        alt={tenant.name}
+                                        className="h-9 w-9 object-contain rounded-lg border border-slate-200 bg-white p-0.5 drop-shadow-xs group-hover:scale-105 transition-transform"
+                                    />
+                                ) : (
+                                    <div
+                                        className="h-9 w-9 rounded-xl flex items-center justify-center text-white font-black text-base shadow-sm group-hover:scale-105 transition-transform"
+                                        style={{ backgroundColor: tenant?.primaryColor || '#0f172a' }}
+                                    >
+                                        {(tenant?.name || settings?.companyName || 'ن').trim()[0]}
+                                    </div>
                                 )}
+                                <span className="font-black text-sm text-slate-800 tracking-tight hidden 2xl:block max-w-[160px] truncate group-hover:text-indigo-600 transition-colors">
+                                    {tenant?.name || settings?.companyName || 'نظام كلاود'}
+                                </span>
                             </Link>
 
                             {/* Desktop Navigation */}
@@ -486,7 +501,7 @@ export default function Navbar() {
                             </div>
 
                             {/* Branch Switcher Widget */}
-                            {currentUser?.role === 'ADMIN' ? (
+                            {isAdminUser ? (
                                 <div className="relative" ref={branchPopupRef}>
                                     <button
                                         onClick={() => setShowBranchModal(!showBranchModal)}
@@ -525,7 +540,7 @@ export default function Navbar() {
                                                 ))}
                                             </div>
 
-                                            {currentUser?.role === 'ADMIN' && (
+                                            {isAdminUser && (
                                                 <div className="border-t border-slate-100 pt-3 space-y-3">
                                                     <h5 className="text-xs font-black text-slate-500">إضافة محل / فرع جديد</h5>
                                                     <div className="space-y-2">
@@ -652,7 +667,7 @@ export default function Navbar() {
                     <div className="xl:hidden absolute top-full left-0 w-full bg-white/95 backdrop-blur-2xl border-b border-slate-200 shadow-2xl animate-slide-down">
                         <div className="flex flex-col p-4 space-y-1">
                             {/* Branch Switcher on Mobile */}
-                            {currentUser?.role === 'ADMIN' && branches.length > 1 && (
+                            {isAdminUser && branches.length > 1 && (
                                 <div className="mb-3 p-3 bg-slate-50 rounded-xl border border-slate-200/60">
                                     <span className="text-xs font-black text-slate-500 mb-2 block">تبديل الفرع / المحل النشط:</span>
                                     <div className="grid grid-cols-2 gap-2">

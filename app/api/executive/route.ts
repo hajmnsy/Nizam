@@ -47,6 +47,8 @@ export async function GET(request: Request) {
         const range = searchParams.get('range') || 'month'
         const dateFilter = getDateRange(range, searchParams.get('startDate'), searchParams.get('endDate'))
 
+        const branchFilter = { in: auth.tenantBranchIds }
+
         const [
             branches,
             setting,
@@ -58,13 +60,14 @@ export async function GET(request: Request) {
             inTransitTransfers,
             pendingStocktakes
         ] = await Promise.all([
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
             prisma.setting.findFirst({
-                where: { exchangeRate: { gt: 0 } },
+                where: { branchId: branchFilter, exchangeRate: { gt: 0 } },
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
             prisma.sale.findMany({
                 where: {
+                    branchId: branchFilter,
                     status: { in: ['PAID', 'CREDIT'] },
                     ...(dateFilter ? { createdAt: dateFilter } : {})
                 },
@@ -86,10 +89,11 @@ export async function GET(request: Request) {
                 }
             }),
             prisma.expense.findMany({
-                where: dateFilter ? { date: dateFilter } : undefined,
+                where: { branchId: branchFilter, ...(dateFilter ? { date: dateFilter } : {}) },
                 select: { branchId: true, amount: true }
             }),
             prisma.product.findMany({
+                where: { branchId: branchFilter },
                 select: {
                     id: true,
                     branchId: true,
@@ -104,14 +108,14 @@ export async function GET(request: Request) {
                 }
             }),
             prisma.sale.findMany({
-                where: { status: 'CREDIT', remainingAmount: { gt: 0 } }
+                where: { branchId: branchFilter, status: 'CREDIT', remainingAmount: { gt: 0 } }
             }),
             prisma.cheque.findMany({
-                where: { status: 'PENDING' },
+                where: { branchId: branchFilter, status: 'PENDING' },
                 select: { branchId: true, direction: true, amount: true, currency: true, currencyRate: true }
             }),
-            prisma.stockTransfer.count({ where: { status: 'IN_TRANSIT' } }),
-            prisma.stocktakeSession.count({ where: { status: 'PENDING_APPROVAL' } })
+            prisma.stockTransfer.count({ where: { fromBranchId: branchFilter, status: 'IN_TRANSIT' } }),
+            prisma.stocktakeSession.count({ where: { branchId: branchFilter, status: 'PENDING_APPROVAL' } })
         ])
 
         const usdRate = setting?.exchangeRate || 0

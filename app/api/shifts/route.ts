@@ -142,17 +142,17 @@ export async function GET(request: Request) {
         const branchParam = searchParams.get('branchId')
 
         let previewBranchId = auth.activeBranchId
-        if (auth.role === 'ADMIN' && branchParam && branchParam !== 'ALL') {
+        if (auth.isAdmin && branchParam && branchParam !== 'ALL') {
             const parsed = parseInt(branchParam, 10)
-            if (!isNaN(parsed)) previewBranchId = parsed
+            if (!isNaN(parsed) && auth.tenantBranchIds.includes(parsed)) previewBranchId = parsed
         }
 
-        const historyWhere: any = {}
-        if (auth.role !== 'ADMIN') {
+        const historyWhere: any = { branchId: { in: auth.tenantBranchIds } }
+        if (!auth.isAdmin) {
             historyWhere.branchId = auth.activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             const parsed = parseInt(branchParam, 10)
-            if (!isNaN(parsed)) historyWhere.branchId = parsed
+            if (!isNaN(parsed) && auth.tenantBranchIds.includes(parsed)) historyWhere.branchId = parsed
         }
 
         const [preview, history, branches] = await Promise.all([
@@ -165,7 +165,7 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'desc' },
                 take: 120
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } })
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } })
         ])
 
         return NextResponse.json({
@@ -187,10 +187,11 @@ export async function POST(request: Request) {
 
         const body = await request.json()
         const dateStr = body.date && /^\d{4}-\d{2}-\d{2}$/.test(String(body.date)) ? String(body.date) : getTodaySudanDateStr()
+        const parsedTargetB = body.branchId ? parseInt(String(body.branchId), 10) : NaN
         const targetBranchId =
-            auth.role === 'ADMIN' && body.branchId
-                ? parseInt(String(body.branchId), 10)
-                : auth.activeBranchId || (await resolveBranchId())
+            auth.isAdmin && !isNaN(parsedTargetB) && auth.tenantBranchIds.includes(parsedTargetB)
+                ? parsedTargetB
+                : auth.activeBranchId
 
         const actualCash = parseFloat(String(body.actualCash ?? ''))
         if (!Number.isFinite(actualCash) || actualCash < 0) {

@@ -1,13 +1,20 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
+const PUBLIC_PAGE_PATHS = new Set(['/', '/welcome', '/login', '/register'])
+
 export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl
 
-    // Allow login page and auth API routes
+    // Allow public pages & public SaaS/Auth APIs
     if (
-        pathname === '/login' ||
-        pathname.startsWith('/api/auth/')
+        PUBLIC_PAGE_PATHS.has(pathname) ||
+        pathname === '/api/auth/login' ||
+        pathname === '/api/auth/logout' ||
+        pathname === '/api/auth/me' ||
+        pathname === '/api/saas/register' ||
+        pathname === '/api/saas/plans' ||
+        pathname === '/manifest.json'
     ) {
         return NextResponse.next()
     }
@@ -18,17 +25,16 @@ export async function middleware(request: NextRequest) {
         pathname.startsWith('/favicon') ||
         pathname.endsWith('.png') ||
         pathname.endsWith('.jpg') ||
+        pathname.endsWith('.webp') ||
         pathname.endsWith('.ico') ||
-        pathname.endsWith('.svg')
+        pathname.endsWith('.svg') ||
+        pathname.endsWith('.json')
     ) {
         return NextResponse.next()
     }
 
-    // Check for session token
     const token = request.cookies.get('session_token')?.value
-
     if (!token) {
-        // Return 401 JSON for API routes instead of HTML redirect
         if (pathname.startsWith('/api/')) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
@@ -36,13 +42,9 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(loginUrl)
     }
 
-    // Add Role-Based Access Control logic
-    // Warning: middleware runs on edge, can't use Prisma directly or fetch API endpoints that use Prisma.
-    // Since we use DB sessions, we will handle role protection inside layout/client side to prevent edge crashes.
-
     return NextResponse.next()
 }
 
 export const config = {
-    matcher: ['/((?!_next/static|_next/image).*)'],
+    matcher: ['/((?!_next/static|_next/image).*)']
 }

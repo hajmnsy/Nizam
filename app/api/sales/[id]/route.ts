@@ -396,6 +396,7 @@ export async function PUT(
                 if (validatedEditTransfers.length > 0) {
                     const dupMatch = await prisma.bankReceiptRegistry.findFirst({
                         where: {
+                            tenantId: auth!.tenantId,
                             NOT: { saleId: id },
                             OR: validatedEditTransfers.map(t => ({
                                 receiptDate: t.receiptDate,
@@ -563,6 +564,7 @@ export async function PUT(
                     for (const tr of validatedEditTransfers) {
                         await tx.bankReceiptRegistry.create({
                             data: {
+                                tenantId: auth!.tenantId,
                                 receiptDate: tr.receiptDate,
                                 normalizedRef: tr.normalizedRef,
                                 rawRef: tr.rawRef,

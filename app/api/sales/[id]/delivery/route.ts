@@ -105,11 +105,14 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
             }
         })
 
-        if (!existingSale) {
+        if (!existingSale || !auth || !auth.tenantBranchIds.includes(existingSale.branchId)) {
             return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
         }
 
-        const allBranches = await prisma.branch.findMany({ select: { id: true, name: true } })
+        const allBranches = await prisma.branch.findMany({
+            where: { tenantId: auth.tenantId },
+            select: { id: true, name: true }
+        })
         const branchNameMap = new Map(allBranches.map(b => [b.id, b.name]))
 
         let finalStatus = explicitStatus

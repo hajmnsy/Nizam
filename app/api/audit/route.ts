@@ -23,10 +23,10 @@ export async function GET(request: Request) {
         const endDate = searchParams.get('endDate')
         const q = (searchParams.get('q') || '').trim()
 
-        const whereClause: any = {}
+        const whereClause: any = { branchId: { in: auth.tenantBranchIds } }
         if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) whereClause.branchId = bId
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) whereClause.branchId = bId
         }
         if (severityParam && severityParam !== 'ALL') {
             whereClause.severity = severityParam
@@ -49,10 +49,10 @@ export async function GET(request: Request) {
             ]
         }
 
-        const dupWhere: any = {}
+        const dupWhere: any = { branchId: { in: auth.tenantBranchIds } }
         if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) dupWhere.branchId = bId
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) dupWhere.branchId = bId
         }
 
         const todayStart = new Date()
@@ -75,8 +75,9 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'desc' },
                 take: 150
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
             prisma.auditLog.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
                 distinct: ['action'],
                 select: { action: true },
                 orderBy: { action: 'asc' }

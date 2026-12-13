@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import {
     extractAndValidateTransfers,
@@ -87,7 +87,9 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const body = await request.json()
         const {
             name,
@@ -190,6 +192,7 @@ export async function POST(request: Request) {
             if (validatedTransfers.length > 0) {
                 const existingMatches = await prisma.bankReceiptRegistry.findMany({
                     where: {
+                        tenantId: auth!.tenantId,
                         OR: validatedTransfers.map(t => ({
                             receiptDate: t.receiptDate,
                             normalizedRef: t.normalizedRef
@@ -258,7 +261,7 @@ export async function POST(request: Request) {
             const normalizedRef = normalizeBankRef(rawRef)
             if (normalizedRef.length >= 3) {
                 const existing = await prisma.bankReceiptRegistry.findFirst({
-                    where: { receiptDate: defaultReceiptDate, normalizedRef }
+                    where: { tenantId: auth!.tenantId, receiptDate: defaultReceiptDate, normalizedRef }
                 })
                 if (existing) {
                     return NextResponse.json(
@@ -406,6 +409,7 @@ export async function POST(request: Request) {
                     const resolvedSupName = tr.supplierId ? supplierLookupMap.get(tr.supplierId) || tr.supplierName || null : null
                     await tx.bankReceiptRegistry.create({
                         data: {
+                            tenantId: auth!.tenantId,
                             receiptDate: tr.receiptDate,
                             normalizedRef: tr.normalizedRef,
                             rawRef: tr.rawRef,

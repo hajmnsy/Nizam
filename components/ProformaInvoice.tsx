@@ -8,42 +8,37 @@ interface ProformaInvoiceProps {
     discount?: number
     date: string
     branchName?: string
+    companyName?: string
+    logoUrl?: string | null
+    tagline?: string | null
     isJawdaBranch?: boolean
 }
 
-export const ProformaInvoice = React.forwardRef<HTMLDivElement, ProformaInvoiceProps>(({ items, customer, total, discount, date, branchName, isJawdaBranch }, ref) => {
-    const isJawda = isJawdaBranch || branchName?.includes('الجودة');
+export const ProformaInvoice = React.forwardRef<HTMLDivElement, ProformaInvoiceProps>(({ items, customer, total, discount, date, branchName, companyName, logoUrl, tagline }, ref) => {
+    const brandName = companyName || branchName || 'نظام إدارة الأعمال'
 
     return (
         <div ref={ref} className="hidden print:block print-container font-sans text-right bg-white" dir="rtl">
             {/* Header */}
             <div className="relative border-b-2 border-slate-900 pb-4 mb-4 flex items-center justify-between h-32">
-                {/* Right: Factory / Center Name */}
+                {/* Right: Company Name */}
                 <div className="text-right w-1/3">
-                    <h1 className="text-2xl font-black text-slate-900">{isJawda ? 'مركز الجودة للحديد' : 'المصنع السوداني الماليزي'}</h1>
-                    <p className="text-xs text-slate-500 font-bold">{isJawda ? 'فرع الجودة - مواد البناء والصلب' : 'للمنتجات الحديدية ومواد البناء'}</p>
+                    <h1 className="text-2xl font-black text-slate-900">{brandName}</h1>
+                    <p className="text-xs text-slate-500 font-bold">{tagline || branchName || 'فاتورة مبدئية معتمدة'}</p>
                 </div>
 
                 {/* Center: Logo */}
                 <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 w-5/12 flex items-center justify-center">
-                    {isJawda ? (
-                        <div className="relative w-full py-3 px-4 bg-slate-50 border-4 border-double border-slate-900 rounded-lg flex items-center justify-center select-none">
-                            {/* Corner industrial rivets */}
-                            <div className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                            <div className="absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                            <div className="absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                            <div className="absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-700"></div>
-                            
-                            <span className="text-xl font-black text-slate-950 tracking-[0.15em] font-sans">
-                                مـركـز الـجـودة للـحـديـد
-                            </span>
-                        </div>
-                    ) : (
-                        <img 
-                            src="/malaysi_logo_square.png" 
-                            alt="شعار الشركة" 
-                            className="h-20 w-auto object-contain mx-auto" 
+                    {logoUrl ? (
+                        <img
+                            src={logoUrl}
+                            alt={`شعار ${brandName}`}
+                            className="h-20 w-auto object-contain mx-auto"
                         />
+                    ) : (
+                        <div className="h-16 w-16 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-black text-2xl">
+                            {brandName.trim()[0] || 'ن'}
+                        </div>
                     )}
                 </div>
 

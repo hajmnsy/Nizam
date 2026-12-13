@@ -49,15 +49,43 @@ export function getMonthDateBoundsSudan(monthKey: string): { startOfMonth: Date;
  *  4. Earliest `ExchangeRateHistory` (USD) logged inside `monthKey` (if system started mid-month).
  *  5. Current `Setting.exchangeRate` fallback.
  */
-export async function resolveFirstOfMonthRate(monthKeyInput?: string | null, branchId?: number): Promise<ResolvedPayrollRate> {
+export async function resolveFirstOfMonthRate(
+    monthKeyInput?: string | null,
+    branchId?: number,
+    tenantId?: number,
+    tenantBranchIds?: number[]
+): Promise<ResolvedPayrollRate> {
     const monthKey = normalizeMonthKey(monthKeyInput)
     const effectiveDate = `${monthKey}-01`
     const { startOfMonth, firstDayEnd, endOfMonth } = getMonthDateBoundsSudan(monthKey)
 
-    // 1. Check explicitly locked/saved MonthlyPayrollRate
-    const locked = await prisma.monthlyPayrollRate.findUnique({
-        where: { monthKey }
-    })
+    // Resolve tenantId from branchId if caller didn't pass tenantId explicitly
+    let resolvedTenantId = tenantId
+    let resolvedBranchIds = tenantBranchIds
+    if ((!resolvedTenantId || !resolvedBranchIds) && branchId) {
+        const b = await prisma.branch.findUnique({ where: { id: branchId }, select: { tenantId: true } })
+        if (b) {
+            resolvedTenantId = b.tenantId
+            if (!resolvedBranchIds) {
+                const siblings = await prisma.branch.findMany({ where: { tenantId: b.tenantId }, select: { id: true } })
+                resolvedBranchIds = siblings.map(s => s.id)
+            }
+        }
+    }
+
+    const branchScope =
+        resolvedBranchIds && resolvedBranchIds.length > 0
+            ? { in: resolvedBranchIds }
+            : branchId
+            ? branchId
+            : undefined
+
+    // 1. Check explicitly locked/saved MonthlyPayrollRate strictly within this Tenant
+    const locked = resolvedTenantId
+        ? await prisma.monthlyPayrollRate.findUnique({
+              where: { tenantId_monthKey: { tenantId: resolvedTenantId, monthKey } }
+          })
+        : null
     if (locked && locked.rate > 0) {
         return {
             monthKey,
@@ -71,9 +99,10 @@ export async function resolveFirstOfMonthRate(monthKeyInput?: string | null, bra
         }
     }
 
-    // 2. Check USD rate recorded ON the 1st day of the month
+    // 2. Check USD rate recorded ON the 1st day of the month within this Tenant's branches
     const onFirstDay = await prisma.exchangeRateHistory.findFirst({
         where: {
+            ...(branchScope ? { branchId: branchScope } : {}),
             currency: 'USD',
             rate: { gt: 0 },
             createdAt: { gte: startOfMonth, lte: firstDayEnd }
@@ -92,9 +121,10 @@ export async function resolveFirstOfMonthRate(monthKeyInput?: string | null, bra
         }
     }
 
-    // 3. Check last USD rate recorded prior to/on the 1st day (active rate carried into day 1)
+    // 3. Check last USD rate recorded prior to/on the 1st day
     const carriedIntoFirstDay = await prisma.exchangeRateHistory.findFirst({
         where: {
+            ...(branchScope ? { branchId: branchScope } : {}),
             currency: 'USD',
             rate: { gt: 0 },
             createdAt: { lte: firstDayEnd }
@@ -113,9 +143,10 @@ export async function resolveFirstOfMonthRate(monthKeyInput?: string | null, bra
         }
     }
 
-    // 4. Earliest USD rate recorded during the month itself (e.g. initial month when DB was seeded)
+    // 4. Earliest USD rate recorded during the month itself
     const firstInMonth = await prisma.exchangeRateHistory.findFirst({
         where: {
+            ...(branchScope ? { branchId: branchScope } : {}),
             currency: 'USD',
             rate: { gt: 0 },
             createdAt: { gte: startOfMonth, lte: endOfMonth }
@@ -134,17 +165,21 @@ export async function resolveFirstOfMonthRate(monthKeyInput?: string | null, bra
         }
     }
 
-    // 5. Fallback to current Setting.exchangeRate
-    const setting = await prisma.setting.findFirst({
-        where: branchId ? { branchId } : undefined,
-        select: { exchangeRate: true, updatedAt: true }
-    })
-    const fallbackSetting = setting?.exchangeRate
-        ? setting
-        : await prisma.setting.findFirst({
-              where: { exchangeRate: { gt: 0 } },
+    // 5. Fallback to current Setting.exchangeRate strictly within this Tenant's branches
+    const setting = branchId
+        ? await prisma.setting.findFirst({
+              where: { branchId },
               select: { exchangeRate: true, updatedAt: true }
           })
+        : null
+    const fallbackSetting = setting?.exchangeRate
+        ? setting
+        : branchScope
+        ? await prisma.setting.findFirst({
+              where: { branchId: branchScope, exchangeRate: { gt: 0 } },
+              select: { exchangeRate: true, updatedAt: true }
+          })
+        : null
 
     return {
         monthKey,

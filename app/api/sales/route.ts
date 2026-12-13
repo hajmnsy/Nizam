@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
@@ -13,7 +13,9 @@ import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const json = await request.json()
 
         // 1. Offline Sync Idempotency Check
@@ -187,7 +189,7 @@ export async function POST(request: Request) {
             if (custCheck && (custCheck.creditLimit || 0) > 0) {
                 const existingDebt = custCheck.sales.reduce((s, sl) => s + Number(sl.remainingAmount || 0), 0)
                 const projectedDebt = Math.round(existingDebt + actualRemainingAmount)
-                const isAdminOverride = auth?.role === 'ADMIN' && Boolean(json.overrideCreditLimit)
+                const isAdminOverride = auth!.isAdmin && Boolean(json.overrideCreditLimit)
                 if (projectedDebt > custCheck.creditLimit && !isAdminOverride) {
                     return NextResponse.json(
                         {
@@ -240,7 +242,7 @@ export async function POST(request: Request) {
                 }))
 
                 const existingMatches = await prisma.bankReceiptRegistry.findMany({
-                    where: { OR: orConditions },
+                    where: { tenantId: auth!.tenantId, OR: orConditions },
                     include: {
                         branch: { select: { name: true } },
                         createdBy: { select: { username: true, fullName: true } }
@@ -680,6 +682,7 @@ export async function POST(request: Request) {
                         : null
                     await tx.bankReceiptRegistry.create({
                         data: {
+                            tenantId: auth!.tenantId,
                             receiptDate: tr.receiptDate,
                             normalizedRef: tr.normalizedRef,
                             rawRef: tr.rawRef,
@@ -844,21 +847,22 @@ export async function GET(request: Request) {
 
     try {
         const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         const branchParam = searchParams.get('branchId')
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
-        const whereClause: any = {}
+        const activeBranchId = auth.activeBranchId
+        const whereClause: any = { branchId: { in: auth.tenantBranchIds } }
 
-        if (forWarehouse || auth?.role === 'WAREHOUSE') {
-            // Warehouse sees all invoices dispatched from its branch (even when paid at another branch!)
+        if (forWarehouse || auth.role === 'WAREHOUSE') {
             whereClause.OR = [
                 { dispatchBranchId: activeBranchId },
                 { items: { some: { dispatchBranchId: activeBranchId } } },
                 { branchId: activeBranchId, dispatchBranchId: null }
             ]
-        } else if (auth && auth.role !== 'ADMIN') {
+        } else if (!auth.isAdmin) {
             whereClause.branchId = activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
-            whereClause.branchId = parseInt(branchParam)
+            const parsedB = parseInt(branchParam, 10)
+            whereClause.branchId = !isNaN(parsedB) && auth.tenantBranchIds.includes(parsedB) ? parsedB : activeBranchId
         } else if (!branchParam) {
             whereClause.branchId = activeBranchId
         }

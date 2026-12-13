@@ -14,14 +14,15 @@ export async function GET(request: Request) {
         const branchParam = searchParams.get('branchId') || 'ALL'
 
         const whereClause: any = {
+            branchId: { in: auth.tenantBranchIds },
             status: 'CREDIT',
             remainingAmount: { gt: 0 }
         }
-        if (auth.role !== 'ADMIN') {
+        if (!auth.isAdmin) {
             whereClause.branchId = auth.activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) whereClause.branchId = bId
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) whereClause.branchId = bId
         }
 
         const [creditSales, setting, branches, customersWithLimits] = await Promise.all([
@@ -34,11 +35,12 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'asc' }
             }),
             prisma.setting.findFirst({
-                where: { exchangeRate: { gt: 0 } },
+                where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
             prisma.customer.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
                 select: { id: true, name: true, phone: true, creditLimit: true }
             })
         ])

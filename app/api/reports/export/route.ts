@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function GET() {
     try {
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
         const [sales, expenses, inventory] = await Promise.all([
             prisma.sale.findMany({
                 where: { branchId },

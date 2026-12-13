@@ -27,6 +27,7 @@ export function buildWhatsAppUrl(phone: string | null | undefined, message: stri
 
 export function formatInvoiceWhatsAppText(params: {
     companyName?: string
+    currencySymbol?: string
     branchName?: string
     invoiceNumber: string | number
     deliveryCode?: string | null
@@ -39,7 +40,8 @@ export function formatInvoiceWhatsAppText(params: {
     items: Array<{ name: string; quantity: number; price: number }>
     totalTons?: number
 }): string {
-    const header = params.companyName || 'المصنع السوداني الماليزي'
+    const header = params.companyName || 'نظام إدارة الأعمال'
+    const cur = params.currencySymbol || 'ج.س'
     const statusLabel =
         params.status === 'PAID'
             ? 'خالص السداد ✅'
@@ -60,7 +62,7 @@ export function formatInvoiceWhatsAppText(params: {
     ]
 
     for (const it of params.items.slice(0, 20)) {
-        lines.push(`• ${it.name} × ${it.quantity} = ${(it.quantity * it.price).toLocaleString()} ج.س`)
+        lines.push(`• ${it.name} × ${it.quantity} = ${(it.quantity * it.price).toLocaleString()} ${cur}`)
     }
     if (params.items.length > 20) {
         lines.push(`... وعدد ${params.items.length - 20} أصناف أخرى`)
@@ -70,10 +72,10 @@ export function formatInvoiceWhatsAppText(params: {
     if (params.totalTons && params.totalTons > 0) {
         lines.push(`⚖️ إجمالي الوزن: *${params.totalTons.toFixed(3)} طن*`)
     }
-    lines.push(`💰 الإجمالي: *${Math.round(params.totalSDG).toLocaleString()} ج.س*`)
-    lines.push(`💵 المسدد: ${Math.round(params.paidSDG).toLocaleString()} ج.س`)
+    lines.push(`💰 الإجمالي: *${Math.round(params.totalSDG).toLocaleString()} ${cur}*`)
+    lines.push(`💵 المسدد: ${Math.round(params.paidSDG).toLocaleString()} ${cur}`)
     if (params.remainingSDG > 0) {
-        lines.push(`⚠️ المتبقي: *${Math.round(params.remainingSDG).toLocaleString()} ج.س*`)
+        lines.push(`⚠️ المتبقي: *${Math.round(params.remainingSDG).toLocaleString()} ${cur}*`)
     }
     if (params.deliveryCode) {
         lines.push(`📦 رمز استلام المخزن: *${params.deliveryCode}*`)
@@ -83,6 +85,8 @@ export function formatInvoiceWhatsAppText(params: {
 }
 
 export function formatStatementWhatsAppText(params: {
+    companyName?: string
+    currencySymbol?: string
     customerName: string
     totalDepositsSDG: number
     totalSalesSDG: number
@@ -90,21 +94,23 @@ export function formatStatementWhatsAppText(params: {
     depositsByCurrency?: { SDG?: number; USD?: number; AED?: number }
     openCreditInvoicesCount?: number
 }): string {
+    const header = params.companyName || 'نظام إدارة الأعمال'
+    const cur = params.currencySymbol || 'ج.س'
     const balanceLine =
         params.remainingBalanceSDG > 0
-            ? `✅ رصيد دائن لصالحكم: *${Math.round(params.remainingBalanceSDG).toLocaleString()} ج.س*`
+            ? `✅ رصيد دائن لصالحكم: *${Math.round(params.remainingBalanceSDG).toLocaleString()} ${cur}*`
             : params.remainingBalanceSDG < 0
-            ? `⚠️ رصيد مستحق عليكم: *${Math.round(Math.abs(params.remainingBalanceSDG)).toLocaleString()} ج.س*`
-            : `✅ الحساب خالص (0 ج.س)`
+            ? `⚠️ رصيد مستحق عليكم: *${Math.round(Math.abs(params.remainingBalanceSDG)).toLocaleString()} ${cur}*`
+            : `✅ الحساب خالص (0 ${cur})`
 
     const lines = [
-        `*المصنع السوداني الماليزي*`,
+        `*${header}*`,
         `📊 *ملخص كشف الحساب*`,
         `👤 العميل: ${params.customerName}`,
         `📅 بتاريخ: ${new Date().toLocaleDateString('ar-SD')}`,
         `──────────────────`,
-        `📥 إجمالي الإيداعات والتوريدات: ${Math.round(params.totalDepositsSDG).toLocaleString()} ج.س`,
-        `🧾 إجمالي المسحوبات والفواتير: ${Math.round(params.totalSalesSDG).toLocaleString()} ج.س`,
+        `📥 إجمالي الإيداعات والتوريدات: ${Math.round(params.totalDepositsSDG).toLocaleString()} ${cur}`,
+        `🧾 إجمالي المسحوبات والفواتير: ${Math.round(params.totalSalesSDG).toLocaleString()} ${cur}`,
         balanceLine
     ]
 
@@ -117,6 +123,8 @@ export function formatStatementWhatsAppText(params: {
 }
 
 export function formatOverdueReminderText(params: {
+    companyName?: string
+    currencySymbol?: string
     customerName: string
     invoiceNumber: string | number
     daysOverdue: number
@@ -124,11 +132,13 @@ export function formatOverdueReminderText(params: {
     currency?: string
     remainingForeign?: number
 }): string {
+    const header = params.companyName || 'نظام إدارة الأعمال'
+    const cur = params.currencySymbol || 'ج.س'
     const lines = [
-        `*المصنع السوداني الماليزي*`,
+        `*${header}*`,
         `السلام عليكم أستاذ/ ${params.customerName}،`,
         `نود تذكيركم بلطف بمستحق الفاتورة الآجلة رقم *#${params.invoiceNumber}* (مضى عليها ${params.daysOverdue} يوماً):`,
-        `💰 المبلغ المستحق حالياً: *${Math.round(params.currentDueSDG).toLocaleString()} ج.س*`
+        `💰 المبلغ المستحق حالياً: *${Math.round(params.currentDueSDG).toLocaleString()} ${cur}*`
     ]
     if (params.currency && params.currency !== 'SDG' && params.remainingForeign && params.remainingForeign > 0) {
         lines.push(`💱 يعادل بالعملة: ${params.remainingForeign.toLocaleString()} ${params.currency} (بحسب سعر الصرف اليومي)`)

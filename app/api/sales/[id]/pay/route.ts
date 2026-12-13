@@ -120,16 +120,18 @@ export async function POST(
                 items: { include: { product: { select: { id: true, name: true, price: true } } } }
             }
         })
-        if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
+        if (!sale || !auth || !auth.tenantBranchIds.includes(sale.branchId)) {
+            return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })
+        }
 
         if (sale.status !== 'CREDIT') {
             return NextResponse.json({ error: 'هذه الفاتورة مسددة بالكامل مسبقاً أو عرض سعر' }, { status: 400 })
         }
 
-        // Same-day last-5-digits bank receipt duplicate check
+        // Same-day last-5-digits bank receipt duplicate check strictly within this Tenant
         if (paymentMethod === 'BANK' && normalizedRef.length >= 3) {
             const existing = await prisma.bankReceiptRegistry.findFirst({
-                where: { receiptDate, normalizedRef },
+                where: { tenantId: auth.tenantId, receiptDate, normalizedRef },
                 include: { branch: { select: { name: true } } }
             })
             if (existing) {
@@ -386,6 +388,7 @@ export async function POST(
                 const bName = bankName || 'تحويل بنكي'
                 await tx.bankReceiptRegistry.create({
                     data: {
+                        tenantId: auth.tenantId,
                         receiptDate,
                         normalizedRef,
                         rawRef,

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -43,6 +44,7 @@ function getTodaySudanStr(): string {
 }
 
 export default function GoodsReceiptsPage() {
+    const { tenant } = useTenant()
     const [loading, setLoading] = useState(true)
     const [activeTab, setActiveTab] = useState<'RECONCILE' | 'RECEIPTS'>('RECONCILE')
     const [receipts, setReceipts] = useState<any[]>([])
@@ -932,7 +934,7 @@ export default function GoodsReceiptsPage() {
                                             }}
                                             className="w-full h-10 border border-slate-300 rounded-xl px-2.5 bg-white text-xs font-bold outline-none"
                                         >
-                                            <option value="">-- المصنع السوداني الماليزي / مورد عام --</option>
+                                            <option value="">-- المصنع / مورد عام --</option>
                                             {suppliers.map(s => (
                                                 <option key={s.id} value={s.id}>{s.name}</option>
                                             ))}
@@ -1234,7 +1236,7 @@ export default function GoodsReceiptsPage() {
             {printReceipt && (
                 <div className="hidden print:block p-8 font-sans max-w-3xl mx-auto text-slate-900" dir="rtl">
                     <div className="border-b-2 border-slate-900 pb-4 mb-4 text-center">
-                        <h1 className="text-2xl font-black">المصنع السوداني الماليزي</h1>
+                        <h1 className="text-2xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
                         <p className="text-sm font-bold text-slate-700 mt-1">
                             سند وارد مستلم بالمخزن (معتمد للمخزون) — {printReceipt.warehouseBranch?.name}
                         </p>

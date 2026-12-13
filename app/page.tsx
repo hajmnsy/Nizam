@@ -1,6 +1,8 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
+import SaasLandingPage from '@/components/SaasLandingPage'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -79,6 +81,7 @@ interface DashboardData {
 }
 
 export default function Home() {
+    const { loading: authLoading, authenticated, user: tenantUser, tenant } = useTenant()
     const [data, setData] = useState<DashboardData | null>(null)
     const [loading, setLoading] = useState(true)
     const [currentUser, setCurrentUser] = useState<any>(null)
@@ -86,6 +89,11 @@ export default function Home() {
     const [aedRate, setAedRate] = useState<number>(0)
 
     useEffect(() => {
+        if (authLoading) return
+        if (!authenticated) {
+            setLoading(false)
+            return
+        }
         Promise.all([
             fetch('/api/dashboard', { cache: 'no-store' }).then(r => r.json()),
             fetch('/api/auth/me', { cache: 'no-store' }).then(r => r.json()),
@@ -97,7 +105,23 @@ export default function Home() {
             if (rateData && rateData.aedRate) setAedRate(rateData.aedRate)
         }).catch(console.error)
         .finally(() => setLoading(false))
-    }, [])
+    }, [authLoading, authenticated])
+
+    if (!authLoading && !authenticated) {
+        return <SaasLandingPage />
+    }
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 font-bold text-sm">
+                جاري تحميل المنصة...
+            </div>
+        )
+    }
+
+    const brandName = tenant?.name || 'نظام إدارة الأعمال'
+    const brandColor = tenant?.primaryColor || '#0f172a'
+    const curSym = tenant?.baseCurrencySymbol || 'ج.س'
 
     const todayDateFormatted = new Date().toLocaleDateString('ar-SD', {
         weekday: 'long',
@@ -117,43 +141,53 @@ export default function Home() {
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
                 
-                {/* Executive Corporate Hero Header */}
-                <div className="relative rounded-3xl bg-slate-900 text-white p-6 md:p-8 overflow-hidden shadow-2xl shadow-indigo-950/20 border border-slate-800">
+                {/* Executive Corporate Hero Header (Dynamic White-Label) */}
+                <div
+                    className="relative rounded-3xl text-white p-6 md:p-8 overflow-hidden shadow-2xl shadow-indigo-950/20 border border-slate-800"
+                    style={{ background: `linear-gradient(135deg, ${brandColor} 0%, #0f172a 100%)` }}
+                >
                     {/* Background Decorative Ambient Gradients */}
-                    <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/3"></div>
-                    <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none translate-y-1/3 -translate-x-1/4"></div>
+                    <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/3"></div>
+                    <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-500/15 rounded-full blur-3xl pointer-events-none translate-y-1/3 -translate-x-1/4"></div>
 
                     <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                         <div className="flex items-center gap-4">
-                            <div className="w-16 h-16 md:w-20 md:h-20 flex items-center justify-center shrink-0">
-                                <img 
-                                    src="/malaysi_logo_square.png" 
-                                    alt="شعار المصنع السوداني الماليزي" 
-                                    className="w-full h-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]"
-                                />
+                            <div className="w-16 h-16 md:w-20 md:h-20 flex items-center justify-center shrink-0 rounded-2xl bg-white/10 border border-white/20 p-1.5 overflow-hidden">
+                                {tenant?.logoUrl ? (
+                                    <img
+                                        src={tenant.logoUrl}
+                                        alt={`شعار ${brandName}`}
+                                        className="w-full h-full object-contain rounded-xl bg-white/95 p-1"
+                                    />
+                                ) : (
+                                    <span className="text-3xl font-black text-white">{brandName.trim()[0] || 'ن'}</span>
+                                )}
                             </div>
                             <div className="space-y-2">
                                 <div className="flex flex-wrap items-center gap-2.5">
                                     <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                                        <span>🟢 {currentUser?.branch?.name || 'المصنع السوداني الماليزي'}</span>
+                                        <span>🟢 {currentUser?.branch?.name || tenantUser?.branch?.name || brandName}</span>
                                     </span>
-                                    <span className="text-slate-300 text-xs font-bold flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
-                                        <Calendar size={14} className="text-slate-400" />
+                                    <span className="text-slate-200 text-xs font-bold flex items-center gap-1.5 bg-black/25 px-3 py-1.5 rounded-full border border-white/15">
+                                        <Calendar size={14} className="text-slate-300" />
                                         <span>{todayDateFormatted}</span>
                                     </span>
                                     {liveUsdRate > 0 && (
-                                        <span className="text-blue-200 text-xs font-mono font-black bg-blue-500/15 px-3 py-1.5 rounded-full border border-blue-400/30">
-                                            💵 1$ = {liveUsdRate.toLocaleString()} ج.س
+                                        <span className="text-blue-200 text-xs font-mono font-black bg-blue-500/20 px-3 py-1.5 rounded-full border border-blue-400/30">
+                                            💵 1$ = {liveUsdRate.toLocaleString()} {curSym}
                                         </span>
                                     )}
                                     {liveAedRate > 0 && (
-                                        <span className="text-teal-200 text-xs font-mono font-black bg-teal-500/15 px-3 py-1.5 rounded-full border border-teal-400/30">
-                                            🇦🇪 1 د.إ = {liveAedRate.toLocaleString()} ج.س
+                                        <span className="text-teal-200 text-xs font-mono font-black bg-teal-500/20 px-3 py-1.5 rounded-full border border-teal-400/30">
+                                            🇦🇪 1 د.إ = {liveAedRate.toLocaleString()} {curSym}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-slate-400 font-medium">المصنع السوداني الماليزي — نظام الإدارة التنفيذي والمخزون والمبيعات</p>
+                                <h1 className="text-xl md:text-2xl font-black text-white">{brandName}</h1>
+                                <p className="text-xs text-slate-300 font-medium">
+                                    {tenant?.tagline || 'نظام الإدارة التنفيذي والمخزون والمبيعات متعدد الفروع'}
+                                </p>
                             </div>
                         </div>
 

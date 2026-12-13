@@ -2,15 +2,16 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { getMonthDateBoundsSudan, normalizeMonthKey, resolveFirstOfMonthRate } from '@/lib/payroll'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const activeBranchId = auth!.activeBranchId
         const json = await request.json()
 
         const monthKey = normalizeMonthKey(json.monthKey || json.month)
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
         const isBonus = mode === 'SINGLE' && (json.disbursementType === 'BONUS' || json.category === 'النثريات')
         const inputCurrency = json.inputCurrency === 'USD' ? 'USD' : 'SDG'
 
-        const rateInfo = await resolveFirstOfMonthRate(monthKey, activeBranchId)
+        const rateInfo = await resolveFirstOfMonthRate(monthKey, activeBranchId, auth!.tenantId, auth!.tenantBranchIds)
         const rate = rateInfo.rate
         if ((!isBonus || inputCurrency === 'USD') && (!rate || rate <= 0)) {
             return NextResponse.json(
@@ -28,18 +29,19 @@ export async function POST(request: Request) {
             )
         }
 
-        // Auto-lock the month's rate on first salary disbursement so subsequent daily rate edits never retroactively alter already-paid payroll!
+        // Auto-lock the month's rate strictly within this Tenant
         if (!isBonus && !rateInfo.isLocked && rate > 0) {
             await prisma.monthlyPayrollRate.upsert({
-                where: { monthKey },
+                where: { tenantId_monthKey: { tenantId: auth!.tenantId, monthKey } },
                 create: {
+                    tenantId: auth!.tenantId,
                     monthKey,
                     rate,
                     source: rateInfo.source,
                     effectiveDate: `${monthKey}-01`,
                     notes: 'تثبيت تلقائي عند أول عملية صرف مرتبات/سلفيات في الشهر',
-                    setById: auth?.userId ?? null,
-                    setByName: auth?.displayName ?? 'النظام'
+                    setById: auth!.userId,
+                    setByName: auth!.displayName
                 },
                 update: {}
             })
@@ -58,8 +60,8 @@ export async function POST(request: Request) {
                 where: { id: employeeId },
                 include: { branch: { select: { id: true, name: true } } }
             })
-            if (!employee) {
-                return NextResponse.json({ error: 'الموظف غير موجود' }, { status: 404 })
+            if (!employee || !auth!.tenantBranchIds.includes(employee.branchId)) {
+                return NextResponse.json({ error: 'الموظف غير موجود داخل منشأتك' }, { status: 404 })
             }
 
             const rawInputAmount = parseFloat(json.amount)
@@ -115,14 +117,14 @@ export async function POST(request: Request) {
             return NextResponse.json({ success: true, expense })
         }
 
-        // MODE 2: Bulk Settle Remaining Salaries for all eligible active employees in the selected branch/scope
+        // MODE 2: Bulk Settle Remaining Salaries strictly within this Tenant
         const targetBranchParam = json.branchId
-        const empWhere: any = { isActive: true }
-        if (auth && auth.role !== 'ADMIN') {
+        const empWhere: any = { isActive: true, branchId: { in: auth!.tenantBranchIds } }
+        if (!auth!.isAdmin) {
             empWhere.branchId = activeBranchId
         } else if (targetBranchParam && targetBranchParam !== 'ALL') {
             const parsedB = parseInt(targetBranchParam, 10)
-            if (!isNaN(parsedB)) empWhere.branchId = parsedB
+            if (!isNaN(parsedB) && auth!.tenantBranchIds.includes(parsedB)) empWhere.branchId = parsedB
         }
 
         const employees = await prisma.employee.findMany({

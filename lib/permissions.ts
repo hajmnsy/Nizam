@@ -66,7 +66,7 @@ export const PERMISSION_LABELS: Array<{
 
 export function getDefaultPermissionsForRole(role?: string | null): UserPermissions {
     const r = String(role || 'CASHIER').toUpperCase()
-    if (r === 'ADMIN') {
+    if (r === 'ADMIN' || r === 'SUPER_ADMIN') {
         return {
             canViewCostsAndProfit: true,
             canEditSales: true,
@@ -108,7 +108,8 @@ export function resolveUserPermissions(
     rawPermissions?: string | Partial<UserPermissions> | null
 ): UserPermissions {
     const defaults = getDefaultPermissionsForRole(role)
-    if (String(role || '').toUpperCase() === 'ADMIN') {
+    const r = String(role || '').toUpperCase()
+    if (r === 'ADMIN' || r === 'SUPER_ADMIN') {
         // Admins always retain full access so nobody gets locked out
         return defaults
     }
@@ -140,7 +141,8 @@ export function hasPermission(
     key: PermissionKey
 ): boolean {
     if (!user) return false
-    if (String(user.role || '').toUpperCase() === 'ADMIN') return true
+    const r = String(user.role || '').toUpperCase()
+    if (r === 'ADMIN' || r === 'SUPER_ADMIN') return true
     const resolved = resolveUserPermissions(user.role, user.permissions)
     return Boolean(resolved[key])
 }

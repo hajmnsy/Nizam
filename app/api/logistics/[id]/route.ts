@@ -87,7 +87,7 @@ export async function PUT(
             if (json.truckType !== undefined) updateData.truckType = json.truckType ? String(json.truckType).trim() : null
             if (json.driverName !== undefined) updateData.driverName = String(json.driverName).trim()
             if (json.driverPhone !== undefined) updateData.driverPhone = json.driverPhone ? String(json.driverPhone).trim() : null
-            if (json.origin !== undefined) updateData.origin = String(json.origin).trim() || 'المصنع السوداني الماليزي'
+            if (json.origin !== undefined) updateData.origin = String(json.origin).trim() || 'المستودع الرئيسي'
             if (json.destinationBranchId !== undefined) {
                 const destBId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
                 updateData.destinationBranchId = destBId

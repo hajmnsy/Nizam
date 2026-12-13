@@ -2,14 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const json = await request.json()
 
         if (!Array.isArray(json.items) || json.items.length === 0) {
@@ -164,8 +165,9 @@ export async function GET(request: Request) {
 
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
-        const whereClause: any = allBranches ? {} : { branchId }
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const branchId = auth.activeBranchId
+        const whereClause: any = allBranches ? { branchId: { in: auth.tenantBranchIds } } : { branchId }
 
         const supplier = searchParams.get('supplier')
         if (supplier) {

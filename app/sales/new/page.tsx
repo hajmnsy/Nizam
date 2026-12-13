@@ -1,6 +1,7 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -72,6 +73,7 @@ interface BankTransferRow {
 
 export default function NewSale() {
     const router = useRouter()
+    const { tenant } = useTenant()
     const [products, setProducts] = useState<Product[]>([])
     const [allBranchProducts, setAllBranchProducts] = useState<Product[]>([])
     const [categories, setCategories] = useState<Category[]>([])
@@ -2798,7 +2800,7 @@ export default function NewSale() {
             {offlineSavedSale && (
                 <div className="hidden print:block p-8 font-sans max-w-2xl mx-auto text-slate-900" dir="rtl">
                     <div className="border-b-2 border-slate-900 pb-4 mb-4 text-center">
-                        <h1 className="text-2xl font-black">المصنع السوداني الماليزي</h1>
+                        <h1 className="text-2xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
                         <p className="text-sm font-bold text-slate-700">
                             {branches.find(b => b.id === activeBranchId)?.name || 'فرع البيع'} — إذن استلام محلي (أوفلاين - حفظ مؤقت)
                         </p>

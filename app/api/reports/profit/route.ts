@@ -14,11 +14,18 @@ export async function GET(request: Request) {
         const branchParam = searchParams.get('branchId')
 
         const auth = await getAuthContext()
-        const activeBranchId = auth ? auth.activeBranchId : await resolveBranchId()
-        const scopeAllBranches = auth?.role === 'ADMIN' && branchParam === 'ALL'
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const activeBranchId = auth.activeBranchId
+        const scopeAllBranches = auth.isAdmin && branchParam === 'ALL'
+        const parsedParam = branchParam ? parseInt(branchParam, 10) : NaN
         const branchFilter = scopeAllBranches
-            ? {}
-            : { branchId: branchParam && auth?.role === 'ADMIN' ? parseInt(branchParam, 10) || activeBranchId : activeBranchId }
+            ? { branchId: { in: auth.tenantBranchIds } }
+            : {
+                  branchId:
+                      auth.isAdmin && !isNaN(parsedParam) && auth.tenantBranchIds.includes(parsedParam)
+                          ? parsedParam
+                          : activeBranchId
+              }
 
         const now = new Date()
         const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Africa/Khartoum' })
@@ -35,7 +42,7 @@ export async function GET(request: Request) {
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
             prisma.setting.findFirst({
-                where: { exchangeRate: { gt: 0 } },
+                where: { branchId: { in: auth.tenantBranchIds }, exchangeRate: { gt: 0 } },
                 select: { exchangeRate: true, aedExchangeRate: true }
             }),
             prisma.sale.findMany({

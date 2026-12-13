@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
     try {
         const pId = parseInt(productId)
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
 
         // Get Sales History
         const sales = await prisma.saleItem.findMany({

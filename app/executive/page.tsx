@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -24,6 +25,7 @@ import {
 import { downloadExcelCsv } from '@/lib/csvExport'
 
 export default function ExecutiveDashboardPage() {
+    const { tenant } = useTenant()
     const [loading, setLoading] = useState(true)
     const [forbidden, setForbidden] = useState(false)
     const [range, setRange] = useState<'today' | 'week' | 'month' | 'all'>('month')
@@ -139,10 +141,10 @@ export default function ExecutiveDashboardPage() {
                     <div>
                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-black mb-2">
                             <BarChart3 size={14} />
-                            <span>المصنع السوداني الماليزي — لوحة الإدارة العليا الموحدة</span>
+                            <span>{tenant?.name || 'نظام إدارة الأعمال'} — لوحة الإدارة العليا الموحدة</span>
                         </div>
                         <h1 className="text-2xl md:text-3xl font-black">
-                            مقارنة الفروع الثلاثة معاً (السوق · الإشلاق · الغابات)
+                            مقارنة جميع فروع ومخازن المنشأة معاً
                         </h1>
                         <p className="text-xs text-slate-300 font-bold mt-1">
                             صورة موحدة فورية للمبيعات، الأرباح المحققة وغير المحققة، الأطنان المباعة، قيمة المخزون، والرقابة التشغيلية.

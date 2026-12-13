@@ -2,8 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { productMatchKey } from '@/lib/goodsReceipt'
 
@@ -15,12 +14,12 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url)
         const branchParam = searchParams.get('branchId') || 'ALL'
 
-        const sessionWhere: any = {}
-        if (auth.role !== 'ADMIN') {
+        const sessionWhere: any = { branchId: { in: auth.tenantBranchIds } }
+        if (!auth.isAdmin) {
             sessionWhere.branchId = auth.activeBranchId
         } else if (branchParam && branchParam !== 'ALL') {
             const bId = parseInt(branchParam, 10)
-            if (!isNaN(bId)) sessionWhere.branchId = bId
+            if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) sessionWhere.branchId = bId
         }
 
         const [sessions, branches, allProducts] = await Promise.all([
@@ -33,8 +32,9 @@ export async function GET(request: Request) {
                 orderBy: { createdAt: 'desc' },
                 take: 60
             }),
-            prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
             prisma.product.findMany({
+                where: { branchId: { in: auth.tenantBranchIds } },
                 include: {
                     branch: { select: { id: true, name: true } },
                     category: { select: { id: true, name: true } }
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
                 const threshold = p.minStock > 0 ? p.minStock : 5
                 return p.quantity <= threshold
             })
-            .filter(p => (auth.role === 'ADMIN' ? true : p.branchId === auth.activeBranchId))
+            .filter(p => (auth.isAdmin ? true : p.branchId === auth.activeBranchId))
             .map(p => {
                 const threshold = p.minStock > 0 ? p.minStock : 5
                 const key = productMatchKey(p)
@@ -111,13 +111,15 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
 
         const body = await request.json()
+        const parsedB = body.branchId ? parseInt(String(body.branchId), 10) : NaN
         const targetBranchId =
-            auth.role === 'ADMIN' && body.branchId
-                ? parseInt(String(body.branchId), 10)
-                : auth.activeBranchId || (await resolveBranchId())
+            auth!.isAdmin && !isNaN(parsedB) && auth!.tenantBranchIds.includes(parsedB)
+                ? parsedB
+                : auth!.activeBranchId
 
         const branch = await prisma.branch.findUnique({ where: { id: targetBranchId } })
         if (!branch) return NextResponse.json({ error: 'الفرع المحدد غير موجود' }, { status: 400 })
@@ -131,7 +133,10 @@ export async function POST(request: Request) {
         }
 
         const created = await prisma.$transaction(async tx => {
-            const maxNum = await tx.stocktakeSession.aggregate({ _max: { sessionNumber: true } })
+            const maxNum = await tx.stocktakeSession.aggregate({
+                where: { branchId: { in: auth!.tenantBranchIds } },
+                _max: { sessionNumber: true }
+            })
             const sessionNumber = (maxNum._max.sessionNumber || 0) + 1
 
             return tx.stocktakeSession.create({
@@ -142,8 +147,8 @@ export async function POST(request: Request) {
                     status: 'DRAFT',
                     totalItems: branchProducts.length,
                     notes: body.notes?.trim() || null,
-                    createdById: auth.userId,
-                    createdByName: auth.displayName,
+                    createdById: auth!.userId,
+                    createdByName: auth!.displayName,
                     items: {
                         create: branchProducts.map(p => ({
                             productId: p.id,

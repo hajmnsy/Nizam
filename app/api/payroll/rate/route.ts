@@ -2,21 +2,22 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { normalizeMonthKey, resolveFirstOfMonthRate } from '@/lib/payroll'
 import { recordAuditLog } from '@/lib/audit'
 
 export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const branchId = auth.activeBranchId
         const { searchParams } = new URL(request.url)
         const monthKey = normalizeMonthKey(searchParams.get('month'))
 
         const [resolved, history] = await Promise.all([
-            resolveFirstOfMonthRate(monthKey, branchId),
+            resolveFirstOfMonthRate(monthKey, branchId, auth.tenantId, auth.tenantBranchIds),
             prisma.monthlyPayrollRate.findMany({
+                where: { tenantId: auth.tenantId },
                 orderBy: { monthKey: 'desc' },
                 take: 12
             })
@@ -35,7 +36,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const json = await request.json()
 
         const monthKey = normalizeMonthKey(json.monthKey || json.month)
@@ -48,31 +51,32 @@ export async function POST(request: Request) {
 
         const effectiveDate = `${monthKey}-01`
         const saved = await prisma.monthlyPayrollRate.upsert({
-            where: { monthKey },
+            where: { tenantId_monthKey: { tenantId: auth!.tenantId, monthKey } },
             create: {
+                tenantId: auth!.tenantId,
                 monthKey,
                 rate,
                 source: 'MANUAL_LOCKED',
                 effectiveDate,
                 notes,
-                setById: auth?.userId ?? null,
-                setByName: auth?.displayName ?? 'النظام'
+                setById: auth!.userId,
+                setByName: auth!.displayName
             },
             update: {
                 rate,
                 source: 'MANUAL_LOCKED',
                 effectiveDate,
                 notes,
-                setById: auth?.userId ?? null,
-                setByName: auth?.displayName ?? 'النظام'
+                setById: auth!.userId,
+                setByName: auth!.displayName
             }
         })
 
-        // Also refresh legacy Employee.monthlySalary snapshot if setting current month's rate
+        // Also refresh legacy Employee.monthlySalary snapshot strictly within this Tenant
         const currentMonthKey = normalizeMonthKey()
         if (monthKey === currentMonthKey) {
             const activeEmployees = await prisma.employee.findMany({
-                where: { monthlySalaryUSD: { gt: 0 } },
+                where: { branchId: { in: auth!.tenantBranchIds }, monthlySalaryUSD: { gt: 0 } },
                 select: { id: true, monthlySalaryUSD: true }
             })
             await Promise.all(
@@ -90,7 +94,7 @@ export async function POST(request: Request) {
             severity: 'WARNING',
             entityType: 'PAYROLL_RATE',
             entityId: monthKey,
-            summary: `تثبيت سعر صرف مرتبات شهر (${monthKey}) لأول الشهر (${effectiveDate}) عند ${rate.toLocaleString()} ج.س/دولار بواسطة (${auth?.displayName || 'المستخدم'})`,
+            summary: `تثبيت سعر صرف مرتبات شهر (${monthKey}) لأول الشهر (${effectiveDate}) عند ${rate.toLocaleString()} بواسطة (${auth!.displayName})`,
             details: { monthKey, rate, effectiveDate, notes },
             auth,
             branchId

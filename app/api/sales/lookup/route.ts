@@ -41,37 +41,39 @@ export async function GET(request: Request) {
 
         let sale: any = null
 
-        // 1. Exact deliveryCode match (works globally across all branches!)
+        // 1. Exact deliveryCode match strictly within this Tenant's branches
         if (parsed.deliveryCode) {
-            sale = await prisma.sale.findUnique({
-                where: { deliveryCode: parsed.deliveryCode },
+            sale = await prisma.sale.findFirst({
+                where: { branchId: { in: auth.tenantBranchIds }, deliveryCode: parsed.deliveryCode },
                 include: includeConfig
             })
             if (!sale) {
-                // Fallback partial match on trailing token or case-insensitive
                 sale = await prisma.sale.findFirst({
-                    where: { deliveryCode: { contains: parsed.deliveryCode, mode: 'insensitive' } },
+                    where: {
+                        branchId: { in: auth.tenantBranchIds },
+                        deliveryCode: { contains: parsed.deliveryCode, mode: 'insensitive' }
+                    },
                     include: includeConfig,
                     orderBy: { createdAt: 'desc' }
                 })
             }
         }
 
-        // 2. Numeric lookup: try current branch's invoiceNumber first, then global Sale ID, then any branch's invoiceNumber
+        // 2. Numeric lookup strictly within this Tenant's branches
         if (!sale && parsed.numericId) {
             sale = await prisma.sale.findFirst({
                 where: { branchId: auth.activeBranchId, invoiceNumber: parsed.numericId },
                 include: includeConfig
             })
             if (!sale) {
-                sale = await prisma.sale.findUnique({
-                    where: { id: parsed.numericId },
+                sale = await prisma.sale.findFirst({
+                    where: { id: parsed.numericId, branchId: { in: auth.tenantBranchIds } },
                     include: includeConfig
                 })
             }
             if (!sale) {
                 sale = await prisma.sale.findFirst({
-                    where: { invoiceNumber: parsed.numericId },
+                    where: { branchId: { in: auth.tenantBranchIds }, invoiceNumber: parsed.numericId },
                     include: includeConfig,
                     orderBy: { createdAt: 'desc' }
                 })
@@ -85,11 +87,16 @@ export async function GET(request: Request) {
             )
         }
 
-        // Fetch branches & cross-branch availability for all items on this invoice
+        // Fetch branches & cross-branch availability strictly within this Tenant
         const [branches, allMatchingProducts] = await Promise.all([
-            prisma.branch.findMany({ orderBy: { id: 'asc' }, select: { id: true, name: true, code: true } }),
+            prisma.branch.findMany({
+                where: { tenantId: auth.tenantId },
+                orderBy: { id: 'asc' },
+                select: { id: true, name: true, code: true }
+            }),
             prisma.product.findMany({
                 where: {
+                    branchId: { in: auth.tenantBranchIds },
                     OR: [
                         ...sale.items
                             .map((it: any) => it.product?.sku)

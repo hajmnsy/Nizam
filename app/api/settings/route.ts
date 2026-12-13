@@ -1,41 +1,46 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
-
-
 export async function GET() {
     try {
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const branchId = auth.activeBranchId
         let setting = await prisma.setting.findFirst({
             where: { branchId }
         })
 
         if (!setting) {
-            // Find default setting to clone its name or use default values
-            const defaultSetting = await prisma.setting.findFirst({
-                where: { id: 'default' }
-            })
             setting = await prisma.setting.create({
                 data: {
-                    id: `branch-${branchId}`,
-                    companyName: defaultSetting?.companyName || 'اسم الشركة',
-                    vatRate: defaultSetting?.vatRate || 0,
-                    exchangeRate: defaultSetting?.exchangeRate || 0,
-                    address: defaultSetting?.address || null,
-                    phone: defaultSetting?.phone || null,
-                    branchId: branchId
+                    id: `branch_${branchId}`,
+                    companyName: auth.tenant.name,
+                    vatRate: 0,
+                    exchangeRate: 0,
+                    address: auth.tenant.address || null,
+                    phone: auth.tenant.phone || null,
+                    logoUrl: auth.tenant.logoUrl || null,
+                    branchId
                 }
             })
         }
 
-        return NextResponse.json(setting, {
-            headers: {
-                'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        return NextResponse.json(
+            {
+                ...setting,
+                companyName: setting.companyName || auth.tenant.name,
+                logoUrl: setting.logoUrl || auth.tenant.logoUrl,
+                tenant: auth.tenant
+            },
+            {
+                headers: {
+                    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+                }
             }
-        })
+        )
     } catch (error) {
         console.error('Error fetching settings:', error)
         return NextResponse.json({ error: 'Failed to fetch settings' }, { status: 500 })
@@ -44,24 +49,26 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const body = await request.json()
-        const { 
-            companyName, phone, vatRate, address, logoUrl, initialBalance, initialBalanceDate, 
-            transportCostUSD, fixedMonthlyExpenses, expectedMonthlySupplyTons, targetNetProfitMargin 
+        const {
+            companyName, phone, vatRate, address, logoUrl, initialBalance, initialBalanceDate,
+            transportCostUSD, fixedMonthlyExpenses, expectedMonthlySupplyTons, targetNetProfitMargin
         } = body
 
-        // Find existing setting for this branch
         let existingSetting = await prisma.setting.findFirst({
             where: { branchId }
         })
 
-        const settingId = existingSetting?.id || `branch-${branchId}`
+        const settingId = existingSetting?.id || `branch_${branchId}`
 
         const updateData: any = {}
-        const createData: any = { 
-            id: settingId, 
-            companyName: companyName || 'اسم الشركة',
+        const createData: any = {
+            id: settingId,
+            companyName: companyName || auth!.tenant.name,
             branchId
         }
 

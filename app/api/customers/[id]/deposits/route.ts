@@ -118,6 +118,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
             if (validatedTransfers.length > 0) {
                 const existingMatches = await prisma.bankReceiptRegistry.findMany({
                     where: {
+                        tenantId: auth!.tenantId,
                         OR: validatedTransfers.map(t => ({
                             receiptDate: t.receiptDate,
                             normalizedRef: t.normalizedRef
@@ -186,7 +187,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
             const normalizedRef = normalizeBankRef(rawRef)
             if (normalizedRef.length >= 3) {
                 const existing = await prisma.bankReceiptRegistry.findFirst({
-                    where: { receiptDate: defaultReceiptDate, normalizedRef }
+                    where: { tenantId: auth!.tenantId, receiptDate: defaultReceiptDate, normalizedRef }
                 })
                 if (existing) {
                     const existingSDG = getReceiptAmountSDG(existing)
@@ -324,6 +325,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
                 const resolvedSupName = tr.supplierId ? supplierLookupMap.get(tr.supplierId) || tr.supplierName || null : null
                 await tx.bankReceiptRegistry.create({
                     data: {
+                        tenantId: auth!.tenantId,
                         receiptDate: tr.receiptDate,
                         normalizedRef: tr.normalizedRef,
                         rawRef: tr.rawRef,

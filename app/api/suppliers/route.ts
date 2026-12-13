@@ -2,19 +2,19 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/auth'
-import { resolveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 
 export async function GET(request: Request) {
     try {
         const { searchParams } = new URL(request.url)
         const branchOnly = searchParams.get('branchOnly') === 'true'
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        const branchId = auth.activeBranchId
 
-        // Suppliers are shared across company branches so cashiers in any branch can route customer transfers to any supplier
+        // Suppliers are shared strictly across THIS Tenant's branches
         const suppliers = await prisma.supplier.findMany({
-            where: branchOnly ? { branchId } : {},
+            where: branchOnly ? { branchId } : { branchId: { in: auth.tenantBranchIds } },
             include: {
                 purchases: {
                     select: {
@@ -117,7 +117,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const body = await request.json()
         const { name, phone, company, address, notes } = body
 

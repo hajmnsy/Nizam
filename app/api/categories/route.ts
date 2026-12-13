@@ -2,11 +2,12 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getActiveBranchId } from '@/lib/branch'
+import { assertTenantWritable, getAuthContext } from '@/lib/auth'
+import { resolveBranchId } from '@/lib/branch'
 
 export async function GET() {
     try {
-        const branchId = getActiveBranchId()
+        const branchId = await resolveBranchId()
         const categories = await prisma.category.findMany({
             where: { branchId }
         })
@@ -18,7 +19,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
-        const branchId = getActiveBranchId()
+        const auth = await getAuthContext()
+        const writeErr = assertTenantWritable(auth)
+        if (writeErr) return writeErr
+        const branchId = auth!.activeBranchId
         const { name, sellingPricePerTonUSD } = await request.json()
 
         if (!name) {

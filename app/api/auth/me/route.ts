@@ -2,50 +2,42 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { resolveUserPermissions } from '@/lib/permissions'
+import { getAuthContext } from '@/lib/auth'
 
-export async function GET(request: Request) {
+export async function GET() {
     try {
-        const token = request.headers
-            .get('cookie')
-            ?.split('; ')
-            .find(row => row.startsWith('session_token='))
-            ?.split('=')[1]
-
-        if (!token) {
+        const auth = await getAuthContext()
+        if (!auth) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        const session = await prisma.session.findUnique({
-            where: { token },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        username: true,
-                        fullName: true,
-                        role: true,
-                        permissions: true,
-                        branchId: true,
-                        branch: {
-                            select: {
-                                id: true,
-                                name: true,
-                                code: true
-                            }
-                        }
-                    }
-                }
-            }
-        })
-
-        if (!session || session.expiresAt < new Date()) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-        }
+        const [activeBranch, tenantBranches] = await Promise.all([
+            prisma.branch.findUnique({
+                where: { id: auth.activeBranchId },
+                select: { id: true, name: true, code: true, address: true, phone: true }
+            }),
+            prisma.branch.findMany({
+                where: { tenantId: auth.tenantId },
+                select: { id: true, name: true, code: true, address: true, phone: true },
+                orderBy: { id: 'asc' }
+            })
+        ])
 
         return NextResponse.json({
-            ...session.user,
-            permissions: resolveUserPermissions(session.user.role, session.user.permissions)
+            id: auth.userId,
+            username: auth.username,
+            fullName: auth.fullName,
+            displayName: auth.displayName,
+            role: auth.role,
+            isSuperAdmin: auth.isSuperAdmin,
+            isAdmin: auth.isAdmin,
+            permissions: auth.permissions,
+            branchId: auth.assignedBranchId,
+            activeBranchId: auth.activeBranchId,
+            branch: activeBranch,
+            tenantId: auth.tenantId,
+            tenant: auth.tenant,
+            branches: tenantBranches
         })
     } catch (error) {
         console.error('Auth Error:', error)

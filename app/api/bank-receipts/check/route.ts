@@ -2,11 +2,15 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { getAuthContext } from '@/lib/auth'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { getReceiptAmountSDG } from '@/lib/customerBalance'
 
 export async function GET(request: Request) {
     try {
+        const auth = await getAuthContext()
+        if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
         const { searchParams } = new URL(request.url)
         const rawRef = searchParams.get('ref') || ''
         const bankName = searchParams.get('bank') || ''
@@ -27,9 +31,10 @@ export async function GET(request: Request) {
 
         const bankKey = normalizeBankKey(bankName)
 
-        // Fetch any historical occurrences of these last 5 digits (both today and older days)
+        // Fetch any historical occurrences of these last 5 digits strictly within this Tenant
         const matches = await prisma.bankReceiptRegistry.findMany({
             where: {
+                tenantId: auth.tenantId,
                 normalizedRef,
                 ...(excludeSaleId && !isNaN(excludeSaleId) ? { NOT: { saleId: excludeSaleId } } : {})
             },

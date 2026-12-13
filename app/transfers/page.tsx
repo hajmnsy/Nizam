@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -46,6 +47,7 @@ function getTodaySudanStr(): string {
 }
 
 export default function StockTransfersPage() {
+    const { tenant } = useTenant()
     const [loading, setLoading] = useState(true)
     const [transfers, setTransfers] = useState<any[]>([])
     const [branches, setBranches] = useState<any[]>([])
@@ -336,7 +338,7 @@ export default function StockTransfersPage() {
                             التحويل الداخلي بين المخازن
                         </h1>
                         <p className="text-slate-500 font-medium text-sm mt-1">
-                            نقل البضاعة بين مخازن الفروع (فرع السوق، فرع الإشلاق، فرع الغابات) مع ضبط الأرصدة آلياً وطباعة إذن التحويل.
+                            نقل البضاعة بين فروع ومخازن منشأتك مع ضبط الأرصدة وقيد أجرة السائق آلياً وطباعة إذن التحويل.
                         </p>
                     </div>
 
@@ -954,7 +956,7 @@ export default function StockTransfersPage() {
             {printTransfer && (
                 <div className="hidden print:block p-8 font-sans max-w-3xl mx-auto text-slate-900" dir="rtl">
                     <div className="border-b-2 border-slate-900 pb-4 mb-4 text-center">
-                        <h1 className="text-2xl font-black">المصنع السوداني الماليزي</h1>
+                        <h1 className="text-2xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
                         <p className="text-sm font-bold text-slate-700 mt-1">إذن تحويل بضاعة داخلي بين المخازن</p>
                         <div className="flex justify-between text-xs font-bold mt-3 pt-2 border-t border-slate-300">
                             <span>رقم الإذن: <strong className="font-mono">TR-#{printTransfer.transferNumber}</strong></span>

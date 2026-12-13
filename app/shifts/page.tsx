@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -27,6 +28,7 @@ function getTodaySudanStr(): string {
 }
 
 export default function ShiftClosePage() {
+    const { tenant } = useTenant()
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [currentUser, setCurrentUser] = useState<any>(null)
@@ -401,7 +403,7 @@ export default function ShiftClosePage() {
             {printRecord && (
                 <div className="hidden print:block p-8 bg-white text-slate-900 max-w-3xl mx-auto" dir="rtl">
                     <div className="text-center border-b-2 border-slate-900 pb-4 mb-6">
-                        <h1 className="text-2xl font-black">المصنع السوداني الماليزي</h1>
+                        <h1 className="text-2xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
                         <h2 className="text-lg font-bold mt-1">تقرير تقفيل الوردية وتسليم الخزنة رقم #{printRecord.id}</h2>
                         <p className="text-xs text-slate-600 mt-1">
                             الفرع: {printRecord.branch?.name} | تاريخ الوردية: {new Date(printRecord.shiftDate).toLocaleDateString('ar-EG')} | الكاشير: {printRecord.closedByName}

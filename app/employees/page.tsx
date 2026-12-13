@@ -1,6 +1,7 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Button from '@/components/ui/Button'
 import {
     Users, Plus, Pencil, Trash2, Banknote, HelpCircle, Calendar,
@@ -83,6 +84,7 @@ function formatArabicMonthLabel(monthKey: string): string {
 }
 
 export default function EmployeesPage() {
+    const { tenant } = useTenant()
     const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKeyLocal())
     const [employees, setEmployees] = useState<EmployeePayroll[]>([])
     const [payrollRate, setPayrollRate] = useState<PayrollRateInfo | null>(null)
@@ -1612,13 +1614,15 @@ export default function EmployeesPage() {
             <div className="hidden print:block p-6 font-sans text-slate-950 bg-white" dir="rtl">
                 <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3 mb-4">
                     <div>
-                        <h1 className="text-xl font-black">المصنع السوداني الماليزي</h1>
+                        <h1 className="text-xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
                         <p className="text-xs font-bold text-slate-700 mt-0.5">
                             كشف مرتبات الموظفين — شهر {monthLabel} ({selectedMonth})
                         </p>
                         <p className="text-xs font-bold text-slate-600">النطاق: {activeBranchLabel}</p>
                     </div>
-                    <img src="/malaysi_logo_square.png" alt="شعار المصنع" className="h-14 w-auto object-contain" />
+                    {tenant?.logoUrl && (
+                        <img src={tenant.logoUrl} alt="شعار المنشأة" className="h-14 w-auto object-contain" />
+                    )}
                     <div className="text-left text-xs font-bold space-y-0.5 bg-slate-50 border border-slate-300 rounded-lg p-2">
                         <div>سعر صرف أول الشهر ({selectedMonth}-01):</div>
                         <div className="font-mono font-black text-sm">1 دولار = {activeRate.toLocaleString()} ج.س</div>

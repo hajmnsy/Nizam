@@ -8,6 +8,66 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model Tenant {
+  id                   Int                   @id @default(autoincrement())
+  slug                 String                @unique
+  name                 String
+  tagline              String?
+  logoUrl              String?               @db.Text
+  primaryColor         String                @default("#0f172a")
+  phone                String?
+  address              String?
+  taxNumber            String?
+  invoiceFooter        String?
+  industryType         String                @default("STEEL_FACTORY")
+  baseCurrency         String                @default("SDG")
+  baseCurrencySymbol   String                @default("ج.س")
+  enabledCurrencies    String                @default("[\"SDG\",\"USD\",\"AED\"]")
+  enabledModules       String                @default("{\"logistics\":true,\"goodsReceipts\":true,\"transfers\":true,\"payroll\":true,\"cheques\":true,\"stocktake\":true,\"multiCurrency\":true,\"scrap\":true,\"weighbridge\":true,\"bankReceipts\":true}") @db.Text
+  plan                 String                @default("TRIAL")
+  subscriptionStatus   String                @default("TRIAL")
+  trialEndsAt          DateTime?
+  subscriptionEndsAt   DateTime?
+  maxBranches          Int                   @default(3)
+  maxUsers             Int                   @default(10)
+  ownerName            String?
+  ownerPhone           String?
+  ownerEmail           String?
+  isActive             Boolean               @default(true)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  branches             Branch[]
+  users                User[]
+  payrollRates         MonthlyPayrollRate[]
+  bankReceipts         BankReceiptRegistry[]
+  subscriptionPayments SubscriptionPayment[]
+
+  @@index([slug])
+  @@index([subscriptionStatus])
+}
+
+model SubscriptionPayment {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan          String    @default("BUSINESS")
+  billingCycle  String    @default("MONTHLY")
+  amountUSD     Float
+  amountLocal   Float     @default(0)
+  currency      String    @default("USD")
+  paymentMethod String    @default("BANKK")
+  bankRef       String?
+  senderName    String?
+  notes         String?   @db.Text
+  status        String    @default("PENDING")
+  reviewedById  Int?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([status])
+}
+
 model Category {
   id                    Int       @id @default(autoincrement())
   name                  String
@@ -192,13 +252,16 @@ model BankReceiptRegistry {
   customerDeposit   CustomerDeposit? @relation(fields: [customerDepositId], references: [id], onDelete: Cascade)
   invoiceNumber     Int?
   customerName      String?
+  tenantId          Int              @default(1)
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branchId          Int              @default(1)
   branch            Branch           @relation(fields: [branchId], references: [id])
   createdById       Int?
   createdBy         User?            @relation("RegisteredReceipts", fields: [createdById], references: [id])
   createdAt         DateTime         @default(now())
 
-  @@unique([receiptDate, normalizedRef, bankKey])
+  @@unique([tenantId, receiptDate, normalizedRef, bankKey])
+  @@index([tenantId, receiptDate, normalizedRef])
   @@index([receiptDate, normalizedRef])
   @@index([normalizedRef])
   @@index([supplierId])
@@ -284,7 +347,9 @@ model ShiftClose {
 
 model MonthlyPayrollRate {
   id            Int      @id @default(autoincrement())
-  monthKey      String   @unique
+  tenantId      Int      @default(1)
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  monthKey      String
   rate          Float
   source        String   @default("MANUAL_LOCKED")
   effectiveDate String?
@@ -294,7 +359,8 @@ model MonthlyPayrollRate {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  @@index([monthKey])
+  @@unique([tenantId, monthKey])
+  @@index([tenantId, monthKey])
 }
 
 model Expense {
@@ -347,13 +413,17 @@ model User {
   sessions           Session[]
   createdSales       Sale[]                @relation("CreatedSales")
   registeredReceipts BankReceiptRegistry[] @relation("RegisteredReceipts")
+  tenantId           Int?
+  tenant             Tenant?               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branchId           Int?
   branch             Branch?               @relation(fields: [branchId], references: [id])
+
+  @@index([tenantId])
 }
 
 model Setting {
   id                        String    @id @default("default")
-  companyName               String    @default("مصنع ومستودعات الجودة للمنتجات الحديدية")
+  companyName               String    @default("نظام إدارة الأعمال")
   phone                     String?
   vatRate                   Float     @default(0)
   exchangeRate              Float     @default(0)
@@ -541,8 +611,10 @@ model PurchaseItem {
 
 model Branch {
   id                       Int                       @id @default(autoincrement())
-  name                     String                    @unique
-  code                     String                    @unique
+  tenantId                 Int                       @default(1)
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name                     String
+  code                     String
   address                  String?
   phone                    String?
   createdAt                DateTime                  @default(now())
@@ -576,6 +648,10 @@ model Branch {
   incomingTransfers        StockTransfer[]           @relation("TransferToBranch")
   cheques                  Cheque[]
   stocktakeSessions        StocktakeSession[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, code])
+  @@index([tenantId])
 }
 
 model SaleReturn {
@@ -614,7 +690,7 @@ model TruckTrip {
   truckType           String?
   driverName          String
   driverPhone         String?
-  origin              String         @default("المصنع السوداني الماليزي")
+  origin              String         @default("المصنع / المستودع الرئيسي")
   destinationBranchId Int?
   destinationBranch   Branch?        @relation("TruckDestinationBranch", fields: [destinationBranchId], references: [id], onDelete: SetNull)
   destinationName     String?
