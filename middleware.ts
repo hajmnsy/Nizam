@@ -14,7 +14,9 @@ export async function middleware(request: NextRequest) {
         pathname === '/api/auth/me' ||
         pathname === '/api/saas/register' ||
         pathname === '/api/saas/plans' ||
-        pathname === '/manifest.json'
+        pathname === '/manifest.json' ||
+        pathname === '/sw.js' ||
+        pathname === '/offline.html'
     ) {
         return NextResponse.next()
     }
