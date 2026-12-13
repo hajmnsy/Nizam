@@ -150,6 +150,10 @@ export default function Navbar() {
     const handleLogout = async () => {
         try {
             await fetch('/api/auth/logout', { method: 'POST', cache: 'no-store' })
+            if (typeof window !== 'undefined' && 'caches' in window) {
+                const keys = await window.caches.keys()
+                await Promise.all(keys.map(k => window.caches.delete(k)))
+            }
         } catch {}
         window.location.href = '/login'
     }
