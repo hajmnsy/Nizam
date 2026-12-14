@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import {
     Layers,
     Building2,
@@ -16,9 +15,20 @@ import {
     CheckCircle2,
     ArrowLeft,
     ArrowRight,
-    Sparkles
+    Factory,
+    Wheat,
+    Package,
+    Store
 } from 'lucide-react'
 import { BRAND_THEMES, CURRENCY_PRESETS, INDUSTRY_PRESETS, IndustryKey } from '@/lib/tenant'
+
+const INDUSTRY_ICON_MAP: Record<string, any> = {
+    STEEL_FACTORY: Factory,
+    BUILDING_MATERIALS: Building2,
+    CROPS_CEMENT: Wheat,
+    WHOLESALE: Package,
+    GENERAL: Store
+}
 
 async function compressLogoFile(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -46,7 +56,6 @@ async function compressLogoFile(file: File): Promise<string> {
 }
 
 export default function RegisterTenantPage() {
-    const router = useRouter()
     const [step, setStep] = useState<1 | 2 | 3>(1)
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState('')
@@ -131,29 +140,27 @@ export default function RegisterTenantPage() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4 font-sans" dir="rtl">
+        <div className="min-h-screen bg-slate-50 text-slate-900 py-8 px-4 font-sans" dir="rtl">
             <div className="max-w-3xl mx-auto space-y-6">
                 {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <Link href="/welcome" className="flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-sky-400 p-0.5">
-                            <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                                <Layers className="text-sky-400" size={20} />
-                            </div>
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
+                            <Layers size={19} />
                         </div>
                         <div>
-                            <div className="font-black text-white text-sm">نِظام كلاود — تسجيل منشأة جديدة</div>
-                            <div className="text-[11px] text-emerald-400 font-bold">تجربة مجانية شاملة لمدة 14 يوماً</div>
+                            <div className="font-extrabold text-slate-900 text-sm">نِظام كلاود — تسجيل منشأة جديدة</div>
+                            <div className="text-[11px] text-emerald-700 font-bold">تجربة مجانية شاملة لمدة 14 يوماً</div>
                         </div>
                     </Link>
 
-                    <Link href="/login" className="text-xs font-bold text-slate-400 hover:text-white">
+                    <Link href="/login" className="text-xs font-bold text-slate-600 hover:text-slate-900">
                         لديك حساب بالفعل؟ تسجيل الدخول
                     </Link>
                 </div>
 
                 {/* Progress Stepper */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2.5">
                     {[
                         { num: 1, title: '1. هوية نشاطك والعملة' },
                         { num: 2, title: '2. الفروع والمخازن' },
@@ -163,12 +170,12 @@ export default function RegisterTenantPage() {
                             key={s.num}
                             type="button"
                             onClick={() => setStep(s.num as 1 | 2 | 3)}
-                            className={`p-3 rounded-xl border text-xs font-black transition-all text-center ${
+                            className={`p-3 rounded-xl border text-xs font-bold transition-colors text-center ${
                                 step === s.num
-                                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-600/20'
+                                    ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
                                     : step > s.num
-                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                    : 'bg-slate-900 border-slate-800 text-slate-500'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                             }`}
                         >
                             {s.title}
@@ -179,11 +186,11 @@ export default function RegisterTenantPage() {
                 {/* Main Wizard Card */}
                 <form
                     onSubmit={handleSubmit}
-                    className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6"
+                    className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6"
                 >
                     {error && (
-                        <div className="bg-rose-500/15 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-xl text-xs font-bold">
-                            ⚠️ {error}
+                        <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs font-bold">
+                            {error}
                         </div>
                     )}
 
@@ -191,7 +198,7 @@ export default function RegisterTenantPage() {
                     {step === 1 && (
                         <div className="space-y-5 animate-fade-in">
                             <div>
-                                <label className="block text-xs font-black text-slate-200 mb-1.5">
+                                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                                     اسم المنشأة / المصنع / الشركة (سيظهر على الفواتير والنظام) *
                                 </label>
                                 <input
@@ -200,43 +207,53 @@ export default function RegisterTenantPage() {
                                     value={companyName}
                                     onChange={e => setCompanyName(e.target.value)}
                                     placeholder="مثال: شركة الرواد للحديد ومواد البناء"
-                                    className="w-full h-12 px-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none text-white font-bold text-sm"
+                                    className="w-full h-11 px-4 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 focus:border-slate-900 outline-none text-slate-900 font-bold text-sm transition-colors"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-xs font-black text-slate-200 mb-2">
+                                <label className="block text-xs font-bold text-slate-700 mb-2">
                                     طبيعة النشاط التجاري (لتجهيز القالب والتصنيفات تلقائياً):
                                 </label>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    {Object.values(INDUSTRY_PRESETS).map(ind => (
-                                        <button
-                                            key={ind.key}
-                                            type="button"
-                                            onClick={() => setIndustryType(ind.key)}
-                                            className={`p-3.5 rounded-xl border text-right transition-all flex items-start gap-2.5 ${
-                                                industryType === ind.key
-                                                    ? 'bg-indigo-600/20 border-indigo-400 text-white'
-                                                    : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                                            }`}
-                                        >
-                                            <span className="text-xl">{ind.emoji}</span>
-                                            <div>
-                                                <div className="text-xs font-black text-white">{ind.labelAr}</div>
-                                                <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{ind.descriptionAr}</div>
-                                            </div>
-                                        </button>
-                                    ))}
+                                    {Object.values(INDUSTRY_PRESETS).map(ind => {
+                                        const IconComp = INDUSTRY_ICON_MAP[ind.key] || Store
+                                        const selected = industryType === ind.key
+                                        return (
+                                            <button
+                                                key={ind.key}
+                                                type="button"
+                                                onClick={() => setIndustryType(ind.key)}
+                                                className={`p-3.5 rounded-xl border text-right transition-colors flex items-start gap-3 ${
+                                                    selected
+                                                        ? 'bg-indigo-50/70 border-indigo-400 text-slate-900'
+                                                        : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:border-slate-300'
+                                                }`}
+                                            >
+                                                <div
+                                                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                                        selected ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                                                    }`}
+                                                >
+                                                    <IconComp size={17} />
+                                                </div>
+                                                <div>
+                                                    <div className="text-xs font-extrabold text-slate-900">{ind.labelAr}</div>
+                                                    <div className="text-[10px] text-slate-500 mt-0.5 leading-snug">{ind.descriptionAr}</div>
+                                                </div>
+                                            </button>
+                                        )
+                                    })}
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-black text-slate-200 mb-1.5">العملة الأساسية للنشاط</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">العملة الأساسية للنشاط</label>
                                     <select
                                         value={baseCurrency}
                                         onChange={e => setBaseCurrency(e.target.value)}
-                                        className="w-full h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs outline-none"
+                                        className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-bold text-xs outline-none focus:border-slate-900"
                                     >
                                         {CURRENCY_PRESETS.map(c => (
                                             <option key={c.code} value={c.code}>
@@ -247,22 +264,22 @@ export default function RegisterTenantPage() {
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-black text-slate-200 mb-1.5">العنوان / المدينة (اختياري)</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">العنوان / المدينة (اختياري)</label>
                                     <input
                                         type="text"
                                         value={address}
                                         onChange={e => setAddress(e.target.value)}
                                         placeholder="مثال: بورتسودان / الخرطوم / الرياض"
-                                        className="w-full h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs outline-none"
+                                        className="w-full h-11 px-3 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-semibold text-xs outline-none focus:border-slate-900"
                                     />
                                 </div>
                             </div>
 
                             {/* Brand Color + Logo */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950/60 border border-slate-800 p-4 rounded-2xl">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 p-4 rounded-xl">
                                 <div>
-                                    <label className="block text-xs font-black text-slate-200 mb-2 flex items-center gap-1.5">
-                                        <Palette size={14} className="text-sky-400" />
+                                    <label className="block text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
+                                        <Palette size={14} className="text-indigo-600" />
                                         <span>اللون الرئيسي لهوية نظامك</span>
                                     </label>
                                     <div className="flex flex-wrap gap-2">
@@ -272,10 +289,10 @@ export default function RegisterTenantPage() {
                                                 type="button"
                                                 onClick={() => setPrimaryColor(th.hex)}
                                                 title={th.nameAr}
-                                                className={`w-9 h-9 rounded-xl border-2 transition-transform ${
+                                                className={`w-8 h-8 rounded-lg border-2 transition-transform ${
                                                     primaryColor === th.hex
-                                                        ? 'border-white scale-110 shadow-lg'
-                                                        : 'border-slate-700 opacity-75 hover:opacity-100'
+                                                        ? 'border-slate-900 scale-110 shadow-sm ring-2 ring-slate-900/20'
+                                                        : 'border-white opacity-85 hover:opacity-100'
                                                 }`}
                                                 style={{ backgroundColor: th.hex }}
                                             />
@@ -284,22 +301,22 @@ export default function RegisterTenantPage() {
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-black text-slate-200 mb-2 flex items-center gap-1.5">
-                                        <Upload size={14} className="text-emerald-400" />
+                                    <label className="block text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
+                                        <Upload size={14} className="text-emerald-600" />
                                         <span>شعار الشركة (اختياري — يُضغط تلقائياً)</span>
                                     </label>
                                     <div className="flex items-center gap-3">
                                         {logoUrl ? (
-                                            <img src={logoUrl} alt="Logo preview" className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-slate-700" />
+                                            <img src={logoUrl} alt="Logo preview" className="w-11 h-11 rounded-xl object-contain bg-white p-1 border border-slate-200" />
                                         ) : (
                                             <div
-                                                className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-white text-lg border border-slate-700"
+                                                className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-white text-base shadow-xs"
                                                 style={{ backgroundColor: primaryColor }}
                                             >
                                                 {companyName.trim()?.[0] || 'ن'}
                                             </div>
                                         )}
-                                        <label className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer">
+                                        <label className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
                                             <span>{logoUrl ? 'تغيير الشعار' : 'رفع صورة الشعار'}</span>
                                             <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
                                         </label>
@@ -307,7 +324,7 @@ export default function RegisterTenantPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => setLogoUrl('')}
-                                                className="text-rose-400 hover:text-rose-300 text-xs font-bold"
+                                                className="text-rose-600 hover:text-rose-700 text-xs font-bold"
                                             >
                                                 حذف
                                             </button>
@@ -324,7 +341,7 @@ export default function RegisterTenantPage() {
                                         setError('')
                                         setStep(2)
                                     }}
-                                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2"
+                                    className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 transition-colors"
                                 >
                                     <span>التالي: تحديد الفروع والمخازن</span>
                                     <ArrowLeft size={15} />
@@ -337,11 +354,11 @@ export default function RegisterTenantPage() {
                     {step === 2 && (
                         <div className="space-y-5 animate-fade-in">
                             <div className="space-y-1">
-                                <h3 className="text-base font-black text-white flex items-center gap-2">
-                                    <Building2 size={18} className="text-sky-400" />
+                                <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                                    <Building2 size={18} className="text-indigo-600" />
                                     <span>حدد فروع ومخازن منشأتك (يمكنك إضافة المزيد لاحقاً)</span>
                                 </h3>
-                                <p className="text-xs text-slate-400 font-medium">
+                                <p className="text-xs text-slate-500 font-medium">
                                     تتيح لك الفترة التجريبية حتى 3 فروع ومخازن مستقلة مع تحويل مخزني بينها.
                                 </p>
                             </div>
@@ -349,7 +366,7 @@ export default function RegisterTenantPage() {
                             <div className="space-y-2.5">
                                 {branchNames.map((bName, idx) => (
                                     <div key={idx} className="flex items-center gap-2">
-                                        <span className="w-8 h-11 rounded-xl bg-slate-800 flex items-center justify-center font-mono text-xs font-black text-slate-300">
+                                        <span className="w-8 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-mono text-xs font-bold text-slate-600">
                                             {idx + 1}
                                         </span>
                                         <input
@@ -359,13 +376,13 @@ export default function RegisterTenantPage() {
                                                 setBranchNames(prev => prev.map((v, i) => (i === idx ? e.target.value : v)))
                                             }
                                             placeholder={idx === 0 ? 'مثال: الفرع الرئيسي — السوق' : `اسم الفرع / المخزن رقم ${idx + 1}`}
-                                            className="flex-1 h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs outline-none focus:border-indigo-500"
+                                            className="flex-1 h-11 px-3 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-bold text-xs outline-none focus:border-slate-900"
                                         />
                                         {branchNames.length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setBranchNames(prev => prev.filter((_, i) => i !== idx))}
-                                                className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20"
+                                                className="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -377,7 +394,7 @@ export default function RegisterTenantPage() {
                                     <button
                                         type="button"
                                         onClick={() => setBranchNames(prev => [...prev, `فرع رقم ${prev.length + 1}`])}
-                                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-black flex items-center gap-1.5"
+                                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5"
                                     >
                                         <Plus size={14} />
                                         <span>إضافة فرع / مخزن آخر</span>
@@ -389,7 +406,7 @@ export default function RegisterTenantPage() {
                                 <button
                                     type="button"
                                     onClick={() => setStep(1)}
-                                    className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5"
+                                    className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5"
                                 >
                                     <ArrowRight size={15} />
                                     <span>السابق</span>
@@ -397,7 +414,7 @@ export default function RegisterTenantPage() {
                                 <button
                                     type="button"
                                     onClick={() => setStep(3)}
-                                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2"
+                                    className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2"
                                 >
                                     <span>التالي: إنشاء حساب المدير</span>
                                     <ArrowLeft size={15} />
@@ -409,58 +426,58 @@ export default function RegisterTenantPage() {
                     {/* STEP 3 */}
                     {step === 3 && (
                         <div className="space-y-5 animate-fade-in">
-                            <div className="bg-emerald-500/10 border border-emerald-500/30 p-3.5 rounded-2xl flex items-center justify-between gap-3">
+                            <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-3">
                                     {logoUrl ? (
-                                        <img src={logoUrl} alt="Logo" className="w-11 h-11 rounded-xl bg-white p-1 object-contain" />
+                                        <img src={logoUrl} alt="Logo" className="w-11 h-11 rounded-xl bg-white p-1 object-contain border border-emerald-200" />
                                     ) : (
                                         <div
-                                            className="w-11 h-11 rounded-xl flex items-center justify-center font-black text-white"
+                                            className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-white"
                                             style={{ backgroundColor: primaryColor }}
                                         >
                                             {companyName.trim()?.[0] || 'ن'}
                                         </div>
                                     )}
                                     <div>
-                                        <div className="text-sm font-black text-white">{companyName}</div>
-                                        <div className="text-[11px] text-emerald-300 font-bold">
+                                        <div className="text-sm font-extrabold text-slate-900">{companyName}</div>
+                                        <div className="text-[11px] text-emerald-700 font-bold">
                                             {branchNames.filter(b => b.trim()).length} فروع • العملة: {baseCurrency} • تجربة 14 يوماً شاملة
                                         </div>
                                     </div>
                                 </div>
-                                <Sparkles className="text-amber-300 shrink-0" size={20} />
+                                <CheckCircle2 className="text-emerald-600 shrink-0" size={20} />
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-black text-slate-300 mb-1.5">اسم المدير / المالك *</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">اسم المدير / المالك *</label>
                                     <input
                                         type="text"
                                         required
                                         value={ownerName}
                                         onChange={e => setOwnerName(e.target.value)}
                                         placeholder="الاسم الكامل"
-                                        className="w-full h-11 px-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs outline-none focus:border-indigo-500"
+                                        className="w-full h-11 px-3.5 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-bold text-xs outline-none focus:border-slate-900"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-black text-slate-300 mb-1.5">رقم الهاتف / واتساب</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">رقم الهاتف / واتساب</label>
                                     <div className="relative">
-                                        <Phone size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                                        <Phone size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                         <input
                                             type="text"
                                             dir="ltr"
                                             value={phone}
                                             onChange={e => setPhone(e.target.value)}
                                             placeholder="0912345678"
-                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-xs text-left outline-none focus:border-indigo-500"
+                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-mono font-bold text-xs text-left outline-none focus:border-slate-900"
                                         />
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-black text-slate-300 mb-1.5">اسم المستخدم للدخول (فريد) *</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">اسم المستخدم للدخول (فريد) *</label>
                                     <div className="relative">
-                                        <User size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                                        <User size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                         <input
                                             type="text"
                                             dir="ltr"
@@ -468,14 +485,14 @@ export default function RegisterTenantPage() {
                                             value={username}
                                             onChange={e => setUsername(e.target.value)}
                                             placeholder="e.g. ahmed_admin"
-                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-xs text-left outline-none focus:border-indigo-500"
+                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-mono font-bold text-xs text-left outline-none focus:border-slate-900"
                                         />
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-black text-slate-300 mb-1.5">كلمة المرور (6 أحرف فأكثر) *</label>
+                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">كلمة المرور (6 أحرف فأكثر) *</label>
                                     <div className="relative">
-                                        <Lock size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                                        <Lock size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                         <input
                                             type="password"
                                             required
@@ -483,7 +500,7 @@ export default function RegisterTenantPage() {
                                             value={password}
                                             onChange={e => setPassword(e.target.value)}
                                             placeholder="••••••••"
-                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs outline-none focus:border-indigo-500"
+                                            className="w-full h-11 pr-9 pl-3 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 text-slate-900 font-bold text-xs outline-none focus:border-slate-900"
                                         />
                                     </div>
                                 </div>
@@ -493,7 +510,7 @@ export default function RegisterTenantPage() {
                                 <button
                                     type="button"
                                     onClick={() => setStep(2)}
-                                    className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5"
+                                    className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5"
                                 >
                                     <ArrowRight size={15} />
                                     <span>السابق</span>
@@ -501,10 +518,10 @@ export default function RegisterTenantPage() {
                                 <button
                                     type="submit"
                                     disabled={submitting}
-                                    className="px-7 py-3.5 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-xl shadow-emerald-600/25 flex items-center gap-2 disabled:opacity-50"
+                                    className="px-7 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 shadow-xs disabled:opacity-50"
                                 >
-                                    <CheckCircle2 size={18} />
-                                    <span>{submitting ? 'جاري تجهيز نظامك...' : 'إنشاء وتشغيل نظامي الآن'}</span>
+                                    <CheckCircle2 size={16} />
+                                    <span>{submitting ? 'جاري إنشاء وتجهيز نظامك...' : 'إنشاء وتشغيل نظامي الآن'}</span>
                                 </button>
                             </div>
                         </div>
