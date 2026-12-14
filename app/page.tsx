@@ -2,6 +2,7 @@
 
 import Navbar from '@/components/Navbar'
 import { useAppShell } from '@/components/AppShell'
+import DailyDigestModal from '@/components/DailyDigestModal'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -251,6 +252,7 @@ export default function Home() {
 
                     {/* Clean Action Bar */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <DailyDigestModal />
                         <Link href="/bank-receipts">
                             <Button variant="secondary" size="sm">
                                 <ShieldCheck size={14} className="text-emerald-600" />

@@ -321,6 +321,22 @@ export async function POST(request: Request) {
             let hasAnyVariance = false
             let totalScrapCount = 0
             let calculatedWeightKg = 0
+            const wacCandidates: Array<{
+                productId: number
+                productName: string
+                oldQty: number
+                oldCostUSD: number
+                oldTransportUSD: number
+                recQty: number
+                unitKg: number
+                incomingCostUSD: number
+            }> = []
+
+            const liveRateRow = await tx.setting.findFirst({
+                where: { exchangeRate: { gt: 0 } },
+                select: { exchangeRate: true }
+            })
+            const liveUsdRate = liveRateRow?.exchangeRate || 1
 
             for (const item of validItems) {
                 const srcProductId = parseInt(String(item.productId), 10)
@@ -334,6 +350,7 @@ export async function POST(request: Request) {
 
                 // Resolve exact product row in the destination warehouse branch & INCREMENT sellable stock by good qty ONLY!
                 const targetProd = await findOrCreateProductInBranch(tx, srcProd, warehouseBranchId)
+                const oldQty = Math.max(0, targetProd.quantity || 0)
                 if (recQty > 0) {
                     await tx.product.update({
                         where: { id: targetProd.id },
@@ -344,6 +361,35 @@ export async function POST(request: Request) {
                 // Both good & scrap pieces physically rode on the truck and weighbridge
                 const unitKg = getUnitWeightKg(targetProd) || getUnitWeightKg(srcProd)
                 if (unitKg > 0) calculatedWeightKg += unitKg * (recQty + scrapQty)
+
+                // Match purchase unit cost in USD (if linked to a purchase) for Weighted Average Cost (WAC)
+                let incomingCostUSD = targetProd.purchasePriceUSD || 0
+                if (linkedPurchase && Array.isArray(linkedPurchase.items)) {
+                    const matchedPI = linkedPurchase.items.find(
+                        (pi: any) =>
+                            pi.productId === srcProductId ||
+                            (pi.product?.name && pi.product.name === targetProd.name)
+                    )
+                    if (matchedPI) {
+                        if (linkedPurchase.currency === 'USD' && matchedPI.purchasePriceCurrency > 0) {
+                            incomingCostUSD = Number(matchedPI.purchasePriceCurrency)
+                        } else if (matchedPI.price > 0 && liveUsdRate > 0) {
+                            incomingCostUSD = Number((matchedPI.price / liveUsdRate).toFixed(4))
+                        }
+                    }
+                }
+                if (recQty > 0) {
+                    wacCandidates.push({
+                        productId: targetProd.id,
+                        productName: targetProd.name,
+                        oldQty,
+                        oldCostUSD: targetProd.purchasePriceUSD || 0,
+                        oldTransportUSD: targetProd.transportCostUSD || 0,
+                        recQty,
+                        unitKg,
+                        incomingCostUSD
+                    })
+                }
 
                 if (scrapQty > 0) {
                     totalScrapCount += scrapQty
@@ -370,6 +416,53 @@ export async function POST(request: Request) {
                 effectiveTons > 0 && logisticsCostSDG > 0
                     ? Math.round(logisticsCostSDG / effectiveTons)
                     : 0
+
+            // Apply Weighted Average Landed Cost (WAC) update automatically to received products
+            // Note: Product.purchasePriceUSD is per PIECE ($/unit), while Product.transportCostUSD is per TON ($/ton).
+            const wacUpdates: Array<{
+                productName: string
+                oldCostUSD: number
+                newCostUSD: number
+                oldTransportPerTonUSD: number
+                newTransportPerTonUSD: number
+            }> = []
+            const incomingTransportPerTonUSD =
+                landedCostPerTonSDG > 0 && liveUsdRate > 0
+                    ? Number((landedCostPerTonSDG / liveUsdRate).toFixed(2))
+                    : 0
+
+            for (const c of wacCandidates) {
+                const denom = c.oldQty + c.recQty
+                if (denom <= 0) continue
+
+                const nextCostUSD =
+                    c.incomingCostUSD > 0
+                        ? Number((((c.oldQty * c.oldCostUSD) + (c.recQty * c.incomingCostUSD)) / denom).toFixed(4))
+                        : c.oldCostUSD
+                const nextTransportPerTonUSD =
+                    incomingTransportPerTonUSD > 0
+                        ? Number(
+                              (((c.oldQty * c.oldTransportUSD) + (c.recQty * incomingTransportPerTonUSD)) / denom).toFixed(2)
+                          )
+                        : c.oldTransportUSD
+
+                if (nextCostUSD !== c.oldCostUSD || nextTransportPerTonUSD !== c.oldTransportUSD) {
+                    await tx.product.update({
+                        where: { id: c.productId },
+                        data: {
+                            purchasePriceUSD: nextCostUSD,
+                            transportCostUSD: nextTransportPerTonUSD
+                        }
+                    })
+                    wacUpdates.push({
+                        productName: c.productName,
+                        oldCostUSD: Number(c.oldCostUSD.toFixed(2)),
+                        newCostUSD: Number(nextCostUSD.toFixed(2)),
+                        oldTransportPerTonUSD: Number(c.oldTransportUSD.toFixed(2)),
+                        newTransportPerTonUSD: Number(nextTransportPerTonUSD.toFixed(2))
+                    })
+                }
+            }
 
             const receipt = await tx.goodsReceipt.create({
                 data: {
@@ -415,10 +508,38 @@ export async function POST(request: Request) {
             }
 
             if (totalScrapCount > 0) {
+                // Auto-post every scrap item into Scrap Inventory Ledger (ScrapMovement)
+                const maxScrapNum = await tx.scrapMovement.aggregate({ _max: { movementNumber: true } })
+                let nextScrapNum = (maxScrapNum._max.movementNumber || 0) + 1
+                for (const rItem of receipt.items) {
+                    if ((rItem.scrapQuantity || 0) > 0) {
+                        const unitKg = getUnitWeightKg(rItem.product)
+                        const scrapTons = unitKg > 0 ? Number(((unitKg * rItem.scrapQuantity) / 1000).toFixed(4)) : 0
+                        await tx.scrapMovement.create({
+                            data: {
+                                movementNumber: nextScrapNum++,
+                                type: 'RECEIPT_IN',
+                                productId: rItem.productId,
+                                productName: rItem.productName,
+                                quantity: rItem.scrapQuantity,
+                                weightTons: scrapTons,
+                                supplierId,
+                                supplierName,
+                                goodsReceiptId: receipt.id,
+                                notes: `إسكراب وارد من فاتورة استلام #${receiptNumber}`,
+                                branchId: warehouseBranchId,
+                                createdById: auth?.userId ?? null,
+                                createdByName: auth?.displayName ?? null,
+                                date: receivedAtDate
+                            }
+                        })
+                    }
+                }
+
                 await tx.notification.create({
                     data: {
-                        title: `⚠️ تنبيه إسكراب / تالف — فاتورة استلام #${receiptNumber}`,
-                        message: `تم تسجيل عدد (${totalScrapCount}) قطعة إسكراب / تالف ضمن فاتورة الاستلام #${receiptNumber} في (${warehouseBranch.name}) — لم تُضف للمخزون القابل للبيع.`,
+                        title: `تنبيه إسكراب / تالف — فاتورة استلام #${receiptNumber}`,
+                        message: `تم تسجيل عدد (${totalScrapCount}) قطعة إسكراب في مخزن الإسكراب ضمن فاتورة الاستلام #${receiptNumber} في (${warehouseBranch.name}).`,
                         type: 'WARNING',
                         branchId: warehouseBranchId
                     }
@@ -440,7 +561,7 @@ export async function POST(request: Request) {
                 }
             }
 
-            return { receipt, nextPurchaseStatus }
+            return { receipt, nextPurchaseStatus, wacUpdates }
         })
 
         const totalUnits = created.receipt.items.reduce((s, it) => s + it.receivedQuantity, 0)
@@ -465,7 +586,8 @@ export async function POST(request: Request) {
         return NextResponse.json(
             {
                 ...created.receipt,
-                nextPurchaseStatus: created.nextPurchaseStatus
+                nextPurchaseStatus: created.nextPurchaseStatus,
+                wacUpdates: created.wacUpdates || []
             },
             { status: 201 }
         )

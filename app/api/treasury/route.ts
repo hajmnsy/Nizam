@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
+import { computeAccountBalances } from './accounts/route'
 
 export async function GET(request: Request) {
     try {
@@ -86,8 +87,10 @@ export async function GET(request: Request) {
             .filter(d => d.paymentMethod === 'CASH')
             .reduce((sum, d) => sum + getDepositAmountSDG(d), 0)
         const todayTotalExpenses = todayExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
-
-        const expectedDrawerCash = Math.round(todayCashSales + todayCashDeposits - todayTotalExpenses)
+        const accountsData = await computeAccountBalances(branchId, auth.role === 'ADMIN')
+        const branchCashAccount = accountsData.accounts.find(a => a.type === 'CASH' && a.branchId === branchId)
+        const todayCashTransfersNet = branchCashAccount?.todayTransfersNet || 0
+        const expectedDrawerCash = Math.round(todayCashSales + todayCashDeposits - todayTotalExpenses + todayCashTransfersNet)
 
         const bankAccountsMap = new Map<string, { bankKey: string; bankName: string; balance: number; todayAmount: number; count: number }>()
         const supplierDirectMap = new Map<string, { supplierId: number | null; supplierName: string; totalAmount: number; todayAmount: number; count: number }>()
@@ -140,8 +143,12 @@ export async function GET(request: Request) {
                 supplierDirectTransfers: Math.round(todaySupplierDirectTransfers),
                 chequeIn: Math.round(todayChequeSales),
                 expensesOut: Math.round(todayTotalExpenses),
+                todayCashTransfersNet,
                 expectedDrawerCash
             },
+            financialAccounts: accountsData.accounts,
+            treasuryTransfers: accountsData.transfers,
+            liquidityTotals: accountsData.totals,
             bankAccounts: Array.from(bankAccountsMap.values()).sort((a, b) => b.balance - a.balance),
             supplierDirectTransfers: Array.from(supplierDirectMap.values()).sort((a, b) => b.totalAmount - a.totalAmount),
             shiftCloses,

@@ -532,6 +532,13 @@ export default function SuppliersPage() {
                                                             <FileText size={14} />
                                                             <span>كشف الحساب</span>
                                                         </Button>
+                                                        <Link
+                                                            href={`/statements?type=SUPPLIER&id=${supplier.id}`}
+                                                            className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs px-2.5 py-1.5 rounded-lg border border-blue-200/80 flex items-center gap-1"
+                                                            title="كشف حساب A4 + واتساب"
+                                                        >
+                                                            <span>A4 / واتساب</span>
+                                                        </Link>
                                                         <button
                                                             onClick={() => openEditModal(supplier)}
                                                             title="تعديل المورد"

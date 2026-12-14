@@ -357,7 +357,13 @@ export default function GoodsReceiptsPage() {
             if (res.ok) {
                 setShowNewModal(false)
                 await loadAll(branchFilter)
-                alert(`تم اعتماد سند الوارد المستلم #${data.receiptNumber} وإضافة الكميات الفعلية إلى مخزن (${data.warehouseBranch?.name || ''}) بنجاح!`)
+                const wacMsg =
+                    Array.isArray(data.wacUpdates) && data.wacUpdates.length > 0
+                        ? `\n\nتم تحديث متوسط التكلفة المرجح (WAC) تلقائياً لـ ${data.wacUpdates.length} صنف.`
+                        : ''
+                alert(
+                    `تم اعتماد سند الوارد المستلم #${data.receiptNumber} وإضافة الكميات الفعلية إلى مخزن (${data.warehouseBranch?.name || ''}) بنجاح!${wacMsg}`
+                )
             } else {
                 alert(data.error || 'فشل تسجيل الوارد المستلم')
             }

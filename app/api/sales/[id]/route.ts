@@ -57,6 +57,13 @@ export async function GET(
                 include: {
                     supplier: { select: { id: true, name: true } }
                 }
+            },
+            dispatches: {
+                include: {
+                    items: true,
+                    branch: { select: { id: true, name: true } }
+                },
+                orderBy: { dispatchedAt: 'desc' as const }
             }
         }
 

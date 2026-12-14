@@ -13,6 +13,7 @@ export interface UserPermissions {
     canManageInventory: boolean
     canApproveStocktake: boolean
     canViewAuditAndExecutive: boolean
+    canSellBelowCost: boolean
 }
 
 export type PermissionKey = keyof UserPermissions
@@ -61,6 +62,11 @@ export const PERMISSION_LABELS: Array<{
         key: 'canViewAuditAndExecutive',
         label: 'سجل الرقابة واللوحة الموحدة',
         description: 'الدخول لصفحة سجل التدقيق ولوحة مقارنة الفروع والنسخ الاحتياطي'
+    },
+    {
+        key: 'canSellBelowCost',
+        label: 'البيع بأقل من التكلفة الحقيقية',
+        description: 'السماح بإصدار فاتورة بسعر أقل من متوسط التكلفة المرجّح بعد الترحيل (مع تحذير)'
     }
 ]
 
@@ -75,7 +81,8 @@ export function getDefaultPermissionsForRole(role?: string | null): UserPermissi
             canChangeExchangeRate: true,
             canManageInventory: true,
             canApproveStocktake: true,
-            canViewAuditAndExecutive: true
+            canViewAuditAndExecutive: true,
+            canSellBelowCost: true
         }
     }
     if (r === 'WAREHOUSE') {
@@ -87,7 +94,8 @@ export function getDefaultPermissionsForRole(role?: string | null): UserPermissi
             canChangeExchangeRate: false,
             canManageInventory: true,
             canApproveStocktake: false,
-            canViewAuditAndExecutive: false
+            canViewAuditAndExecutive: false,
+            canSellBelowCost: false
         }
     }
     // CASHIER default
@@ -99,7 +107,8 @@ export function getDefaultPermissionsForRole(role?: string | null): UserPermissi
         canChangeExchangeRate: false,
         canManageInventory: false,
         canApproveStocktake: false,
-        canViewAuditAndExecutive: false
+        canViewAuditAndExecutive: false,
+        canSellBelowCost: false
     }
 }
 

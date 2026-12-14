@@ -111,6 +111,7 @@ model Sale {
   bankReceipts     BankReceiptRegistry[]
   supplierDeposits SupplierDeposit[]
   cheques          Cheque[]
+  dispatches       DeliveryDispatch[]
   branchId         Int                   @default(1)
   branch           Branch                @relation("InvoiceBranch", fields: [branchId], references: [id])
   dispatchBranchId Int?
@@ -576,6 +577,10 @@ model Branch {
   incomingTransfers        StockTransfer[]           @relation("TransferToBranch")
   cheques                  Cheque[]
   stocktakeSessions        StocktakeSession[]
+  financialAccounts        FinancialAccount[]
+  treasuryTransfers        TreasuryTransfer[]
+  scrapMovements           ScrapMovement[]
+  deliveryDispatches       DeliveryDispatch[]
 }
 
 model SaleReturn {
@@ -843,4 +848,113 @@ model StocktakeItem {
 
   @@index([sessionId])
   @@index([productId])
+}
+
+model FinancialAccount {
+  id                Int                @id @default(autoincrement())
+  name              String
+  type              String             @default("BANK") // CASH | BANK
+  bankKey           String?
+  accountNumber     String?
+  currency          String             @default("SDG")
+  openingBalance    Float              @default(0)
+  isActive          Boolean            @default(true)
+  notes             String?            @db.Text
+  branchId          Int?
+  branch            Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  outgoingTransfers TreasuryTransfer[] @relation("TransferFromAccount")
+  incomingTransfers TreasuryTransfer[] @relation("TransferToAccount")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([branchId])
+  @@index([type])
+}
+
+model TreasuryTransfer {
+  id            Int              @id @default(autoincrement())
+  transferNumber Int
+  fromAccountId Int
+  fromAccount   FinancialAccount @relation("TransferFromAccount", fields: [fromAccountId], references: [id], onDelete: Cascade)
+  toAccountId   Int
+  toAccount     FinancialAccount @relation("TransferToAccount", fields: [toAccountId], references: [id], onDelete: Cascade)
+  amount        Float
+  currency      String           @default("SDG")
+  bankRef       String?
+  notes         String?          @db.Text
+  transferDate  DateTime         @default(now())
+  branchId      Int              @default(1)
+  branch        Branch           @relation(fields: [branchId], references: [id])
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime         @default(now())
+
+  @@index([branchId, transferDate(sort: Desc)])
+  @@index([fromAccountId])
+  @@index([toAccountId])
+}
+
+model ScrapMovement {
+  id                Int      @id @default(autoincrement())
+  movementNumber    Int
+  type              String   @default("RECEIPT_IN") // RECEIPT_IN | SALE | SUPPLIER_CLAIM | ADJUSTMENT
+  productId         Int?
+  productName       String
+  quantity          Int
+  weightTons        Float    @default(0)
+  unitPrice         Float    @default(0)
+  totalAmount       Float    @default(0)
+  paymentMethod     String   @default("CASH")
+  bankName          String?
+  bankRef           String?
+  buyerName         String?
+  supplierId        Int?
+  supplierName      String?
+  goodsReceiptId    Int?
+  supplierDepositId Int?
+  notes             String?  @db.Text
+  branchId          Int      @default(1)
+  branch            Branch   @relation(fields: [branchId], references: [id])
+  createdById       Int?
+  createdByName     String?
+  date              DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  @@index([branchId, date(sort: Desc)])
+  @@index([type])
+  @@index([goodsReceiptId])
+}
+
+model DeliveryDispatch {
+  id             Int                    @id @default(autoincrement())
+  dispatchNumber Int
+  saleId         Int
+  sale           Sale                   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  branchId       Int                    @default(1)
+  branch         Branch                 @relation(fields: [branchId], references: [id])
+  vehicleNumber  String?
+  driverName     String?
+  driverPhone    String?
+  receiverName   String?
+  dispatchedBy   String?
+  notes          String?                @db.Text
+  dispatchedAt   DateTime               @default(now())
+  createdAt      DateTime               @default(now())
+  items          DeliveryDispatchItem[]
+
+  @@index([saleId, dispatchedAt(sort: Desc)])
+  @@index([branchId, dispatchedAt(sort: Desc)])
+}
+
+model DeliveryDispatchItem {
+  id               Int              @id @default(autoincrement())
+  dispatchId       Int
+  dispatch         DeliveryDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  saleItemId       Int?
+  productId        Int?
+  productName      String
+  quantity         Int
+  dispatchBranchId Int?
+
+  @@index([dispatchId])
 }

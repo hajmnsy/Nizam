@@ -24,6 +24,8 @@ import {
     UserCheck,
     ShieldAlert,
     Settings,
+    Recycle,
+    FileSpreadsheet,
     type LucideIcon
 } from 'lucide-react'
 
@@ -70,6 +72,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
             { name: 'أرصدة المخزون', path: '/inventory', icon: Package, warehouseVisible: true },
             { name: 'التحويل بين المخازن', path: '/transfers', icon: ArrowLeftRight, warehouseVisible: true },
             { name: 'الجرد والنواقص', path: '/stocktake', icon: ClipboardList, warehouseVisible: true },
+            { name: 'مخزن الإسكراب والتالف', path: '/scrap', icon: Recycle, warehouseVisible: true },
             { name: 'حركة الأصناف', path: '/reports/items', icon: Activity, warehouseVisible: true }
         ]
     },
@@ -80,6 +83,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
             { name: 'فاتورة بيع جديدة', path: '/sales/new', icon: ShoppingCart },
             { name: 'سجل المبيعات', path: '/sales', icon: Receipt, warehouseVisible: true },
             { name: 'العملاء', path: '/customers', icon: Users },
+            { name: 'كشوفات الحساب A4', path: '/statements', icon: FileSpreadsheet },
             { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw },
             { name: 'أعمار الديون', path: '/aging', icon: Clock }
         ]
@@ -147,6 +151,8 @@ export function resolvePageTitle(pathname: string): string {
     if (pathname.startsWith('/inventory')) return 'أرصدة المخزون'
     if (pathname.startsWith('/transfers')) return 'التحويل بين المخازن'
     if (pathname.startsWith('/stocktake')) return 'الجرد والنواقص'
+    if (pathname.startsWith('/scrap')) return 'مخزن الإسكراب والتالف'
+    if (pathname.startsWith('/statements')) return 'كشوفات الحساب التفصيلية'
     if (pathname.startsWith('/customers')) return 'العملاء والحسابات'
     if (pathname.startsWith('/aging')) return 'أعمار الديون والتحصيل'
     if (pathname.startsWith('/treasury')) return 'الخزنة والبنوك'

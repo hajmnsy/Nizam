@@ -20,6 +20,7 @@ import {
     getOfflineSalesQueue
 } from '@/lib/offlineStorage'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { computeProductLandedCost } from '@/lib/costing'
 
 interface Category {
     id: number
@@ -107,6 +108,8 @@ export default function NewSale() {
     const [offlineSavedSale, setOfflineSavedSale] = useState<any | null>(null)
     const [showOfflineSuccessModal, setShowOfflineSuccessModal] = useState<boolean>(false)
     const [showCheckoutModal, setShowCheckoutModal] = useState<boolean>(false)
+    const [canSellBelowCost, setCanSellBelowCost] = useState<boolean>(false)
+    const [confirmBelowCost, setConfirmBelowCost] = useState<boolean>(false)
 
     useEffect(() => {
         setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -172,6 +175,12 @@ export default function NewSale() {
                 const parts = value.split(`; ${name}=`);
                 if (parts.length === 2) return parts.pop()?.split(';').shift();
                 return null;
+            }
+            if (userData) {
+                setCanSellBelowCost(
+                    String(userData.role || '').toUpperCase() === 'ADMIN' ||
+                        Boolean(userData.permissions?.canSellBelowCost)
+                )
             }
             const activeBranchCookie = getCookie('active_branch_id')
             let currentBranchId = 1
@@ -602,6 +611,55 @@ export default function NewSale() {
     const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * (item.quantity || 0)), 0)
     const finalTotal = Math.max(0, Math.round(subtotal - (parseFloat(discount) || 0)))
 
+    // Real-Time Below-Cost Guard: detects items priced (after invoice discount) below true landed WAC cost
+    const belowCostMap = useMemo(() => {
+        const map = new Map<
+            number,
+            {
+                productId: number
+                name: string
+                netUnitPrice: number
+                landedUnitCostSDG: number
+                lossPerUnitSDG: number
+                totalLossSDG: number
+            }
+        >()
+        if (exchangeRate <= 0 || cart.length === 0) return map
+        const discountVal = parseFloat(discount) || 0
+        const discountRatio = subtotal > 0 && discountVal > 0 ? Math.min(1, discountVal / subtotal) : 0
+        for (const item of cart) {
+            const origProd = products.find(p => p.id === item.productId)
+            const costInfo = computeProductLandedCost(origProd || item, exchangeRate)
+            if (!costInfo.hasValidCost || costInfo.landedUnitCostSDG <= 0) continue
+            const netUnitPrice = Math.round((item.price || 0) * (1 - discountRatio))
+            if (netUnitPrice < costInfo.landedUnitCostSDG - 1) {
+                const lossPerUnitSDG = costInfo.landedUnitCostSDG - netUnitPrice
+                map.set(item.productId, {
+                    productId: item.productId,
+                    name: item.name,
+                    netUnitPrice,
+                    landedUnitCostSDG: costInfo.landedUnitCostSDG,
+                    lossPerUnitSDG,
+                    totalLossSDG: lossPerUnitSDG * (item.quantity || 1)
+                })
+            }
+        }
+        return map
+    }, [cart, products, discount, subtotal, exchangeRate])
+
+    const belowCostList = useMemo(() => Array.from(belowCostMap.values()), [belowCostMap])
+    const totalBelowCostLoss = useMemo(
+        () => belowCostList.reduce((sum, x) => sum + x.totalLossSDG, 0),
+        [belowCostList]
+    )
+    const hasBelowCostBlock = belowCostList.length > 0 && (!canSellBelowCost || !confirmBelowCost)
+
+    useEffect(() => {
+        if (belowCostList.length === 0 && confirmBelowCost) {
+            setConfirmBelowCost(false)
+        }
+    }, [belowCostList.length, confirmBelowCost])
+
     // Authoritative Split & Bank Transfer Calculations
     const availableCustomerBalance = Math.max(0, Math.round(selectedCustomer?.remainingBalance || 0))
     const splitCashNum = Math.max(0, parseFloat(splitCash) || 0)
@@ -711,6 +769,29 @@ export default function NewSale() {
         overrideMethod?: 'CASH' | 'BANK' | 'CREDIT' | 'CHEQUE' | 'MULTIPLE' | 'CUSTOMER_BALANCE'
     ) => {
         if (cart.length === 0) return alert('الرجاء إضافة منتجات للسلة أولاً')
+
+        if (status !== 'QUOTATION' && belowCostList.length > 0) {
+            if (!canSellBelowCost) {
+                alert(
+                    `لا تملك صلاحية البيع بأقل من التكلفة الحقيقية!\nالأصناف المخالفة:\n${belowCostList
+                        .map(
+                            v =>
+                                `• ${v.name}: السعر (${v.netUnitPrice.toLocaleString()}) أقل من التكلفة (${v.landedUnitCostSDG.toLocaleString()} ج.س)`
+                        )
+                        .join('\n')}`
+                )
+                return
+            }
+            if (!confirmBelowCost) {
+                const ok = confirm(
+                    `تنبيه: يوجد ${belowCostList.length} صنف بسعر أقل من التكلفة الحقيقية (خسارة تقديرية ${totalBelowCostLoss.toLocaleString()} ج.س).\n\n${belowCostList
+                        .map(v => `• ${v.name}: ${v.netUnitPrice.toLocaleString()} مقابل تكلفة ${v.landedUnitCostSDG.toLocaleString()} ج.س`)
+                        .join('\n')}\n\nهل تؤكد الموافقة على إصدار الفاتورة بأقل من التكلفة وتوثيقها في سجل الرقابة؟`
+                )
+                if (!ok) return
+                setConfirmBelowCost(true)
+            }
+        }
 
         if (!overrideMethod && status !== 'QUOTATION' && hasBankSplitMismatch) {
             alert(
@@ -869,7 +950,8 @@ export default function NewSale() {
             chequeSender: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeSender?.trim() || null) : null,
             chequeRecipient: savedPaymentMethod === 'CHEQUE' || (savedPaymentMethod === 'MULTIPLE' && calcCheque > 0) ? (chequeRecipient?.trim() || null) : null,
             createdAt: createdAt,
-            dispatchBranchId: dispatchBranchId || null
+            dispatchBranchId: dispatchBranchId || null,
+            confirmBelowCost: belowCostList.length > 0 && canSellBelowCost ? true : false
         }
 
         const handleOfflineSave = () => {
@@ -1556,14 +1638,37 @@ export default function NewSale() {
 
                                                         {/* Editable Unit Price */}
                                                         <td className="py-1.5 px-1.5 align-middle text-center">
-                                                            <input
-                                                                type="number"
-                                                                min="0"
-                                                                value={item.price}
-                                                                onChange={(e) => updatePrice(item.productId, parseFloat(e.target.value) || 0)}
-                                                                title="تعديل سعر الوحدة"
-                                                                className="w-[78px] h-7 text-center text-xs font-black font-mono text-blue-800 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 rounded-md outline-none px-1"
-                                                            />
+                                                            {(() => {
+                                                                const bcWarn = belowCostMap.get(item.productId)
+                                                                return (
+                                                                    <div className="flex flex-col items-center gap-0.5">
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            value={item.price}
+                                                                            onChange={(e) => updatePrice(item.productId, parseFloat(e.target.value) || 0)}
+                                                                            title={
+                                                                                bcWarn
+                                                                                    ? `تحذير: السعر الصافي (${bcWarn.netUnitPrice.toLocaleString()}) أقل من التكلفة الحقيقية (${bcWarn.landedUnitCostSDG.toLocaleString()} ج.س)`
+                                                                                    : 'تعديل سعر الوحدة'
+                                                                            }
+                                                                            className={`w-[78px] h-7 text-center text-xs font-black font-mono rounded-md outline-none px-1 border ${
+                                                                                bcWarn
+                                                                                    ? 'text-rose-700 bg-rose-50 border-rose-400 focus:border-rose-600'
+                                                                                    : 'text-blue-800 bg-slate-50 hover:bg-white focus:bg-white border-slate-200 focus:border-blue-500'
+                                                                            }`}
+                                                                        />
+                                                                        {bcWarn && (
+                                                                            <span
+                                                                                title={`التكلفة الحقيقية: ${bcWarn.landedUnitCostSDG.toLocaleString()} ج.س`}
+                                                                                className="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1 rounded whitespace-nowrap"
+                                                                            >
+                                                                                أقل من التكلفة ({bcWarn.landedUnitCostSDG.toLocaleString()})
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                )
+                                                            })()}
                                                         </td>
 
                                                         {/* Line Total */}
@@ -1651,6 +1756,37 @@ export default function NewSale() {
                                     </div>
                                 </div>
 
+                                {/* Below-Cost Guard Warning Strip */}
+                                {belowCostList.length > 0 && (
+                                    <div
+                                        className={`rounded-lg px-2.5 py-2 border text-[11px] flex flex-col gap-1 ${
+                                            canSellBelowCost
+                                                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                                                : 'bg-rose-50 border-rose-300 text-rose-900'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold flex items-center gap-1.5">
+                                                <AlertTriangle size={14} className={canSellBelowCost ? 'text-amber-600 shrink-0' : 'text-rose-600 shrink-0'} />
+                                                {canSellBelowCost
+                                                    ? `تحذير تكلفة: ${belowCostList.length} صنف بأقل من التكلفة الحقيقية (خسارة ${totalBelowCostLoss.toLocaleString()} ج.س)`
+                                                    : `محظور: ${belowCostList.length} صنف بسعر أقل من التكلفة — لا تملك صلاحية البيع بالخسارة`}
+                                            </span>
+                                        </div>
+                                        {canSellBelowCost && (
+                                            <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-amber-900">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={confirmBelowCost}
+                                                    onChange={e => setConfirmBelowCost(e.target.checked)}
+                                                    className="w-3.5 h-3.5 rounded accent-amber-600"
+                                                />
+                                                <span>أوافق كمدير على البيع بأقل من التكلفة وتوثيقه في سجل الرقابة</span>
+                                            </label>
+                                        )}
+                                    </div>
+                                )}
+
                                 {/* Fast Action Bar: Open Checkout Modal + 1-Click Quick Cash + Quotation */}
                                 <div className="flex items-center gap-1.5">
                                     <Button
@@ -1669,7 +1805,7 @@ export default function NewSale() {
                                     <Button
                                         type="button"
                                         onClick={() => handleSubmit('PAID', 'CASH')}
-                                        disabled={loading || cart.length === 0}
+                                        disabled={loading || cart.length === 0 || (belowCostList.length > 0 && !canSellBelowCost)}
                                         className="h-11 px-3 sm:px-3.5 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shrink-0 flex items-center gap-1 active:scale-98"
                                         title="اعتماد سداد نقدي كاش فوري لكامل المبلغ بضغطة واحدة"
                                     >
@@ -2661,6 +2797,37 @@ export default function NewSale() {
                             </div>
                         </div>
 
+                        {/* Below-Cost Guard inside Checkout Modal */}
+                        {belowCostList.length > 0 && (
+                            <div
+                                className={`px-4 sm:px-5 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+                                    canSellBelowCost
+                                        ? 'bg-amber-50 border-amber-200 text-amber-950'
+                                        : 'bg-rose-50 border-rose-200 text-rose-900'
+                                }`}
+                            >
+                                <div className="flex items-center gap-2 font-bold">
+                                    <AlertTriangle size={15} className={canSellBelowCost ? 'text-amber-600' : 'text-rose-600'} />
+                                    <span>
+                                        {canSellBelowCost
+                                            ? `تنبيه: يوجد ${belowCostList.length} صنف أقل من التكلفة (إجمالي الفرق: ${totalBelowCostLoss.toLocaleString()} ج.س)`
+                                            : `ممنوع الاعتماد: يوجد ${belowCostList.length} صنف أقل من التكلفة الحقيقية ولا تملك صلاحية البيع بالخسارة.`}
+                                    </span>
+                                </div>
+                                {canSellBelowCost && (
+                                    <label className="flex items-center gap-1.5 cursor-pointer font-bold">
+                                        <input
+                                            type="checkbox"
+                                            checked={confirmBelowCost}
+                                            onChange={e => setConfirmBelowCost(e.target.checked)}
+                                            className="w-4 h-4 rounded accent-amber-600"
+                                        />
+                                        <span>تأكيد البيع بأقل من التكلفة</span>
+                                    </label>
+                                )}
+                            </div>
+                        )}
+
                         {/* Sticky Modal Footer */}
                         <div className="shrink-0 bg-slate-100 border-t border-slate-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
@@ -2688,9 +2855,9 @@ export default function NewSale() {
                             <Button
                                 type="button"
                                 onClick={() => handleSubmit(remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT' ? 'CREDIT' : 'PAID')}
-                                disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt || hasBankSplitMismatch}
+                                disabled={loading || cart.length === 0 || hasBlockingDuplicateReceipt || hasBankSplitMismatch || hasBelowCostBlock}
                                 className={`flex-1 sm:flex-none sm:min-w-[310px] h-11 px-6 text-sm font-black transition-all shadow-md active:scale-98 ${
-                                    hasBlockingDuplicateReceipt || hasBankSplitMismatch
+                                    hasBlockingDuplicateReceipt || hasBankSplitMismatch || hasBelowCostBlock
                                         ? 'bg-rose-700 text-white opacity-90 cursor-not-allowed'
                                         : remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT'
                                         ? 'bg-amber-500 hover:bg-amber-600 text-white'

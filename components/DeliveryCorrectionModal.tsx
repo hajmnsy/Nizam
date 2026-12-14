@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import {
     PackageCheck, Clock, CheckCircle, X, User, Truck,
     AlertCircle, Loader2, Layers, Check, RotateCcw,
-    Building2, ArrowLeftRight, QrCode
+    Building2, ArrowLeftRight, QrCode, Printer, Phone
 } from 'lucide-react'
 import Button from '@/components/ui/Button'
 
@@ -38,10 +38,13 @@ interface DeliveryCorrectionModalProps {
         deliveredAt?: string | null
         deliveredBy?: string | null
         deliveryNotes?: string | null
+        vehicleNumber?: string | null
+        driverName?: string | null
         branchId?: number
         dispatchBranchId?: number | null
         total?: number
         items?: any[]
+        dispatches?: any[]
     } | null
     initialBranches?: BranchOption[]
     initialStockByItem?: Record<number, Record<number, number>>
@@ -59,9 +62,14 @@ export default function DeliveryCorrectionModal({
     const [itemStates, setItemStates] = useState<ItemDeliveryState[]>([])
     const [deliveredBy, setDeliveredBy] = useState('')
     const [deliveryNotes, setDeliveryNotes] = useState('')
+    const [vehicleNumber, setVehicleNumber] = useState('')
+    const [driverName, setDriverName] = useState('')
+    const [driverPhone, setDriverPhone] = useState('')
     const [warehouseChangeReason, setWarehouseChangeReason] = useState('')
     const [branches, setBranches] = useState<BranchOption[]>(initialBranches || [])
     const [stockByItem, setStockByItem] = useState<Record<number, Record<number, number>>>(initialStockByItem || {})
+    const [dispatches, setDispatches] = useState<any[]>([])
+    const [justCreatedDispatch, setJustCreatedDispatch] = useState<any | null>(null)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
 
@@ -70,8 +78,24 @@ export default function DeliveryCorrectionModal({
 
         setDeliveredBy(sale.deliveredBy || '')
         setDeliveryNotes(sale.deliveryNotes || '')
+        setVehicleNumber(sale.vehicleNumber || '')
+        setDriverName(sale.driverName || '')
+        setDriverPhone('')
         setWarehouseChangeReason('')
+        setJustCreatedDispatch(null)
         setError('')
+
+        if (Array.isArray(sale.dispatches)) {
+            setDispatches(sale.dispatches)
+        } else {
+            setDispatches([])
+            fetch(`/api/sales/${sale.id}`, { cache: 'no-store' })
+                .then(r => (r.ok ? r.json() : null))
+                .then(full => {
+                    if (full && Array.isArray(full.dispatches)) setDispatches(full.dispatches)
+                })
+                .catch(() => {})
+        }
 
         const isFullyDelivered = sale.deliveryStatus === 'DELIVERED'
         const fallbackBranchId = sale.dispatchBranchId || sale.branchId || 4
@@ -141,6 +165,10 @@ export default function DeliveryCorrectionModal({
         const totalOrdered = itemStates.reduce((sum, it) => sum + it.quantity, 0)
         const totalDelivered = itemStates.reduce((sum, it) => sum + it.deliveredQuantity, 0)
         const totalRemaining = Math.max(0, totalOrdered - totalDelivered)
+        const newDispatchedPieces = itemStates.reduce(
+            (sum, it) => sum + Math.max(0, it.deliveredQuantity - it.originalDeliveredQuantity),
+            0
+        )
         const changedWarehousesCount = itemStates.filter(it => it.dispatchBranchId !== it.originalBranchId).length
 
         let status: 'DELIVERED' | 'PARTIAL' | 'PENDING' = 'PENDING'
@@ -148,7 +176,7 @@ export default function DeliveryCorrectionModal({
         else if (totalDelivered >= totalOrdered && totalOrdered > 0) status = 'DELIVERED'
         else status = 'PARTIAL'
 
-        return { totalOrdered, totalDelivered, totalRemaining, status, changedWarehousesCount }
+        return { totalOrdered, totalDelivered, totalRemaining, newDispatchedPieces, status, changedWarehousesCount }
     }, [itemStates])
 
     if (!isOpen || !sale) return null
@@ -196,6 +224,10 @@ export default function DeliveryCorrectionModal({
                 deliveredBy: summary.status !== 'PENDING' ? deliveredBy : null,
                 deliveryNotes: summary.status !== 'PENDING' ? deliveryNotes : null,
                 deliveredAt: summary.status !== 'PENDING' ? new Date().toISOString() : null,
+                vehicleNumber: vehicleNumber.trim() || null,
+                driverName: driverName.trim() || null,
+                driverPhone: driverPhone.trim() || null,
+                receiverName: deliveredBy.trim() || null,
                 warehouseChangeReason: summary.changedWarehousesCount > 0 ? warehouseChangeReason.trim() || null : null,
                 items: itemStates.map(it => ({
                     id: it.id,
@@ -212,7 +244,7 @@ export default function DeliveryCorrectionModal({
 
             const data = await res.json()
             if (res.ok) {
-                onSuccess(
+                const updatedObj =
                     data.sale || {
                         ...sale,
                         deliveryStatus: summary.status,
@@ -220,8 +252,17 @@ export default function DeliveryCorrectionModal({
                         deliveryNotes,
                         items: itemStates.map(it => ({ ...it, deliveredQuantity: it.deliveredQuantity }))
                     }
-                )
-                onClose()
+                onSuccess(updatedObj)
+                if (data.createdDispatch?.id) {
+                    setJustCreatedDispatch(data.createdDispatch)
+                    if (Array.isArray(data.sale?.dispatches)) {
+                        setDispatches(data.sale.dispatches)
+                    } else {
+                        setDispatches(prev => [data.createdDispatch, ...prev])
+                    }
+                } else {
+                    onClose()
+                }
             } else {
                 setError(data.error || 'حدث خطأ أثناء تحديث حالة الاستلام')
             }
@@ -273,6 +314,44 @@ export default function DeliveryCorrectionModal({
                         <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-bold flex items-center gap-2">
                             <AlertCircle size={16} />
                             <span>{error}</span>
+                        </div>
+                    )}
+
+                    {/* Instant Gate Pass Issued Banner */}
+                    {justCreatedDispatch && (
+                        <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 text-emerald-950">
+                                <CheckCircle size={20} className="text-emerald-600 shrink-0" />
+                                <div>
+                                    <div className="text-xs font-bold">
+                                        تم اعتماد الصرف وإصدار إذن خروج بوابة رسمي رقم{' '}
+                                        <span className="font-mono text-emerald-800" dir="ltr">
+                                            GP-{String(justCreatedDispatch.dispatchNumber).padStart(4, '0')}
+                                        </span>
+                                    </div>
+                                    <div className="text-[11px] text-emerald-800 mt-0.5">
+                                        يمكنك طباعة إذن الخروج الآن لتسليمه للسائق وأمن البوابة.
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                    href={`/warehouse/gate-pass/${justCreatedDispatch.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold shadow-2xs transition-colors"
+                                >
+                                    <Printer size={14} />
+                                    <span>طباعة إذن الخروج الآن</span>
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="px-3 py-2 rounded-lg bg-white border border-gray-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold"
+                                >
+                                    إغلاق
+                                </button>
+                            </div>
                         </div>
                     )}
 
@@ -509,35 +588,138 @@ export default function DeliveryCorrectionModal({
                         </div>
                     )}
 
-                    {/* Driver & Delivery Notes */}
+                    {/* Driver, Vehicle & Gate Pass Details */}
                     {summary.status !== 'PENDING' && (
                         <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3 animate-fade-in">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                                    <User size={13} className="text-slate-500" />
-                                    اسم المستلم أو السائق (اختياري):
-                                </label>
-                                <input
-                                    type="text"
-                                    value={deliveredBy}
-                                    onChange={e => setDeliveredBy(e.target.value)}
-                                    placeholder="مثال: العميل بنفسه / السائق محمد علي"
-                                    className="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg p-2 outline-none focus:border-blue-500"
-                                />
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Truck size={14} className="text-blue-700" />
+                                    بيانات إذن خروج البوابة والسائق
+                                </span>
+                                {summary.newDispatchedPieces > 0 && (
+                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                                        سيصدر إذن خروج تلقائي لعدد {summary.newDispatchedPieces} قطعة
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                                        <User size={12} className="text-slate-400" />
+                                        اسم المستلم (العميل / المندوب):
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={deliveredBy}
+                                        onChange={e => setDeliveredBy(e.target.value)}
+                                        placeholder="مثال: العميل بنفسه أو اسم المندوب"
+                                        className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-blue-600"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                                        <Truck size={12} className="text-slate-400" />
+                                        رقم العربة / اللوحة:
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={vehicleNumber}
+                                        onChange={e => setVehicleNumber(e.target.value)}
+                                        placeholder="مثال: دفار خ2 / 48291"
+                                        className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-blue-600"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        اسم السائق:
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={driverName}
+                                        onChange={e => setDriverName(e.target.value)}
+                                        placeholder="اسم سائق الشاحنة (اختياري)"
+                                        className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-blue-600"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                                        <Phone size={12} className="text-slate-400" />
+                                        هاتف السائق:
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={driverPhone}
+                                        onChange={e => setDriverPhone(e.target.value)}
+                                        placeholder="09xxxxxxxx"
+                                        dir="ltr"
+                                        className="w-full text-xs font-mono bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-blue-600 text-right"
+                                    />
+                                </div>
                             </div>
 
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                                    <Truck size={13} className="text-slate-500" />
-                                    رقم العربة / لوحة الشاحنة وملاحظات التسليم (اختياري):
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    ملاحظات الصرف والتسليم (اختياري):
                                 </label>
                                 <input
                                     type="text"
                                     value={deliveryNotes}
                                     onChange={e => setDeliveryNotes(e.target.value)}
-                                    placeholder="مثال: استلم دفعة أولى بواسطة دفار 1482 وباقي 10 قطع بالمخزن"
-                                    className="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg p-2 outline-none focus:border-blue-500"
+                                    placeholder="مثال: دفعة أولى والباقي يحجز بالمخزن"
+                                    className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-blue-600"
                                 />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Previous Gate Passes Issued for This Invoice */}
+                    {dispatches.length > 0 && (
+                        <div className="bg-white border border-gray-200 rounded-xl p-3.5 space-y-2">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Printer size={14} className="text-blue-700" />
+                                    سجل أذونات خروج البوابة الصادرة لهذه الفاتورة ({dispatches.length})
+                                </span>
+                            </div>
+                            <div className="divide-y divide-gray-100">
+                                {dispatches.map((d: any) => {
+                                    const pcs = (d.items || []).reduce((s: number, it: any) => s + (it.quantity || 0), 0)
+                                    return (
+                                        <div key={d.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-mono font-bold text-blue-700" dir="ltr">
+                                                        GP-{String(d.dispatchNumber).padStart(4, '0')}
+                                                    </span>
+                                                    <span className="text-slate-600 font-semibold">{pcs} قطعة</span>
+                                                    {d.vehicleNumber && (
+                                                        <span className="text-slate-500 text-[11px]">· عربة {d.vehicleNumber}</span>
+                                                    )}
+                                                </div>
+                                                <div className="text-[11px] text-slate-400 font-mono">
+                                                    {new Date(d.dispatchedAt).toLocaleString('ar-EG', {
+                                                        dateStyle: 'short',
+                                                        timeStyle: 'short'
+                                                    })}
+                                                    {d.driverName ? ` — السائق: ${d.driverName}` : ''}
+                                                </div>
+                                            </div>
+                                            <a
+                                                href={`/warehouse/gate-pass/${d.id}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-gray-200 text-[11px] font-semibold shrink-0 transition-colors"
+                                            >
+                                                <Printer size={12} />
+                                                <span>طباعة الإذن</span>
+                                            </a>
+                                        </div>
+                                    )
+                                })}
                             </div>
                         </div>
                     )}

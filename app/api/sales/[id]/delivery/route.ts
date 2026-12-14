@@ -87,7 +87,11 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
             deliveryNotes,
             deliveredAt,
             items,
-            warehouseChangeReason
+            warehouseChangeReason,
+            vehicleNumber,
+            driverName,
+            driverPhone,
+            receiverName
         } = json
 
         const existingSale = await prisma.sale.findUnique({
@@ -123,6 +127,14 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
             toBranchName: string
             wasPartialSplit: boolean
         }> = []
+        const dispatchedDeltaItems: Array<{
+            saleItemId: number
+            productId: number
+            productName: string
+            quantity: number
+            dispatchBranchId: number
+        }> = []
+        let createdDispatch: any = null
 
         const updatedSale = await prisma.$transaction(async tx => {
             if (Array.isArray(items) && items.length > 0) {
@@ -193,7 +205,7 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                             })
 
                             // 4. Create new split SaleItem assigned to NEW branch for the remaining units
-                            await tx.saleItem.create({
+                            const splitItem = await tx.saleItem.create({
                                 data: {
                                     saleId: existingSale.id,
                                     productId: targetProduct.id,
@@ -211,6 +223,16 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                                     exchangeRateAtSale: existingItem.exchangeRateAtSale
                                 }
                             })
+
+                            if (deliveredFromNewBranch > 0) {
+                                dispatchedDeltaItems.push({
+                                    saleItemId: splitItem.id,
+                                    productId: targetProduct.id,
+                                    productName: existingItem.product.name,
+                                    quantity: deliveredFromNewBranch,
+                                    dispatchBranchId: requestedBranchId
+                                })
+                            }
 
                             warehouseTransferLogs.push({
                                 itemName: existingItem.product.name,
@@ -250,6 +272,16 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                                 }
                             })
 
+                            if (newDeliv > oldDelivered) {
+                                dispatchedDeltaItems.push({
+                                    saleItemId: existingItem.id,
+                                    productId: targetProduct.id,
+                                    productName: existingItem.product.name,
+                                    quantity: newDeliv - oldDelivered,
+                                    dispatchBranchId: requestedBranchId
+                                })
+                            }
+
                             warehouseTransferLogs.push({
                                 itemName: existingItem.product.name,
                                 quantity: existingItem.quantity,
@@ -274,6 +306,15 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                                 deliveredByUserName: newDeliv > 0 ? (auth?.displayName ?? undefined) : null
                             }
                         })
+                        if (newDeliv > oldDelivered) {
+                            dispatchedDeltaItems.push({
+                                saleItemId: existingItem.id,
+                                productId: existingItem.productId,
+                                productName: existingItem.product?.name || `صنف #${existingItem.productId}`,
+                                quantity: newDeliv - oldDelivered,
+                                dispatchBranchId: oldBranchId
+                            })
+                        }
                     }
                 }
 
@@ -307,6 +348,17 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                 }
             } else if (explicitStatus === 'DELIVERED') {
                 for (const item of existingSale.items) {
+                    const prevDeliv = item.deliveredQuantity || 0
+                    const delta = Math.max(0, item.quantity - prevDeliv)
+                    if (delta > 0) {
+                        dispatchedDeltaItems.push({
+                            saleItemId: item.id,
+                            productId: item.productId,
+                            productName: item.product?.name || `صنف #${item.productId}`,
+                            quantity: delta,
+                            dispatchBranchId: item.dispatchBranchId || existingSale.dispatchBranchId || existingSale.branchId
+                        })
+                    }
                     await tx.saleItem.update({
                         where: { id: item.id },
                         data: {
@@ -354,6 +406,52 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
 
             if (deliveredBy !== undefined) saleUpdateData.deliveredBy = deliveredBy?.trim() || null
             if (deliveryNotes !== undefined) saleUpdateData.deliveryNotes = deliveryNotes?.trim() || null
+            if (vehicleNumber !== undefined && String(vehicleNumber || '').trim()) {
+                saleUpdateData.vehicleNumber = String(vehicleNumber).trim()
+            }
+            if (driverName !== undefined && String(driverName || '').trim()) {
+                saleUpdateData.driverName = String(driverName).trim()
+            }
+
+            // Auto-issue a numbered Official Gate Pass (DeliveryDispatch) whenever positive quantities are dispatched!
+            if (dispatchedDeltaItems.length > 0 && existingSale.status !== 'QUOTATION') {
+                const maxDisp = await tx.deliveryDispatch.aggregate({ _max: { dispatchNumber: true } })
+                const nextDispatchNum = (maxDisp._max.dispatchNumber || 0) + 1
+                const dispatchBranchForPass =
+                    dispatchedDeltaItems[0]?.dispatchBranchId || auth?.activeBranchId || nextHeaderDispatchBranchId
+
+                createdDispatch = await tx.deliveryDispatch.create({
+                    data: {
+                        dispatchNumber: nextDispatchNum,
+                        saleId: existingSale.id,
+                        branchId: dispatchBranchForPass,
+                        vehicleNumber: vehicleNumber ? String(vehicleNumber).trim() : existingSale.vehicleNumber || null,
+                        driverName: driverName ? String(driverName).trim() : existingSale.driverName || null,
+                        driverPhone: driverPhone ? String(driverPhone).trim() : null,
+                        receiverName:
+                            (receiverName ? String(receiverName).trim() : null) ||
+                            (deliveredBy ? String(deliveredBy).trim() : null) ||
+                            existingSale.customer ||
+                            null,
+                        dispatchedBy: auth?.displayName || 'أمين المخزن',
+                        notes: deliveryNotes ? String(deliveryNotes).trim() : null,
+                        dispatchedAt: deliveredAt ? new Date(deliveredAt) : new Date(),
+                        items: {
+                            create: dispatchedDeltaItems.map(d => ({
+                                saleItemId: d.saleItemId,
+                                productId: d.productId,
+                                productName: d.productName,
+                                quantity: d.quantity,
+                                dispatchBranchId: d.dispatchBranchId
+                            }))
+                        }
+                    },
+                    include: {
+                        items: true,
+                        branch: { select: { id: true, name: true } }
+                    }
+                })
+            }
 
             return tx.sale.update({
                 where: { id },
@@ -362,6 +460,13 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
                     items: {
                         include: { product: true, dispatchBranch: true },
                         orderBy: { id: 'asc' }
+                    },
+                    dispatches: {
+                        include: {
+                            items: true,
+                            branch: { select: { id: true, name: true } }
+                        },
+                        orderBy: { dispatchedAt: 'desc' }
                     },
                     branch: true,
                     dispatchBranch: true
@@ -409,6 +514,7 @@ async function handleDeliveryUpdate(request: Request, idParam: string) {
         return NextResponse.json({
             success: true,
             sale: updatedSale,
+            createdDispatch,
             warehouseTransfers: warehouseTransferLogs,
             message
         })

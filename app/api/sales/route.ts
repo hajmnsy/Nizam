@@ -9,6 +9,8 @@ import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { generateDeliveryCode } from '@/lib/barcode'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
+import { computeProductLandedCost } from '@/lib/costing'
+import { hasPermission } from '@/lib/permissions'
 
 export async function POST(request: Request) {
     try {
@@ -443,6 +445,90 @@ export async function POST(request: Request) {
             0
         const productMap = new Map(productRecords.map(p => [p.id, p]))
 
+        // 3b. Below-Cost Sales Protection Guard (compares net unit price after discount vs true landed cost)
+        const belowCostViolations: Array<{
+            productId: number
+            productName: string
+            enteredPrice: number
+            netUnitPrice: number
+            landedUnitCostSDG: number
+            landedUnitCostUSD: number
+            lossPerUnitSDG: number
+            totalLossSDG: number
+        }> = []
+
+        if (finalStatus !== 'QUOTATION' && activeRate > 0) {
+            const discountRatio = subtotal > 0 && discount > 0 ? Math.min(1, discount / subtotal) : 0
+            for (const rawItem of json.items || []) {
+                const pId = parseInt(rawItem.productId)
+                const prod = productMap.get(pId)
+                if (!prod) continue
+                const costInfo = computeProductLandedCost(prod, activeRate)
+                if (!costInfo.hasValidCost || costInfo.landedUnitCostSDG <= 0) continue
+
+                const enteredPrice = Math.round(parseFloat(rawItem.price) || 0)
+                const netUnitPrice = Math.round(enteredPrice * (1 - discountRatio))
+                const qty = Math.max(1, parseInt(rawItem.quantity) || 1)
+                if (netUnitPrice < costInfo.landedUnitCostSDG - 1) {
+                    const lossPerUnitSDG = costInfo.landedUnitCostSDG - netUnitPrice
+                    belowCostViolations.push({
+                        productId: pId,
+                        productName: prod.name,
+                        enteredPrice,
+                        netUnitPrice,
+                        landedUnitCostSDG: costInfo.landedUnitCostSDG,
+                        landedUnitCostUSD: costInfo.landedUnitCostUSD,
+                        lossPerUnitSDG,
+                        totalLossSDG: lossPerUnitSDG * qty
+                    })
+                }
+            }
+
+            if (belowCostViolations.length > 0) {
+                const canSellBelow = hasPermission(auth, 'canSellBelowCost')
+                const summaryLines = belowCostViolations
+                    .slice(0, 3)
+                    .map(
+                        v =>
+                            `• ${v.productName}: سعر البيع الصافي (${v.netUnitPrice.toLocaleString()} ج.س) أقل من التكلفة الحقيقية (${v.landedUnitCostSDG.toLocaleString()} ج.س)`
+                    )
+                    .join('\n')
+
+                if (!canSellBelow) {
+                    await recordAuditLog({
+                        action: 'SALE_BELOW_COST_BLOCKED',
+                        severity: 'WARNING',
+                        entityType: 'SALE',
+                        summary: `منع محاولة بيع بأقل من التكلفة (${belowCostViolations.length} صنف) بواسطة ${auth?.displayName || 'مستخدم'}`,
+                        details: { belowCostViolations, customer: json.customer, total },
+                        auth,
+                        branchId
+                    })
+                    return NextResponse.json(
+                        {
+                            code: 'BELOW_COST_FORBIDDEN',
+                            error: 'لا تملك صلاحية البيع بأقل من التكلفة الحقيقية للمنتج!',
+                            details: `${summaryLines}\nيرجى تعديل السعر أو مراجعة مدير النظام للاعتماد.`,
+                            violations: belowCostViolations
+                        },
+                        { status: 403 }
+                    )
+                }
+
+                if (!json.confirmBelowCost) {
+                    return NextResponse.json(
+                        {
+                            code: 'BELOW_COST_CONFIRM_REQUIRED',
+                            error: 'تنبيه: سعر البيع أقل من التكلفة الحقيقية المرجّحة!',
+                            details: `${summaryLines}\nيرجى تأكيد الموافقة على البيع بأقل من التكلفة للمتابعة.`,
+                            violations: belowCostViolations
+                        },
+                        { status: 409 }
+                    )
+                }
+            }
+        }
+
         // Floating Credit Pricing Fields (FIXED | FLOATING_USD | FLOATING_AED | FLOATING_ITEM_PRICE)
         const creditPricingMode =
             finalStatus === 'CREDIT' ? normalizeCreditPricingMode(json.creditPricingMode) : 'FIXED'
@@ -795,15 +881,19 @@ export async function POST(request: Request) {
 
         await recordAuditLog({
             action: finalStatus === 'QUOTATION' ? 'CREATE_QUOTATION' : 'CREATE_SALE',
-            severity: 'INFO',
+            severity: belowCostViolations.length > 0 ? 'WARNING' : 'INFO',
             entityType: 'SALE',
             entityId: result.id,
-            summary: `إصدار ${finalStatus === 'QUOTATION' ? 'عرض سعر' : `فاتورة #${result.invoiceNumber}`} للعميل (${result.customer}) بمبلغ ${result.total.toLocaleString()} ج.س`,
+            summary:
+                belowCostViolations.length > 0
+                    ? `إصدار فاتورة #${result.invoiceNumber} بموافقة بيع بأقل من التكلفة (${belowCostViolations.length} صنف — خسارة متوقعة ${belowCostViolations.reduce((s, v) => s + v.totalLossSDG, 0).toLocaleString()} ج.س) للعميل (${result.customer})`
+                    : `إصدار ${finalStatus === 'QUOTATION' ? 'عرض سعر' : `فاتورة #${result.invoiceNumber}`} للعميل (${result.customer}) بمبلغ ${result.total.toLocaleString()} ج.س`,
             details: {
                 invoiceNumber: result.invoiceNumber,
                 total: result.total,
                 paymentMethod: result.paymentMethod,
-                dispatchBranches: distinctDispatchBranches
+                dispatchBranches: distinctDispatchBranches,
+                belowCostViolations: belowCostViolations.length > 0 ? belowCostViolations : undefined
             },
             auth,
             branchId

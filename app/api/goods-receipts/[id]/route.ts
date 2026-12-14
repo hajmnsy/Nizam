@@ -38,6 +38,7 @@ export async function DELETE(
                 }
             }
 
+            await tx.scrapMovement.deleteMany({ where: { goodsReceiptId: id, type: 'RECEIPT_IN' } })
             await tx.goodsReceipt.delete({ where: { id } })
 
             if (existing.purchaseId) {

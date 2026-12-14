@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import DailyDigestModal from '@/components/DailyDigestModal'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -169,6 +170,7 @@ export default function ExecutiveDashboardPage() {
                                 </button>
                             ))}
                         </div>
+                        <DailyDigestModal label="ملخص الإدارة للواتساب" />
                         <Button onClick={handleExportComparisonExcel} variant="secondary" size="sm">
                             <Download size={14} className="text-emerald-600" />
                             <span>تصدير Excel</span>
