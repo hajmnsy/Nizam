@@ -1,12 +1,20 @@
 {
-  "name": "نظام كلاود — Nizam Cloud ERP",
-  "short_name": "نظام كلاود",
+  "name": "ميزان — Mizan ERP",
+  "short_name": "ميزان ERP",
   "description": "منصة إدارة المصانع والشركات متعددة الفروع وتعدد العملات واللوجستيات",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#f6f8fa",
+  "theme_color": "#1d4ed8",
   "orientation": "portrait-primary",
   "dir": "rtl",
-  "lang": "ar"
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/mizan-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

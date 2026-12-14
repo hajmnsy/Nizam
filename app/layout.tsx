@@ -5,10 +5,15 @@ import PWARegister from '@/components/PWARegister'
 import TenantProvider from '@/components/TenantProvider'
 
 export const metadata: Metadata = {
-    title: 'نظام كلاود — منصة إدارة المصانع والشركات متعددة الفروع',
+    title: 'ميزان (Mizan ERP) — منصة إدارة المصانع والشركات متعددة الفروع',
     description:
-        'منصة ERP سحابية قابلة للتخصيص بهوية شركتك لإدارة المبيعات والمخازن والفروع المتعددة وتعدد العملات واللوجستيات والمرتبات.',
-    manifest: '/manifest.json'
+        'منصة ERP مالية وصناعية قابلة للتخصيص بهوية شركتك لإدارة المبيعات والمخازن والفروع المتعددة وتعدد العملات واللوجستيات والمرتبات.',
+    manifest: '/manifest.json',
+    icons: {
+        icon: '/mizan-logo.svg',
+        shortcut: '/mizan-logo.svg',
+        apple: '/mizan-logo.svg'
+    }
 }
 
 export const viewport: Viewport = {
@@ -23,6 +28,7 @@ export default function RootLayout({
     return (
         <html lang="ar" dir="rtl">
             <head>
+                <link rel="icon" href="/mizan-logo.svg" type="image/svg+xml" />
                 <link rel="manifest" href="/manifest.json" />
                 <meta name="theme-color" content="#ffffff" />
                 <link rel="preconnect" href="https://fonts.googleapis.com" />

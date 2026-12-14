@@ -58,7 +58,7 @@ export async function GET() {
 
         const payload = {
             meta: {
-                system: `${auth.tenant.name} — Nizam Cloud ERP`,
+                system: `${auth.tenant.name} — Mizan ERP`,
                 tenantSlug: auth.tenant.slug,
                 exportedAt: new Date().toISOString(),
                 exportedBy: auth.displayName,

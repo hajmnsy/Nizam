@@ -125,7 +125,7 @@ export default function TenantProvider({ children }: { children: React.ReactNode
             }
         } else {
             document.documentElement.style.setProperty('--brand-primary', '#1d4ed8')
-            document.title = 'نظام كلاود — منصة إدارة المصانع والشركات متعددة الفروع'
+            document.title = 'ميزان (Mizan ERP) — منصة إدارة المصانع والشركات متعددة الفروع'
         }
     }, [tenant, pathname])
 

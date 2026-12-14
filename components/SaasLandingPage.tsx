@@ -25,6 +25,7 @@ import {
     TrendingUp
 } from 'lucide-react'
 import { INDUSTRY_PRESETS, SAAS_PLANS } from '@/lib/tenant'
+import { MizanLogoMark, MizanWordmark } from './MizanLogo'
 
 const PREVIEW_PRESETS = [
     {
@@ -104,21 +105,8 @@ export default function SaasLandingPage() {
             {/* Clean Stripe/Qoyod Top Header */}
             <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/90">
                 <div className="container mx-auto max-w-7xl px-4 h-16 flex items-center justify-between gap-4">
-                    <Link href="/welcome" className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center text-white shadow-[0_1px_2px_rgba(29,78,216,0.25)]">
-                            <Layers size={18} />
-                        </div>
-                        <div>
-                            <div className="font-bold text-sm sm:text-base text-slate-900 tracking-tight flex items-center gap-1.5">
-                                <span>نظام كلاود</span>
-                                <span dir="ltr" className="text-[10px] font-mono font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 px-1.5 py-0.5 rounded">
-                                    Cloud ERP
-                                </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 hidden sm:block">
-                                منصة إدارة المصانع والشركات متعددة الفروع
-                            </div>
-                        </div>
+                    <Link href="/welcome">
+                        <MizanWordmark size={36} />
                     </Link>
 
                     <nav className="hidden md:flex items-center gap-7 text-xs font-medium text-slate-600">
@@ -492,7 +480,7 @@ export default function SaasLandingPage() {
                                 </div>
                             </div>
                             <span dir="ltr" className="text-[11px] font-mono bg-gray-100 text-slate-600 px-2.5 py-1 rounded-md border border-gray-200">
-                                alrida.nizam-cloud
+                                alrida.mizan-erp
                             </span>
                         </div>
                         <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
@@ -627,8 +615,8 @@ export default function SaasLandingPage() {
             <footer className="border-t border-gray-200 py-7 bg-white">
                 <div className="container mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
                     <div className="flex items-center gap-2 font-medium">
-                        <Layers size={15} className="text-blue-700" />
-                        <span>نظام كلاود (Nizam Cloud ERP) © {new Date().getFullYear()} — جميع الحقوق محفوظة</span>
+                        <MizanLogoMark size={20} />
+                        <span>ميزان (Mizan ERP) © {new Date().getFullYear()} — جميع الحقوق محفوظة</span>
                     </div>
                     <div className="flex items-center gap-5 font-medium">
                         <Link href="/register" className="hover:text-blue-700 transition-colors">تسجيل منشأة جديدة</Link>

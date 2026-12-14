@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Lock, User, Layers, PlayCircle, CheckCircle2, ArrowLeft, TrendingUp, ShieldCheck } from 'lucide-react'
+import { Lock, User, PlayCircle, CheckCircle2, ArrowLeft, TrendingUp, ShieldCheck } from 'lucide-react'
+import { MizanWordmark } from '@/components/MizanLogo'
 
 export default function LoginPage() {
     const [username, setUsername] = useState('')
@@ -47,19 +48,8 @@ export default function LoginPage() {
             <div className="lg:col-span-6 flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-10">
                 <div className="w-full max-w-sm mx-auto space-y-6">
                     <div className="flex items-center justify-between">
-                        <Link href="/welcome" className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center text-white shadow-[0_1px_2px_rgba(29,78,216,0.25)]">
-                                <Layers size={18} />
-                            </div>
-                            <div>
-                                <div className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                                    <span>نظام كلاود</span>
-                                    <span dir="ltr" className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/80 font-mono">
-                                        Cloud ERP
-                                    </span>
-                                </div>
-                                <p className="text-slate-500 text-[11px]">إدارة المصانع والشركات متعددة الفروع</p>
-                            </div>
+                        <Link href="/welcome">
+                            <MizanWordmark size={36} subtitle="إدارة المصانع والشركات متعددة الفروع" />
                         </Link>
                         <Link href="/welcome" className="text-xs font-semibold text-blue-700 hover:text-blue-800">
                             عن المنصة
@@ -212,7 +202,7 @@ export default function LoginPage() {
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-slate-400 border-t border-gray-200 pt-5 max-w-md mx-auto w-full">
-                    <span>نظام كلاود — Cloud ERP</span>
+                    <span>ميزان — Mizan ERP</span>
                     <Link href="/welcome" className="text-blue-700 hover:underline flex items-center gap-1 font-semibold">
                         <span>استكشف المزايا والباقات</span>
                         <ArrowLeft size={13} />

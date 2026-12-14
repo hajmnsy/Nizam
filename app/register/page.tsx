@@ -21,6 +21,7 @@ import {
     Store
 } from 'lucide-react'
 import { BRAND_THEMES, CURRENCY_PRESETS, INDUSTRY_PRESETS, IndustryKey } from '@/lib/tenant'
+import { MizanLogoMark } from '@/components/MizanLogo'
 
 const INDUSTRY_ICON_MAP: Record<string, any> = {
     STEEL_FACTORY: Factory,
@@ -145,11 +146,14 @@ export default function RegisterTenantPage() {
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <Link href="/welcome" className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-lg bg-blue-700 text-white flex items-center justify-center shadow-[0_1px_2px_rgba(29,78,216,0.25)]">
-                            <Layers size={18} />
-                        </div>
+                        <MizanLogoMark size={36} className="shadow-[0_2px_6px_rgba(29,78,216,0.22)] rounded-lg" />
                         <div>
-                            <div className="font-bold text-slate-900 text-sm">نظام كلاود — تسجيل منشأة جديدة</div>
+                            <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                                <span>ميزان — تسجيل منشأة جديدة</span>
+                                <span dir="ltr" className="text-[10px] font-mono font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 px-1.5 py-0.5 rounded">
+                                    Mizan ERP
+                                </span>
+                            </div>
                             <div className="text-[11px] text-emerald-700 font-medium">تجربة مجانية شاملة لمدة 14 يوماً</div>
                         </div>
                     </Link>
