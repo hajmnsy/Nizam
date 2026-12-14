@@ -270,7 +270,7 @@ export default function Navbar() {
                 }`}
             >
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
-    // Right: Mobile Sidebar Trigger + Current Page Title & Tenant Context
+                    {/* Right: Mobile Sidebar Trigger + Current Page Title & Tenant Context */}
                     <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                         <button
                             type="button"
