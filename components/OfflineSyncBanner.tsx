@@ -134,7 +134,7 @@ export default function OfflineSyncBanner() {
                         href="/sales/new"
                         className="bg-slate-950 hover:bg-slate-800 text-white px-3 py-1 rounded-lg text-xs font-black transition-all shadow-xs flex items-center gap-1 shrink-0"
                     >
-                        <span>🛒 فتح نقطة البيع لإصدار الفواتير</span>
+                        <span>فتح نقطة البيع لإصدار الفواتير</span>
                     </a>
                     {pendingCount > 0 && (
                         <span className="bg-amber-950 text-amber-200 px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0">

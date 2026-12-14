@@ -354,7 +354,7 @@ export default function DeliveryCorrectionModal({
                                 الأصناف، مخزن الصرف، والكميات المستلمة:
                             </h4>
                             <span className="text-[11px] text-slate-500 font-medium">
-                                يمكنك تغيير مخزن الصرف لكل صنف بشكل مستقل 👇
+                                يمكنك تغيير مخزن الصرف لكل صنف بشكل مستقل 
                             </span>
                         </div>
 
@@ -478,8 +478,8 @@ export default function DeliveryCorrectionModal({
                                                 {warehouseChanged && (
                                                     <span className="text-[10.5px] font-black text-indigo-800 bg-indigo-100 border border-indigo-300 px-2 py-0.5 rounded-md">
                                                         {willSplitRemaining
-                                                            ? `🔄 سيبقى المستلم (${item.originalDeliveredQuantity}) في ${getBranchName(item.originalBranchId)} ويُحوّل المتبقي (${item.quantity - item.originalDeliveredQuantity}) إلى ${getBranchName(item.dispatchBranchId)}`
-                                                            : `🔄 تحويل تلقائي للمخزون: ${getBranchName(item.originalBranchId)} ⬅️ ${getBranchName(item.dispatchBranchId)}`}
+                                                            ? `سيبقى المستلم (${item.originalDeliveredQuantity}) في ${getBranchName(item.originalBranchId)} ويُحوّل المتبقي (${item.quantity - item.originalDeliveredQuantity}) إلى ${getBranchName(item.dispatchBranchId)}`
+                                                            : `تحويل تلقائي للمخزون: ${getBranchName(item.originalBranchId)} ⬅️ ${getBranchName(item.dispatchBranchId)}`}
                                                     </span>
                                                 )}
                                             </div>

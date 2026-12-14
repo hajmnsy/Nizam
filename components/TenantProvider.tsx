@@ -116,12 +116,15 @@ export default function TenantProvider({ children }: { children: React.ReactNode
     // Apply tenant dynamic branding (page title + CSS primary accent variable)
     useEffect(() => {
         if (tenant) {
-            document.documentElement.style.setProperty('--brand-primary', tenant.primaryColor || '#0f172a')
+            const resolvedColor = !tenant.primaryColor || tenant.primaryColor.toLowerCase() === '#0f172a'
+                ? '#1d4ed8'
+                : tenant.primaryColor
+            document.documentElement.style.setProperty('--brand-primary', resolvedColor)
             if (pathname !== '/welcome' && pathname !== '/register') {
                 document.title = `${tenant.name} — نظام إدارة الأعمال`
             }
         } else {
-            document.documentElement.style.setProperty('--brand-primary', '#0f172a')
+            document.documentElement.style.setProperty('--brand-primary', '#1d4ed8')
             document.title = 'نظام كلاود — منصة إدارة المصانع والشركات متعددة الفروع'
         }
     }, [tenant, pathname])
@@ -168,57 +171,62 @@ export default function TenantProvider({ children }: { children: React.ReactNode
             <div
                 className={
                     showAppShell
-                        ? `${sidebarCollapsed ? 'lg:pr-[76px]' : 'lg:pr-[264px]'} print:!pr-0 transition-all duration-200 min-h-screen`
+                        ? `${sidebarCollapsed ? 'lg:pr-[68px]' : 'lg:pr-[252px]'} print:!pr-0 transition-all duration-200 min-h-screen bg-[#f6f8fa]`
                         : 'min-h-screen'
                 }
             >
                 {/* Persistent Subscription Banner (Read-Only or Expiring Soon) */}
                 {!isPublicRoute && tenant && tenant.bannerMessage && (
                     <div
-                        className={`print:hidden px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 ${
-                            !tenant.isWritable ? 'bg-rose-600 text-white' : 'bg-amber-400 text-slate-950'
+                        className={`print:hidden px-4 sm:px-6 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 border-b ${
+                            !tenant.isWritable
+                                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                : 'bg-amber-50 border-amber-200 text-amber-900'
                         }`}
                     >
                         <div className="flex items-center gap-2">
-                            <AlertTriangle size={15} className="shrink-0" />
+                            <AlertTriangle
+                                size={14}
+                                className={`shrink-0 ${!tenant.isWritable ? 'text-rose-600' : 'text-amber-600'}`}
+                            />
                             <span>{tenant.bannerMessage}</span>
                         </div>
                         <Link
                             href="/billing"
-                            className={`px-3 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 transition-colors ${
+                            className={`px-3 py-1 rounded-lg font-semibold text-[11px] flex items-center gap-1 transition-colors ${
                                 !tenant.isWritable
-                                    ? 'bg-white text-rose-700 hover:bg-rose-50'
-                                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                                    ? 'bg-rose-600 text-white hover:bg-rose-700'
+                                    : 'bg-amber-700 text-white hover:bg-amber-800'
                             }`}
                         >
-                            <Crown size={13} />
-                            <span>إدارة الباقة والتجديد الآن</span>
+                            <Crown size={12} />
+                            <span>إدارة الباقة والتجديد</span>
                         </Link>
                     </div>
                 )}
 
                 {/* Super Admin Support Mode Bar */}
                 {!isPublicRoute && user?.isSuperAdmin && pathname !== '/super-admin' && (
-                    <div className="print:hidden bg-indigo-950 text-indigo-100 px-4 py-1.5 text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 border-b border-indigo-800">
+                    <div className="print:hidden bg-slate-900 text-slate-200 px-4 sm:px-6 py-1.5 text-[11px] font-medium flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
                         <div className="flex items-center gap-2">
-                            <Shield size={13} className="text-amber-300 shrink-0" />
+                            <Shield size={13} className="text-blue-400 shrink-0" />
                             <span>
-                                وضع مدير المنصة (Super Admin) — تتصفح حالياً:{' '}
-                                <strong className="text-white">{tenant?.name}</strong> ({tenant?.planNameAr})
+                                وضع مدير المنصة — تتصفح حالياً:{' '}
+                                <strong className="text-white font-semibold">{tenant?.name}</strong> ({tenant?.planNameAr})
                             </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                             <Link
                                 href="/super-admin"
-                                className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 py-0.5 rounded-md font-bold flex items-center gap-1"
+                                className="bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-0.5 rounded-md font-semibold flex items-center gap-1 transition-colors"
                             >
                                 <span>لوحة السوبر أدمن</span>
-                                <ArrowRight size={12} />
+                                <ArrowRight size={11} />
                             </Link>
                             <button
                                 type="button"
                                 onClick={handleExitSupportView}
-                                className="text-indigo-200 hover:text-white underline text-[10px]"
+                                className="text-slate-400 hover:text-white underline text-[11px]"
                             >
                                 العودة للافتراضي
                             </button>

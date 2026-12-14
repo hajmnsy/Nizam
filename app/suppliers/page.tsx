@@ -313,7 +313,7 @@ export default function SuppliersPage() {
     const grandAdvanceSDG = suppliers.reduce((sum, s) => sum + (s.advanceBalanceByCurrency?.SDG || 0), 0)
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
             <Navbar />
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
@@ -462,7 +462,7 @@ export default function SuppliersPage() {
                                                     )}
                                                     {(supplier.directCustomerTransfersSDG || 0) > 0 && (
                                                         <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200 font-mono">
-                                                            🔄 حوالات عملاء مباشرة: {(supplier.directCustomerTransfersSDG || 0).toLocaleString()} ج.س ({supplier.directTransfersCount || 0})
+                                                            حوالات عملاء مباشرة: {(supplier.directCustomerTransfersSDG || 0).toLocaleString()} ج.س ({supplier.directTransfersCount || 0})
                                                         </span>
                                                     )}
                                                 </td>
@@ -560,7 +560,7 @@ export default function SuppliersPage() {
                 {/* Factory Advance Deposit Modal */}
                 {showDepositModal && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto">
+                        <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Wallet className="text-emerald-600" size={24} />
@@ -767,7 +767,7 @@ export default function SuppliersPage() {
                 {/* Add Supplier Modal */}
                 {showAddModal && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative">
+                        <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-5 relative">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Users className="text-indigo-600" size={24} />
@@ -855,7 +855,7 @@ export default function SuppliersPage() {
                 {/* Edit Supplier Modal */}
                 {editingSupplier && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative">
+                        <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-5 relative">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Edit2 className="text-blue-600" size={24} />
@@ -943,7 +943,7 @@ export default function SuppliersPage() {
                 {/* Statement of Account Modal (كشف حساب المورد والمصنع التفصيلي) */}
                 {selectedSupplier && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-4xl bg-white rounded-3xl p-6 shadow-2xl space-y-6 relative max-h-[90vh] flex flex-col">
+                        <Card className="w-full max-w-4xl bg-white rounded-xl p-6 shadow-2xl space-y-6 relative max-h-[90vh] flex flex-col">
                             <div className="flex justify-between items-start border-b pb-4 shrink-0">
                                 <div>
                                     <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2">
@@ -1080,7 +1080,7 @@ export default function SuppliersPage() {
                                                         date: d.date || d.createdAt,
                                                         title:
                                                             d.sourceType === 'CUSTOMER_DIRECT_TRANSFER'
-                                                                ? `🔄 حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
+                                                                ? `حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
                                                                 : `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
                                                         saleId: d.saleId || null,
                                                         customerDepositId: d.customerDepositId || null,

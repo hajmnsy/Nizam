@@ -392,7 +392,7 @@ export default function BarcodeScannerModal({
                             </div>
 
                             <div className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-[11px] font-bold text-blue-900">
-                                <span>💡 وجّه الكاميرا نحو مربع الباركود (QR) على فاتورة العميل</span>
+                                <span>وجّه الكاميرا نحو مربع الباركود (QR) على فاتورة العميل</span>
                                 <button
                                     type="button"
                                     onClick={() => setMode('PHOTO')}
@@ -460,7 +460,7 @@ export default function BarcodeScannerModal({
                                 disabled={lookingUp || !manualCode.trim()}
                                 className="w-full h-11 bg-slate-900 hover:bg-blue-600 text-white font-black text-sm"
                             >
-                                {lookingUp ? 'جاري البحث...' : '🔍 فتح الفاتورة وتصحيح الاستلام'}
+                                {lookingUp ? 'جاري البحث...' : 'فتح الفاتورة وتصحيح الاستلام'}
                             </Button>
                         </form>
                     )}

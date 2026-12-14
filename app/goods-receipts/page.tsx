@@ -359,7 +359,7 @@ export default function GoodsReceiptsPage() {
             if (res.ok) {
                 setShowNewModal(false)
                 await loadAll(branchFilter)
-                alert(`✅ تم اعتماد سند الوارد المستلم #${data.receiptNumber} وإضافة الكميات الفعلية إلى مخزن (${data.warehouseBranch?.name || ''}) بنجاح!`)
+                alert(`تم اعتماد سند الوارد المستلم #${data.receiptNumber} وإضافة الكميات الفعلية إلى مخزن (${data.warehouseBranch?.name || ''}) بنجاح!`)
             } else {
                 alert(data.error || 'فشل تسجيل الوارد المستلم')
             }
@@ -417,7 +417,7 @@ export default function GoodsReceiptsPage() {
     }, [receipts, searchQuery])
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16 print:bg-white print:pb-0">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16 print:bg-white print:pb-0">
             <div className="print:hidden">
                 <Navbar />
             </div>
@@ -506,7 +506,7 @@ export default function GoodsReceiptsPage() {
                             {(summary.variancePurchasesCount || 0).toLocaleString()} <span className="text-xs font-sans">فاتورة</span>
                         </div>
                         <span className="text-[11px] font-black text-rose-700">
-                            ♻️ إجمالي الإسكراب / التالف: {(summary.totalScrapUnits || 0).toLocaleString()} قطعة
+                            إجمالي الإسكراب / التالف: {(summary.totalScrapUnits || 0).toLocaleString()} قطعة
                         </span>
                     </Card>
                 </div>
@@ -616,19 +616,19 @@ export default function GoodsReceiptsPage() {
                                                 </span>
                                                 {p.receiptStatus === 'RECEIVED' ? (
                                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                                        ✅ مطابق 100% ({p.receivedTotalQty}/{p.orderedTotalQty})
+                                                        مطابق 100% ({p.receivedTotalQty}/{p.orderedTotalQty})
                                                     </span>
                                                 ) : p.receiptStatus === 'VARIANCE' ? (
                                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300">
-                                                        ⚠️ يوجد فرق ({p.receivedTotalQty}/{p.orderedTotalQty})
+                                                        يوجد فرق ({p.receivedTotalQty}/{p.orderedTotalQty})
                                                     </span>
                                                 ) : p.receiptStatus === 'PARTIAL' ? (
                                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                                        🔄 استلام جزئي ({p.receivedTotalQty}/{p.orderedTotalQty})
+                                                        استلام جزئي ({p.receivedTotalQty}/{p.orderedTotalQty})
                                                     </span>
                                                 ) : (
                                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
-                                                        ⏳ لم يُستلم بالمخزن بعد (0/{p.orderedTotalQty})
+                                                        لم يُستلم بالمخزن بعد (0/{p.orderedTotalQty})
                                                     </span>
                                                 )}
                                             </div>
@@ -676,7 +676,7 @@ export default function GoodsReceiptsPage() {
                                                         <td className="p-3 text-center font-mono font-black">
                                                             {(it.scrapQuantity || 0) > 0 ? (
                                                                 <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px]">
-                                                                    ♻️ {it.scrapQuantity.toLocaleString()} إسكراب
+                                                                    {it.scrapQuantity.toLocaleString()} إسكراب
                                                                 </span>
                                                             ) : (
                                                                 <span className="text-slate-400">0</span>
@@ -693,7 +693,7 @@ export default function GoodsReceiptsPage() {
                                                         </td>
                                                         <td className="p-3 text-center">
                                                             {it.status === 'MATCHED' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">✓ مطابق</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">مطابق</span>
                                                             )}
                                                             {it.status === 'PENDING' && (
                                                                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-black">لم يُستلم</span>
@@ -811,7 +811,7 @@ export default function GoodsReceiptsPage() {
                                                                     <span className="text-emerald-700 font-black">+{it.receivedQuantity} سليم</span>
                                                                     {(it.scrapQuantity || 0) > 0 && (
                                                                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-black">
-                                                                            ♻️ {it.scrapQuantity} إسكراب
+                                                                            {it.scrapQuantity} إسكراب
                                                                         </span>
                                                                     )}
                                                                     {r.purchaseId && it.variance !== 0 && (
@@ -860,7 +860,7 @@ export default function GoodsReceiptsPage() {
             {/* New Goods Receipt Modal */}
             {showNewModal && (
                 <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in print:hidden">
-                    <Card className="w-full max-w-4xl bg-white rounded-3xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+                    <Card className="w-full max-w-4xl bg-white rounded-xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
                         <div className="flex justify-between items-center border-b pb-3">
                             <div>
                                 <h3 className="text-xl font-black text-slate-900 flex items-center gap-2">
@@ -886,7 +886,7 @@ export default function GoodsReceiptsPage() {
                                         mode === 'LINKED' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'
                                     }`}
                                 >
-                                    📋 ربط ومقارنة مع فاتورة مشتريات
+                                    ربط ومقارنة مع فاتورة مشتريات
                                 </button>
                                 <button
                                     type="button"
@@ -899,7 +899,7 @@ export default function GoodsReceiptsPage() {
                                         mode === 'DIRECT' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'
                                     }`}
                                 >
-                                    📦 وارد مباشر للمخزن (بدون فاتورة مشتريات)
+                                    وارد مباشر للمخزن (بدون فاتورة مشتريات)
                                 </button>
                             </div>
 
@@ -977,7 +977,7 @@ export default function GoodsReceiptsPage() {
                                     </span>
                                     {modalPreview.calculatedTons > 0 && (
                                         <span className="text-[11px] font-black font-mono bg-white border border-amber-300 text-amber-900 px-2.5 py-0.5 rounded-full">
-                                            ⚖️ الوزن الحسابي للأصناف: {modalPreview.calculatedTons.toFixed(3)} طن
+                                            الوزن الحسابي للأصناف: {modalPreview.calculatedTons.toFixed(3)} طن
                                         </span>
                                     )}
                                 </div>
@@ -1024,7 +1024,7 @@ export default function GoodsReceiptsPage() {
                                     <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-black font-mono">
                                         {modalPreview.landedCostPerTon > 0 && (
                                             <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-1 rounded-lg">
-                                                💰 تكلفة الترحيل الحقيقية للطن: {modalPreview.landedCostPerTon.toLocaleString()} ج.س / طن
+                                                تكلفة الترحيل الحقيقية للطن: {modalPreview.landedCostPerTon.toLocaleString()} ج.س / طن
                                             </span>
                                         )}
                                         {modalPreview.scaleDiffTons !== 0 && (
@@ -1033,7 +1033,7 @@ export default function GoodsReceiptsPage() {
                                                     ? 'bg-rose-100 text-rose-900 border-rose-300'
                                                     : 'bg-slate-100 text-slate-700 border-slate-300'
                                             }`}>
-                                                ⚖️ فرق الميزان عن الحسابي: {modalPreview.scaleDiffTons > 0 ? `+${modalPreview.scaleDiffTons}` : modalPreview.scaleDiffTons} طن
+                                                فرق الميزان عن الحسابي: {modalPreview.scaleDiffTons > 0 ? `+${modalPreview.scaleDiffTons}` : modalPreview.scaleDiffTons} طن
                                             </span>
                                         )}
                                     </div>
@@ -1140,7 +1140,7 @@ export default function GoodsReceiptsPage() {
                                                         {mode === 'LINKED' && (
                                                             <td className="p-2 text-center font-mono font-black">
                                                                 {cumDiff === 0 ? (
-                                                                    <span className="text-emerald-700">مطابق ✓</span>
+                                                                    <span className="text-emerald-700">مطابق </span>
                                                                 ) : cumDiff > 0 ? (
                                                                     <span className="text-rose-700">+{cumDiff} زيادة</span>
                                                                 ) : (
@@ -1187,14 +1187,14 @@ export default function GoodsReceiptsPage() {
                                 >
                                     <span>
                                         {modalPreview.hasOverage
-                                            ? '⚠️ تنبيه: الكمية المستلمة تتجاوز فاتورة المشتريات في بعض الأصناف (سيُعتمد المستلم الفعلي فقط بالمخزن وتُوثق الزيادة).'
+                                            ? 'تنبيه: الكمية المستلمة تتجاوز فاتورة المشتريات في بعض الأصناف (سيُعتمد المستلم الفعلي فقط بالمخزن وتُوثق الزيادة).'
                                             : modalPreview.hasShortage
-                                            ? '⏳ تنبيه: الكمية المستلمة أقل من فاتورة المشتريات (سيُعتمد المستلم الفعلي فقط بالمخزن وتُقيد الحالة كاستلام جزئي / عجز).'
-                                            : '✅ ممتاز! الكميات المستلمة مطابقة تماماً لفاتورة المشتريات.'}
+                                            ? 'تنبيه: الكمية المستلمة أقل من فاتورة المشتريات (سيُعتمد المستلم الفعلي فقط بالمخزن وتُقيد الحالة كاستلام جزئي / عجز).'
+                                            : 'ممتاز! الكميات المستلمة مطابقة تماماً لفاتورة المشتريات.'}
                                     </span>
                                     <span className="font-mono">
                                         سليم للمخزن: +{modalPreview.totalThisReceive.toLocaleString()} قطعة
-                                        {modalPreview.totalThisScrap > 0 && ` | ♻️ إسكراب (لا يدخل المخزن): ${modalPreview.totalThisScrap.toLocaleString()}`}
+                                        {modalPreview.totalThisScrap > 0 && ` | إسكراب (لا يدخل المخزن): ${modalPreview.totalThisScrap.toLocaleString()}`}
                                     </span>
                                 </div>
                             )}
@@ -1224,7 +1224,7 @@ export default function GoodsReceiptsPage() {
                                 >
                                     {saving
                                         ? 'جاري الاعتماد...'
-                                        : `✓ اعتماد فاتورة الاستلام (+${modalPreview.totalThisReceive} سليم${modalPreview.totalThisScrap > 0 ? ` | ${modalPreview.totalThisScrap} إسكراب` : ''})`}
+                                        : `اعتماد فاتورة الاستلام (+${modalPreview.totalThisReceive} سليم${modalPreview.totalThisScrap > 0 ? ` | ${modalPreview.totalThisScrap} إسكراب` : ''})`}
                                 </Button>
                             </div>
                         </form>

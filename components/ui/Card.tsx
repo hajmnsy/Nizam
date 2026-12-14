@@ -19,21 +19,21 @@ const Card: React.FC<CardProps> = ({
 }) => {
     const variants = {
         default:
-            'bg-white border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] rounded-2xl transition-colors duration-200 hover:border-slate-300',
+            'bg-white border border-gray-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] rounded-xl transition-colors duration-150',
         enterprise:
-            'bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] rounded-2xl transition-all duration-200 hover:border-slate-300 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05)]',
+            'bg-white border border-gray-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] rounded-xl transition-colors duration-150 hover:border-gray-300',
         glass:
-            'bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-[0_2px_8px_rgba(15,23,42,0.04)] rounded-2xl',
+            'bg-white border border-gray-200/80 shadow-[0_1px_3px_rgba(16,24,40,0.05)] rounded-xl',
         gradient:
-            'bg-gradient-to-br from-white via-white to-slate-50/90 border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] rounded-2xl transition-all duration-200 hover:border-slate-300',
+            'bg-white border border-gray-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] rounded-xl',
         glow:
-            'bg-slate-900 text-white border border-slate-800 shadow-lg rounded-2xl relative overflow-hidden'
+            'bg-slate-900 text-white border border-slate-800 shadow-sm rounded-xl relative overflow-hidden'
     }
 
     return (
         <div
             onClick={onClick}
-            className={`${!noPadding ? 'p-5 md:p-6' : ''} ${variants[variant]} ${onClick ? 'cursor-pointer' : ''} ${className}`}
+            className={`${!noPadding ? 'p-5' : ''} ${variants[variant]} ${onClick ? 'cursor-pointer' : ''} ${className}`}
             style={style}
         >
             {children}

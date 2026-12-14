@@ -1,14 +1,22 @@
 import './globals.css'
 import type { Metadata, Viewport } from 'next'
-import { Cairo } from 'next/font/google'
+import { IBM_Plex_Sans_Arabic, Inter } from 'next/font/google'
 import OfflineSyncBanner from '@/components/OfflineSyncBanner'
 import PWARegister from '@/components/PWARegister'
 import TenantProvider from '@/components/TenantProvider'
 
-const cairo = Cairo({
+const ibmArabic = IBM_Plex_Sans_Arabic({
     subsets: ['arabic', 'latin'],
-    weight: ['300', '400', '500', '600', '700', '800', '900'],
-    variable: '--font-cairo'
+    weight: ['300', '400', '500', '600', '700'],
+    variable: '--font-ibm-arabic',
+    display: 'swap'
+})
+
+const inter = Inter({
+    subsets: ['latin'],
+    weight: ['400', '500', '600', '700'],
+    variable: '--font-inter',
+    display: 'swap'
 })
 
 export const metadata: Metadata = {
@@ -19,7 +27,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-    themeColor: '#0f172a'
+    themeColor: '#ffffff'
 }
 
 export default function RootLayout({
@@ -28,12 +36,12 @@ export default function RootLayout({
     children: React.ReactNode
 }) {
     return (
-        <html lang="ar" dir="rtl" className={cairo.variable}>
+        <html lang="ar" dir="rtl" className={`${ibmArabic.variable} ${inter.variable}`}>
             <head>
                 <link rel="manifest" href="/manifest.json" />
-                <meta name="theme-color" content="#0f172a" />
+                <meta name="theme-color" content="#ffffff" />
             </head>
-            <body className={`${cairo.className} bg-slate-50 text-slate-900 antialiased selection:bg-indigo-500 selection:text-white`}>
+            <body className="font-sans bg-[#F6F8FA] text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
                 <PWARegister />
                 <OfflineSyncBanner />
                 <TenantProvider>{children}</TenantProvider>

@@ -126,8 +126,8 @@ export default function StocktakePage() {
                 await loadAll()
                 alert(
                     action === 'SUBMIT_FOR_APPROVAL'
-                        ? '✅ تم إرسال جلسة الجرد لاعتماد المدير بنجاح!'
-                        : '✅ تم حفظ كميات الجرد كمسودة بنجاح!'
+                        ? 'تم إرسال جلسة الجرد لاعتماد المدير بنجاح!'
+                        : 'تم حفظ كميات الجرد كمسودة بنجاح!'
                 )
             } else {
                 alert(data.error || 'فشل حفظ الجرد')
@@ -156,7 +156,7 @@ export default function StocktakePage() {
             if (res.ok) {
                 openSession(data)
                 await loadAll()
-                alert(action === 'APPROVE' ? '✅ تم اعتماد الجرد وتحديث أرصدة المخزن بنجاح!' : 'تم رفض الجلسة')
+                alert(action === 'APPROVE' ? 'تم اعتماد الجرد وتحديث أرصدة المخزن بنجاح!' : 'تم رفض الجلسة')
             } else {
                 alert(data.error || 'فشل الإجراء')
             }
@@ -238,7 +238,7 @@ export default function StocktakePage() {
     }, [lowStockAlerts, lowSearch])
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
                 {/* Header */}
@@ -284,7 +284,7 @@ export default function StocktakePage() {
                             activeTab === 'SESSIONS' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-200'
                         }`}
                     >
-                        📋 جلسات الجرد المخزني ({sessions.length})
+                        جلسات الجرد المخزني ({sessions.length})
                     </button>
                     <button
                         type="button"
@@ -333,7 +333,7 @@ export default function StocktakePage() {
                                                 }`}
                                             >
                                                 {s.status === 'APPROVED'
-                                                    ? 'معتمدة ✓'
+                                                    ? 'معتمدة '
                                                     : s.status === 'PENDING_APPROVAL'
                                                     ? 'بانتظار الاعتماد'
                                                     : s.status === 'REJECTED'
@@ -366,11 +366,11 @@ export default function StocktakePage() {
                         {/* Right: Active Session Detail */}
                         <div className="lg:col-span-8">
                             {!selectedSession ? (
-                                <Card className="p-12 text-center text-slate-400 text-sm font-bold rounded-3xl">
+                                <Card className="p-12 text-center text-slate-400 text-sm font-bold rounded-xl">
                                     اختر جلسة جرد من القائمة أو ابدأ جلسة جديدة لإدخال الكميات الفعلية.
                                 </Card>
                             ) : (
-                                <Card className="p-5 rounded-3xl bg-white border border-slate-200 space-y-4">
+                                <Card className="p-5 rounded-xl bg-white border border-slate-200 space-y-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
                                         <div>
                                             <h2 className="text-lg font-black text-slate-900">
@@ -518,7 +518,7 @@ export default function StocktakePage() {
                 ) : (
                     /* Tab 2: Smart Low-Stock Alerts & Min-Stock Configuration */
                     <div className="space-y-6">
-                        <Card className="p-5 rounded-3xl bg-white border border-amber-200 space-y-4">
+                        <Card className="p-5 rounded-xl bg-white border border-amber-200 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h2 className="text-lg font-black text-amber-900 flex items-center gap-2">
@@ -554,7 +554,7 @@ export default function StocktakePage() {
                                         {filteredLowAlerts.length === 0 ? (
                                             <tr>
                                                 <td colSpan={5} className="p-8 text-center text-emerald-700">
-                                                    جميع الأصناف فوق الحد الأدنى 🎉
+                                                    جميع الأصناف فوق الحد الأدنى 
                                                 </td>
                                             </tr>
                                         ) : (
@@ -602,7 +602,7 @@ export default function StocktakePage() {
                         </Card>
 
                         {/* Quick MinStock Configuration Table */}
-                        <Card className="p-5 rounded-3xl bg-white border border-slate-200 space-y-3">
+                        <Card className="p-5 rounded-xl bg-white border border-slate-200 space-y-3">
                             <h3 className="text-sm font-black text-slate-800">ضبط الحد الأدنى للتنبيه (Min Stock) لكل صنف:</h3>
                             <div className="overflow-x-auto max-h-80 border border-slate-200 rounded-2xl">
                                 <table className="w-full text-right border-collapse text-xs">

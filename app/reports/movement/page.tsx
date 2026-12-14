@@ -154,7 +154,7 @@ export default function CashFlowMovement() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 print:bg-white print:min-h-0 print:m-0 print:p-0">
+        <main className="min-h-screen bg-[#f6f8fa] print:bg-white print:min-h-0 print:m-0 print:p-0">
             <div className="print:hidden">
                 <Navbar />
             </div>

@@ -427,7 +427,7 @@ export default function CustomersPage() {
         e.preventDefault()
         if (!formData.name.trim()) return alert('الرجاء إدخال اسم العميل')
         if (initHasBlockingDup) {
-            return alert('⛔ يوجد إشعار مكرر — يرجى مراجعته قبل الحفظ!')
+            return alert('يوجد إشعار مكرر — يرجى مراجعته قبل الحفظ!')
         }
 
         const effectiveInitAmount =
@@ -443,7 +443,7 @@ export default function CustomersPage() {
         if (effectiveInitAmount > 0 && formData.depositPaymentMethod === 'BANK') {
             const missingSup = initTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
             if (missingSup) {
-                return alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد المورد المستفيد أولاً!')
+                return alert('اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد المورد المستفيد أولاً!')
             }
         }
 
@@ -565,7 +565,7 @@ export default function CustomersPage() {
         e.preventDefault()
         if (!depositModalCustomer) return
         if (depositHasBlockingDup) {
-            return alert('⛔ يوجد إشعار مكرر بنفس التاريخ! يرجى تصحيح رقم الإشعار أولاً.')
+            return alert('يوجد إشعار مكرر بنفس التاريخ! يرجى تصحيح رقم الإشعار أولاً.')
         }
 
         const effectiveAmount =
@@ -585,7 +585,7 @@ export default function CustomersPage() {
         if (depositData.paymentMethod === 'BANK') {
             const missingSup = depositTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
             if (missingSup) {
-                return alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى اختيار المورد المستفيد أولاً!')
+                return alert('اخترت "تحويل مباشر لحساب مورد" — يرجى اختيار المورد المستفيد أولاً!')
             }
             if (
                 depositTransfers.length > 1 &&
@@ -594,7 +594,7 @@ export default function CustomersPage() {
                 Math.abs((parseFloat(depositData.amount) || 0) - depositTransfersSum) > 0.01
             ) {
                 return alert(
-                    `⛔ مجموع الإشعارات المدخلة (${depositTransfersSum.toLocaleString()}) لا يطابق مبلغ التوريدة المدخل بالأعلى (${(parseFloat(depositData.amount) || 0).toLocaleString()}). يرجى مطابقة المبلغ أو النقر على زر اعتماد مجموع الإشعارات.`
+                    `مجموع الإشعارات المدخلة (${depositTransfersSum.toLocaleString()}) لا يطابق مبلغ التوريدة المدخل بالأعلى (${(parseFloat(depositData.amount) || 0).toLocaleString()}). يرجى مطابقة المبلغ أو النقر على زر اعتماد مجموع الإشعارات.`
                 )
             }
         }
@@ -696,7 +696,7 @@ export default function CustomersPage() {
         if (check.error) {
             return (
                 <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-1 rounded-lg">
-                    ⚠️ {check.error}
+                    {check.error}
                 </div>
             )
         }
@@ -704,7 +704,7 @@ export default function CustomersPage() {
             return (
                 <div className="bg-rose-100 border border-rose-400 text-rose-900 rounded-lg p-2 text-[11px] font-black flex items-center gap-1.5">
                     <AlertTriangle size={14} className="text-rose-700 shrink-0" />
-                    <span>⛔ تم إدخال نفس آخر 5 أرقام ({check.normalizedRef}) بتاريخ ({check.receiptDate}) مرتين داخل هذه التوريدة!</span>
+                    <span>تم إدخال نفس آخر 5 أرقام ({check.normalizedRef}) بتاريخ ({check.receiptDate}) مرتين داخل هذه التوريدة!</span>
                 </div>
             )
         }
@@ -715,7 +715,7 @@ export default function CustomersPage() {
                     <div className="flex items-center justify-between gap-2 font-black flex-wrap">
                         <span className="flex items-center gap-1.5">
                             <AlertTriangle size={14} />
-                            <span>🚨 إشعار مكرر بتاريخ ({ex.receiptDate}) — ({ex.normalizedRef})!</span>
+                            <span>إشعار مكرر بتاريخ ({ex.receiptDate}) — ({ex.normalizedRef})!</span>
                         </span>
                         {ex.saleId && (
                             <Link
@@ -743,7 +743,7 @@ export default function CustomersPage() {
                     <div className="flex items-center gap-1.5">
                         <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
                         <span>
-                            ✓ إشعار سليم لتاريخ ({check.receiptDate}) — ({check.normalizedRef})
+                            إشعار سليم لتاريخ ({check.receiptDate}) — ({check.normalizedRef})
                         </span>
                     </div>
                     {check.usedOnDifferentDay && check.previousDayReceipt && (
@@ -852,7 +852,7 @@ export default function CustomersPage() {
                                                         : 'text-slate-600 hover:bg-white'
                                                 }`}
                                             >
-                                                🏢 حساب الشركة
+                                                حساب الشركة
                                             </button>
                                             <button
                                                 type="button"
@@ -863,7 +863,7 @@ export default function CustomersPage() {
                                                         : 'text-purple-800 hover:bg-purple-100'
                                                 }`}
                                             >
-                                                🏭 حساب مورد لنا
+                                                حساب مورد لنا
                                             </button>
                                         </div>
                                         {rows.length > 1 && (
@@ -1046,7 +1046,7 @@ export default function CustomersPage() {
     }
 
     const renderPaymentMethodLabel = (s: any) => {
-        if (s.paymentMethod === 'CUSTOMER_BALANCE') return '💳 خصم من رصيد العميل'
+        if (s.paymentMethod === 'CUSTOMER_BALANCE') return 'خصم من رصيد العميل'
         if (s.paymentMethod === 'BANK') {
             return `تحويل بنكي (${s.bankName || 'بنك'}${s.bankRef ? ` - إشعار #${s.bankRef}` : ''})`
         }
@@ -1063,7 +1063,7 @@ export default function CustomersPage() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
             <Navbar />
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
@@ -1328,7 +1328,7 @@ export default function CustomersPage() {
                 {/* Add Customer Modal */}
                 {showAddModal && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-2xl bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
+                        <Card className="w-full max-w-2xl bg-white rounded-xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Users className="text-emerald-600" size={24} />
@@ -1566,7 +1566,7 @@ export default function CustomersPage() {
                                         disabled={saving || initHasBlockingDup}
                                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md disabled:opacity-50"
                                     >
-                                        {saving ? 'جاري الحفظ...' : initHasBlockingDup ? '⛔ إشعار مكرر' : 'حفظ العميل'}
+                                        {saving ? 'جاري الحفظ...' : initHasBlockingDup ? 'إشعار مكرر' : 'حفظ العميل'}
                                     </Button>
                                 </div>
                             </form>
@@ -1577,7 +1577,7 @@ export default function CustomersPage() {
                 {/* Edit Customer Modal */}
                 {editingCustomer && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-5 relative">
+                        <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-5 relative">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                     <Edit2 className="text-blue-600" size={24} />
@@ -1679,7 +1679,7 @@ export default function CustomersPage() {
                 {/* Add Deposit Modal (توريدة / إيداع لعميل — متعدد الإشعارات + فحص + تحويل مباشر لمورد + تاريخ السداد + الحساب المستلم) */}
                 {depositModalCustomer && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-2xl bg-white rounded-3xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+                        <Card className="w-full max-w-2xl bg-white rounded-xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
                             <div className="flex justify-between items-center border-b pb-3">
                                 <div>
                                     <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
@@ -1901,7 +1901,7 @@ export default function CustomersPage() {
                                         disabled={savingDeposit || depositHasBlockingDup}
                                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md disabled:opacity-50"
                                     >
-                                        {savingDeposit ? 'جاري التسجيل...' : depositHasBlockingDup ? '⛔ إشعار مكرر — لا يمكن الحفظ' : 'تأكيد الإيداع'}
+                                        {savingDeposit ? 'جاري التسجيل...' : depositHasBlockingDup ? 'إشعار مكرر — لا يمكن الحفظ' : 'تأكيد الإيداع'}
                                     </Button>
                                 </div>
                             </form>
@@ -1912,7 +1912,7 @@ export default function CustomersPage() {
                 {/* Statement of Account Modal (كشف حساب العميل التفصيلي) */}
                 {selectedCustomer && (
                     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-5xl bg-white rounded-3xl p-6 shadow-2xl space-y-6 relative max-h-[92vh] flex flex-col">
+                        <Card className="w-full max-w-5xl bg-white rounded-xl p-6 shadow-2xl space-y-6 relative max-h-[92vh] flex flex-col">
                             <div className="flex justify-between items-start border-b pb-4 shrink-0">
                                 <div>
                                     <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2">
@@ -2154,8 +2154,8 @@ export default function CustomersPage() {
                                                                                 }`}
                                                                             >
                                                                                 {tr.destinationType === 'SUPPLIER'
-                                                                                    ? `🏭 لمورد (${tr.supplierName || tr.recipient || 'مورد'})`
-                                                                                    : `🏢 ${tr.recipient || 'حساب الشركة'}`}{' '}
+                                                                                    ? `لمورد (${tr.supplierName || tr.recipient || 'مورد'})`
+                                                                                    : `${tr.recipient || 'حساب الشركة'}`}{' '}
                                                                                 — {tr.bank}
                                                                                 {tr.ref ? ` #${tr.ref}` : ''}
                                                                                 {tr.amount ? ` (${Number(tr.amount).toLocaleString()})` : ''}
@@ -2168,12 +2168,12 @@ export default function CustomersPage() {
                                                                             </span>
                                                                             {item.supplierName && (
                                                                                 <span className="text-[10px] font-black text-purple-900 bg-purple-100 border border-purple-300 px-2 py-0.5 rounded">
-                                                                                    🏭 تحويل مباشر للمورد: {item.supplierName}
+                                                                                    تحويل مباشر للمورد: {item.supplierName}
                                                                                 </span>
                                                                             )}
                                                                             {!item.supplierName && item.recipientAccount && (
                                                                                 <span className="text-[10px] font-black text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
-                                                                                    🏦 المستلم: {item.recipientAccount}
+                                                                                    المستلم: {item.recipientAccount}
                                                                                 </span>
                                                                             )}
                                                                         </>

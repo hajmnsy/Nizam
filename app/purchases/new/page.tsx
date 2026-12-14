@@ -226,7 +226,7 @@ export default function NewPurchase() {
     }
 
     if (loading) return (
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <main className="min-h-screen bg-[#f6f8fa] flex items-center justify-center">
             <Loader2 className="animate-spin text-purple-500" size={48} />
         </main>
     )
@@ -244,7 +244,7 @@ export default function NewPurchase() {
     )
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-20 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-20 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 max-w-6xl animate-fade-in space-y-6">
                 
@@ -270,7 +270,7 @@ export default function NewPurchase() {
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     {/* Section 1: Factory / Supplier & Advance Deposits Banner */}
-                    <Card className="p-5 border border-slate-200 shadow-sm rounded-3xl bg-white space-y-4">
+                    <Card className="p-5 border border-slate-200 shadow-sm rounded-xl bg-white space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
                                 <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1.5">
@@ -285,7 +285,7 @@ export default function NewPurchase() {
                                     <option value="">-- مورد عام / جديد --</option>
                                     {suppliersList.map(s => (
                                         <option key={s.id} value={s.id}>
-                                            🏢 {s.name} {s.company ? `(${s.company})` : ''}
+                                            {s.name} {s.company ? `(${s.company})` : ''}
                                         </option>
                                     ))}
                                 </select>
@@ -366,7 +366,7 @@ export default function NewPurchase() {
                     </Card>
 
                     {/* Section 2: Currency & Payment Method */}
-                    <Card className="p-5 border border-slate-200 shadow-sm rounded-3xl bg-white space-y-4">
+                    <Card className="p-5 border border-slate-200 shadow-sm rounded-xl bg-white space-y-4">
                         <h3 className="text-sm font-black text-slate-800 border-b pb-2 flex items-center gap-2">
                             <DollarSign className="text-emerald-600" size={18} />
                             <span>عملة الشراء وطريقة السداد / الخصم:</span>
@@ -380,9 +380,9 @@ export default function NewPurchase() {
                                     onChange={(e) => setCurrency(e.target.value)}
                                     className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-black text-sm bg-slate-50 focus:bg-white outline-none"
                                 >
-                                    <option value="USD">🇺🇸 دولار أمريكي (USD $)</option>
-                                    <option value="AED">🇦🇪 درهم إماراتي (AED د.إ)</option>
-                                    <option value="SDG">🇸🇩 جنيه سوداني (SDG ج.س)</option>
+                                    <option value="USD">دولار أمريكي (USD $)</option>
+                                    <option value="AED">درهم إماراتي (AED د.إ)</option>
+                                    <option value="SDG">جنيه سوداني (SDG ج.س)</option>
                                 </select>
                             </div>
 
@@ -408,11 +408,11 @@ export default function NewPurchase() {
                                     onChange={(e: any) => setPaymentMethod(e.target.value)}
                                     className="w-full border border-slate-200 rounded-xl px-3 py-2.5 font-black text-sm bg-purple-50 text-purple-900 border-purple-200 focus:bg-white outline-none"
                                 >
-                                    <option value="DEPOSIT_DEDUCTION">🏦 خصم من رصيدنا المودع مسبقاً لدى المصنع</option>
-                                    <option value="BANK">💳 تحويل بنكي من حسابنا في البنك</option>
-                                    <option value="CHEQUE">📝 شيك مصرفي</option>
-                                    <option value="CASH">💵 كاش (نقداً)</option>
-                                    <option value="CREDIT">⏳ آجل (على الحساب)</option>
+                                    <option value="DEPOSIT_DEDUCTION">خصم من رصيدنا المودع مسبقاً لدى المصنع</option>
+                                    <option value="BANK">تحويل بنكي من حسابنا في البنك</option>
+                                    <option value="CHEQUE">شيك مصرفي</option>
+                                    <option value="CASH">كاش (نقداً)</option>
+                                    <option value="CREDIT">آجل (على الحساب)</option>
                                 </select>
                             </div>
                         </div>
@@ -498,7 +498,7 @@ export default function NewPurchase() {
                     </Card>
 
                     {/* Section 3: Items Table & Pricing */}
-                    <Card className="p-0 overflow-hidden border border-slate-200 shadow-sm rounded-3xl bg-white">
+                    <Card className="p-0 overflow-hidden border border-slate-200 shadow-sm rounded-xl bg-white">
                         <div className="p-4 bg-slate-100/80 border-b border-slate-200 flex justify-between items-center">
                             <h2 className="font-black text-slate-800 text-sm flex items-center gap-2">
                                 <Package size={18} className="text-purple-600" />
@@ -612,7 +612,7 @@ export default function NewPurchase() {
                     </Card>
 
                     {/* Section 4: Totals & Submit */}
-                    <div className="bg-white p-6 rounded-3xl shadow-xl border border-slate-200 flex flex-col md:flex-row justify-between items-center gap-6 sticky bottom-4 z-20">
+                    <div className="bg-white p-6 rounded-xl shadow-xl border border-slate-200 flex flex-col md:flex-row justify-between items-center gap-6 sticky bottom-4 z-20">
                         <div className="flex flex-wrap items-center gap-6">
                             <div>
                                 <p className="text-xs font-bold text-slate-400 mb-0.5">إجمالي الشحنة بالعملة:</p>
@@ -634,7 +634,7 @@ export default function NewPurchase() {
                                 <div className="border-r pr-6 border-slate-200">
                                     <p className="text-xs font-bold text-slate-400 mb-0.5">الوزن الإجمالي للشحنة:</p>
                                     <p className="text-xl font-black text-amber-700 font-mono">
-                                        ⚖️ {purchaseTotalTons.toFixed(3)} <span className="text-xs font-sans font-bold">طن</span>
+                                        {purchaseTotalTons.toFixed(3)} <span className="text-xs font-sans font-bold">طن</span>
                                     </p>
                                 </div>
                             )}

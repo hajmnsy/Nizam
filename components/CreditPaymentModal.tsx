@@ -681,8 +681,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <span>
                                                     {paymentPreview.isFull
-                                                        ? `✅ تصفية كاملة للمتبقي ($${Number(valuation.remainingUSD.toFixed(2))} بسعر ${liveCalc.effectiveRate.toLocaleString()})`
-                                                        : `📊 هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد $${paymentPreview.settledFX} بسعر اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
+                                                        ? `تصفية كاملة للمتبقي ($${Number(valuation.remainingUSD.toFixed(2))} بسعر ${liveCalc.effectiveRate.toLocaleString()})`
+                                                        : `هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد $${paymentPreview.settledFX} بسعر اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
                                                 </span>
                                                 <span className="font-mono font-black">
                                                     {paymentPreview.isFull
@@ -694,8 +694,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <span>
                                                     {paymentPreview.isFull
-                                                        ? `✅ تصفية كاملة للمتبقي (${Number(valuation.remainingAED.toFixed(2))} د.إ بسعر ${liveCalc.effectiveRate.toLocaleString()})`
-                                                        : `📊 هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد ${paymentPreview.settledFX} د.إ بسعر الدرهم اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
+                                                        ? `تصفية كاملة للمتبقي (${Number(valuation.remainingAED.toFixed(2))} د.إ بسعر ${liveCalc.effectiveRate.toLocaleString()})`
+                                                        : `هذه الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س) تُسدّد ${paymentPreview.settledFX} د.إ بسعر الدرهم اليوم (${liveCalc.effectiveRate.toLocaleString()})`}
                                                 </span>
                                                 <span className="font-mono font-black">
                                                     {paymentPreview.isFull
@@ -707,8 +707,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <span>
                                                     {paymentPreview.isFull
-                                                        ? '✅ تصفية كاملة لجميع الأصناف المتبقية بسعر اليوم'
-                                                        : `📊 هذه الدفعة تغطي ${paymentPreview.settledPct}% من المتبقي بسعر اليوم`}
+                                                        ? 'تصفية كاملة لجميع الأصناف المتبقية بسعر اليوم'
+                                                        : `هذه الدفعة تغطي ${paymentPreview.settledPct}% من المتبقي بسعر اليوم`}
                                                 </span>
                                                 <span className="font-mono font-black">
                                                     {paymentPreview.isFull
@@ -718,7 +718,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             </div>
                                         ) : (
                                             <div className="flex justify-between">
-                                                <span>{paymentPreview.isFull ? '✅ تصفية كاملة للفاتورة' : 'دفعة جزئية'}</span>
+                                                <span>{paymentPreview.isFull ? 'تصفية كاملة للفاتورة' : 'دفعة جزئية'}</span>
                                                 <span className="font-mono font-black">
                                                     المتبقي بعد الدفع: {paymentPreview.nextRemSDG.toLocaleString()} ج.س
                                                 </span>
@@ -727,7 +727,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
 
                                         {paymentPreview.surplusSDG > 0 && (
                                             <div className="text-indigo-700 font-black text-[11px] pt-1 border-t border-emerald-200">
-                                                ✨ يوجد فائض سداد دائن للعميل بقيمة +{paymentPreview.surplusSDG.toLocaleString()} ج.س
+                                                يوجد فائض سداد دائن للعميل بقيمة +{paymentPreview.surplusSDG.toLocaleString()} ج.س
                                             </div>
                                         )}
                                     </div>
@@ -785,7 +785,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                             : 'text-slate-600 hover:bg-slate-100'
                                                     }`}
                                                 >
-                                                    🏢 حساب الشركة
+                                                    حساب الشركة
                                                 </button>
                                                 <button
                                                     type="button"
@@ -796,7 +796,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                             : 'text-purple-800 hover:bg-purple-50'
                                                     }`}
                                                 >
-                                                    🏭 حساب مورد مباشرة
+                                                    حساب مورد مباشرة
                                                 </button>
                                             </div>
                                         </div>
@@ -869,7 +869,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             <div className="bg-rose-600 text-white p-2 rounded-lg font-black flex items-center gap-1.5 text-[11px]">
                                                 <AlertTriangle size={14} className="shrink-0" />
                                                 <span>
-                                                    🚨 إشعار مكرر اليوم ({receiptCheck.normalizedRef}) — مسجّل في فاتورة #{receiptCheck.existingReceipt?.invoiceNumber || receiptCheck.existingReceipt?.saleId}!
+                                                    إشعار مكرر اليوم ({receiptCheck.normalizedRef}) — مسجّل في فاتورة #{receiptCheck.existingReceipt?.invoiceNumber || receiptCheck.existingReceipt?.saleId}!
                                                 </span>
                                             </div>
                                         )}
@@ -891,7 +891,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
 
                             {errorMessage && (
                                 <div className="bg-rose-600 text-white p-2.5 rounded-xl font-bold text-xs">
-                                    ⛔ {errorMessage}
+                                    {errorMessage}
                                 </div>
                             )}
                         </>
@@ -914,11 +914,11 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                             {submitting
                                 ? 'جاري تسجيل الدفعة...'
                                 : isDupBlocked
-                                ? '⛔ إشعار بنكي مكرر'
+                                ? 'إشعار بنكي مكرر'
                                 : paymentPreview?.isFull
-                                ? `✓ تصفية كاملة (${paymentPreview.amountSDG.toLocaleString()} ج.س)`
+                                ? `تصفية كاملة (${paymentPreview.amountSDG.toLocaleString()} ج.س)`
                                 : paymentPreview
-                                ? `✓ اعتماد الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س)`
+                                ? `اعتماد الدفعة (${paymentPreview.amountSDG.toLocaleString()} ج.س)`
                                 : 'حفظ الدفعة'}
                         </Button>
                     </div>

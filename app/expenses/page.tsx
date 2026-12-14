@@ -38,11 +38,11 @@ interface Supplier {
 }
 
 const CATEGORIES = [
-    { id: 'سداد موردين', label: '💳 سداد موردين', color: 'bg-indigo-100 text-indigo-800 font-bold border border-indigo-200' },
+    { id: 'سداد موردين', label: 'سداد موردين', color: 'bg-indigo-100 text-indigo-800 font-bold border border-indigo-200' },
     { id: 'توريدات', label: 'توريدات', color: 'bg-emerald-100 text-emerald-700' },
     { id: 'مشتريات', label: 'مشتريات', color: 'bg-teal-100 text-teal-700' },
     { id: 'عتالة وترحيل', label: 'عتالة وترحيل', color: 'bg-blue-100 text-blue-700' },
-    { id: 'النثريات', label: '🎁 النثريات', color: 'bg-amber-100 text-amber-800 font-bold border border-amber-200' },
+    { id: 'النثريات', label: 'النثريات', color: 'bg-amber-100 text-amber-800 font-bold border border-amber-200' },
     { id: 'عام', label: 'عام', color: 'bg-indigo-100 text-indigo-600' },
     { id: 'الفطور', label: 'الفطور', color: 'bg-rose-100 text-rose-700' },
     { id: 'صدقة', label: 'صدقة', color: 'bg-purple-100 text-purple-700' },
@@ -214,7 +214,7 @@ export default function ExpensesPage() {
     if (loading) return <div className="p-8 text-center text-gray-500">جاري التحميل...</div>
 
     return (
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
             <div className="container mx-auto p-4 max-w-6xl animate-fade-in-up">
                 {/* Header */}
@@ -317,13 +317,13 @@ export default function ExpensesPage() {
                             {newExpense.category === 'النثريات' && (
                                 <div className="animate-fade-in-up bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5">
                                     <div className="text-[11px] font-bold text-amber-900">
-                                        🎁 نثريات سائقي العربات أو أوفرتايم وحوافز الموظفين (لا تُخصم من الراتب الشهري):
+                                        نثريات سائقي العربات أو أوفرتايم وحوافز الموظفين (لا تُخصم من الراتب الشهري):
                                     </div>
                                     <div className="flex flex-wrap gap-1.5">
                                         {[
-                                            { label: '⏱️ أوفرتايم موظف', prefix: 'أوفرتايم (عمل إضافي)' },
-                                            { label: '🏆 حافز / مكافأة موظف', prefix: 'حافز / مكافأة' },
-                                            { label: '🚚 نثرية سائق عربة', prefix: 'نثرية سائق عربة' }
+                                            { label: 'أوفرتايم موظف', prefix: 'أوفرتايم (عمل إضافي)' },
+                                            { label: 'حافز / مكافأة موظف', prefix: 'حافز / مكافأة' },
+                                            { label: 'نثرية سائق عربة', prefix: 'نثرية سائق عربة' }
                                         ].map(preset => (
                                             <button
                                                 key={preset.prefix}
@@ -408,7 +408,7 @@ export default function ExpensesPage() {
                                         <option value="">-- اختر المورد --</option>
                                         {suppliers.map(sup => (
                                             <option key={sup.id} value={sup.id}>
-                                                🏢 {sup.name} {sup.company ? `(${sup.company})` : ''} - مستحق: {sup.remainingBalance?.toLocaleString()} ج.س
+                                                {sup.name} {sup.company ? `(${sup.company})` : ''} - مستحق: {sup.remainingBalance?.toLocaleString()} ج.س
                                             </option>
                                         ))}
                                     </select>
@@ -422,14 +422,14 @@ export default function ExpensesPage() {
                                         onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'CASH' })}
                                         className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'CASH' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
                                     >
-                                        💵 نقداً (كاش)
+                                        نقداً (كاش)
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'BANK' })}
                                         className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'BANK' ? 'bg-blue-600 text-white border-blue-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
                                     >
-                                        🏦 تحويل بنكي (بنكك)
+                                        تحويل بنكي (بنكك)
                                     </button>
                                 </div>
                             </div>

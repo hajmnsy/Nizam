@@ -78,7 +78,7 @@ export default function PWARegister() {
     return (
         <div className="fixed bottom-4 left-4 z-50 print:hidden animate-slide-up">
             <div className="bg-slate-900 text-white border border-slate-700 shadow-2xl rounded-2xl p-3 sm:p-4 flex items-center gap-3 max-w-sm">
-                <div className="text-2xl">📲</div>
+                <div className="text-2xl"></div>
                 <div className="flex-1">
                     <div className="font-bold text-xs sm:text-sm">تثبيت تطبيق الجودة</div>
                     <div className="text-[11px] text-slate-400">لفتح النظام والبيع بدون إنترنت في أي وقت</div>

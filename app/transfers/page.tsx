@@ -245,12 +245,12 @@ export default function StockTransfersPage() {
                 await loadAll(branchFilter, statusFilter)
                 const costNote =
                     Number(data.transportCost || 0) > 0 && data.expenseId
-                        ? `\n💵 وتم قيد أجرة الترحيل والعتالة (${Number(data.transportCost).toLocaleString()} ج.س) تلقائياً في المنصرفات تحت بند «عتالة وترحيل».`
+                        ? `\nوتم قيد أجرة الترحيل والعتالة (${Number(data.transportCost).toLocaleString()} ج.س) تلقائياً في المنصرفات تحت بند «عتالة وترحيل».`
                         : ''
                 alert(
                     (executionMode === 'IMMEDIATE'
-                        ? `✅ تم اعتماد التحويل المخزني #${data.transferNumber} وتحديث رصيد المخزنين فوراً!`
-                        : `🚚 تم تسجيل خروج التحويل #${data.transferNumber} (قيد الطريق) وخصمه من ${data.fromBranch?.name} بانتظار تأكيد الاستلام في ${data.toBranch?.name}.`) +
+                        ? `تم اعتماد التحويل المخزني #${data.transferNumber} وتحديث رصيد المخزنين فوراً!`
+                        : `تم تسجيل خروج التحويل #${data.transferNumber} (قيد الطريق) وخصمه من ${data.fromBranch?.name} بانتظار تأكيد الاستلام في ${data.toBranch?.name}.`) +
                         costNote
                 )
             } else {
@@ -324,7 +324,7 @@ export default function StockTransfersPage() {
     }, [transfers, searchQuery])
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16 print:bg-white print:pb-0">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16 print:bg-white print:pb-0">
             <div className="print:hidden">
                 <Navbar />
             </div>
@@ -531,7 +531,7 @@ export default function StockTransfersPage() {
                                                 {tr.driverName && <div className="text-[10px]">السائق: {tr.driverName}</div>}
                                                 {Number(tr.transportCost || 0) > 0 && (
                                                     <div className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[10px] font-black font-mono">
-                                                        <span>🚚 {Number(tr.transportCost).toLocaleString()} ج.س</span>
+                                                        <span>{Number(tr.transportCost).toLocaleString()} ج.س</span>
                                                         <span className="font-sans text-[9px] text-blue-700">
                                                             ({tr.paymentMethod === 'BANK' ? `بنكك${tr.bankRef ? ` #${tr.bankRef}` : ''}` : 'كاش'})
                                                         </span>
@@ -550,7 +550,7 @@ export default function StockTransfersPage() {
                                                 {tr.status === 'COMPLETED' ? (
                                                     <div className="flex flex-col items-center gap-0.5">
                                                         <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-black">
-                                                            ✓ مكتمل ومستلم
+                                                            مكتمل ومستلم
                                                         </span>
                                                         {tr.receivedBy && (
                                                             <span className="text-[10px] text-slate-500">{tr.receivedBy}</span>
@@ -559,14 +559,14 @@ export default function StockTransfersPage() {
                                                 ) : (
                                                     <div className="flex flex-col items-center gap-1">
                                                         <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
-                                                            🚚 قيد الطريق
+                                                            قيد الطريق
                                                         </span>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleConfirmReceive(tr)}
                                                             className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-2xs"
                                                         >
-                                                            ✓ تأكيد الاستلام بالمخزن
+                                                            تأكيد الاستلام بالمخزن
                                                         </button>
                                                     </div>
                                                 )}
@@ -606,7 +606,7 @@ export default function StockTransfersPage() {
             {/* New Transfer Modal */}
             {showNewModal && (
                 <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in print:hidden">
-                    <Card className="w-full max-w-4xl bg-white rounded-3xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+                    <Card className="w-full max-w-4xl bg-white rounded-xl p-6 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
                         <div className="flex justify-between items-center border-b pb-3">
                             <div>
                                 <h3 className="text-xl font-black text-slate-900 flex items-center gap-2">
@@ -686,7 +686,7 @@ export default function StockTransfersPage() {
                                         executionMode === 'IMMEDIATE' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'
                                     }`}
                                 >
-                                    ⚡ اعتماد ونقل فوري للمخزنين
+                                    اعتماد ونقل فوري للمخزنين
                                 </button>
                                 <button
                                     type="button"
@@ -695,7 +695,7 @@ export default function StockTransfersPage() {
                                         executionMode === 'IN_TRANSIT' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'
                                     }`}
                                 >
-                                    🚚 خروج قيد الطريق (تأكيد الاستلام من المخزن المستقبِل)
+                                    خروج قيد الطريق (تأكيد الاستلام من المخزن المستقبِل)
                                 </button>
                             </div>
 
@@ -706,7 +706,7 @@ export default function StockTransfersPage() {
                                         <span className="text-xs font-black text-slate-800">الأصناف والكميات المطلوب تحويلها:</span>
                                         {modalTotalTons > 0 && (
                                             <span className="text-[11px] font-black font-mono bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
-                                                ⚖️ الوزن الإجمالي: {modalTotalTons.toFixed(3)} طن
+                                                الوزن الإجمالي: {modalTotalTons.toFixed(3)} طن
                                             </span>
                                         )}
                                     </div>
@@ -780,7 +780,7 @@ export default function StockTransfersPage() {
                                                         <td className="p-2 text-center font-mono text-[11px]">
                                                             {srcProd && qty > 0 ? (
                                                                 overStock ? (
-                                                                    <span className="text-rose-700 font-black">⚠️ يتجاوز المتاح</span>
+                                                                    <span className="text-rose-700 font-black">يتجاوز المتاح</span>
                                                                 ) : (
                                                                     <div className="space-y-0.5">
                                                                         <div className="text-amber-800">المُرسِل: {srcProd.quantity} ← {srcProd.quantity - qty}</div>
@@ -863,7 +863,7 @@ export default function StockTransfersPage() {
                                                         : 'bg-white text-slate-700 border-slate-300'
                                                 }`}
                                             >
-                                                💵 كاش
+                                                كاش
                                             </button>
                                             <button
                                                 type="button"
@@ -874,7 +874,7 @@ export default function StockTransfersPage() {
                                                         : 'bg-white text-slate-700 border-slate-300'
                                                 }`}
                                             >
-                                                🏦 بنكك
+                                                بنكك
                                             </button>
                                         </div>
                                     </div>
@@ -943,8 +943,8 @@ export default function StockTransfersPage() {
                                     {saving
                                         ? 'جاري التنفيذ...'
                                         : executionMode === 'IMMEDIATE'
-                                        ? '✓ اعتماد وتنفيذ التحويل المخزني فوراً'
-                                        : '🚚 تسجيل خروج البضاعة (قيد الطريق)'}
+                                        ? 'اعتماد وتنفيذ التحويل المخزني فوراً'
+                                        : 'تسجيل خروج البضاعة (قيد الطريق)'}
                                 </Button>
                             </div>
                         </form>

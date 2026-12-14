@@ -83,7 +83,7 @@ export default function TreasuryAndAuditPage() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-12">
+        <main className="min-h-screen bg-[#f6f8fa] pb-12">
             <Navbar />
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
@@ -124,15 +124,15 @@ export default function TreasuryAndAuditPage() {
 
                 {/* Live Today KPIs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800">
+                    <Card className="p-5 bg-white rounded-xl border border-gray-200 border-t-2 border-t-emerald-600">
                         <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-400">صافي النقدية المتوقع بالدرج اليوم</span>
-                            <Wallet size={20} className="text-emerald-400" />
+                            <span className="text-xs font-medium text-slate-500">صافي النقدية المتوقع بالدرج اليوم</span>
+                            <Wallet size={18} className="text-emerald-600" />
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-400">
-                            {expectedCash.toLocaleString()} <span className="text-xs font-sans text-slate-300">ج.س</span>
+                        <div className="text-2xl font-bold font-mono text-emerald-700">
+                            {expectedCash.toLocaleString()} <span className="text-xs font-sans font-normal text-slate-400">ج.س</span>
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-1">
+                        <p className="text-[11px] text-slate-500 mt-1">
                             وارد كاش ({(data?.today?.cashIn || 0).toLocaleString()}) - منصرفات ({(data?.today?.expensesOut || 0).toLocaleString()})
                         </p>
                     </Card>
@@ -212,7 +212,7 @@ export default function TreasuryAndAuditPage() {
                                 >
                                     <span>
                                         {liveVariance === 0
-                                            ? '✓ الخزنة مطابقة تماماً'
+                                            ? 'الخزنة مطابقة تماماً'
                                             : liveVariance > 0
                                             ? 'زيادة في الصندوق:'
                                             : 'عجز في الصندوق:'}
@@ -283,7 +283,7 @@ export default function TreasuryAndAuditPage() {
                                     <div className="pt-3 mt-3 border-t border-slate-200 space-y-2.5">
                                         <div className="flex items-center justify-between">
                                             <span className="text-xs font-black text-purple-900">
-                                                🏭 حوالات عملاء مباشرة لحسابات الموردين (مسددة للموردين ولا تدخل أرصدة الشركة):
+                                                حوالات عملاء مباشرة لحسابات الموردين (مسددة للموردين ولا تدخل أرصدة الشركة):
                                             </span>
                                         </div>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

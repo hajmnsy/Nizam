@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Lock, User, Layers, ShieldCheck, PlayCircle, Sparkles, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { Lock, User, Layers, PlayCircle, CheckCircle2, ArrowLeft, TrendingUp, ShieldCheck } from 'lucide-react'
 
 export default function LoginPage() {
     const [username, setUsername] = useState('')
@@ -45,55 +45,54 @@ export default function LoginPage() {
         <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-white font-sans" dir="rtl">
             {/* Right Form Column */}
             <div className="lg:col-span-6 flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-10">
-                <div className="w-full max-w-md mx-auto space-y-6">
+                <div className="w-full max-w-sm mx-auto space-y-6">
                     <div className="flex items-center justify-between">
                         <Link href="/welcome" className="flex items-center gap-2.5">
-                            <div className="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-white shadow-xs">
-                                <Layers size={20} />
+                            <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center text-white shadow-[0_1px_2px_rgba(29,78,216,0.25)]">
+                                <Layers size={18} />
                             </div>
                             <div>
-                                <h1 className="text-lg font-extrabold text-slate-900 flex items-center gap-1.5">
-                                    <span>نِــظَــام كلاود</span>
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono">
+                                <div className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                                    <span>نظام كلاود</span>
+                                    <span dir="ltr" className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/80 font-mono">
                                         Cloud ERP
                                     </span>
-                                </h1>
-                                <p className="text-slate-500 text-[11px] font-medium">منصة إدارة المصانع والشركات متعددة الفروع</p>
+                                </div>
+                                <p className="text-slate-500 text-[11px]">إدارة المصانع والشركات متعددة الفروع</p>
                             </div>
                         </Link>
-                        <Link href="/welcome" className="text-xs font-bold text-indigo-600 hover:text-indigo-700">
+                        <Link href="/welcome" className="text-xs font-semibold text-blue-700 hover:text-blue-800">
                             عن المنصة
                         </Link>
                     </div>
 
-                    <div className="space-y-1.5 pt-2">
-                        <h2 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
-                            <ShieldCheck className="text-indigo-600" size={22} />
-                            <span>تسجيل الدخول لحساب منشأتك</span>
-                        </h2>
-                        <p className="text-xs text-slate-500 font-medium">
-                            أدخل بيانات حسابك للوصول إلى لوحة تحكم شركتك وفروعك
+                    <div className="space-y-1 pt-2">
+                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                            تسجيل الدخول
+                        </h1>
+                        <p className="text-xs text-slate-500">
+                            أدخل بيانات حسابك للوصول إلى مساحة عمل منشأتك
                         </p>
                     </div>
 
                     {error && (
-                        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-center">
-                            <p className="text-rose-700 text-xs font-bold">{error}</p>
+                        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-center">
+                            <p className="text-rose-700 text-xs font-semibold">{error}</p>
                         </div>
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
-                            <label className="block text-slate-700 text-xs font-bold mb-1.5">اسم المستخدم</label>
+                            <label className="block text-slate-700 text-xs font-semibold mb-1.5">اسم المستخدم</label>
                             <div className="relative">
-                                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                    <User size={16} />
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <User size={15} />
                                 </div>
                                 <input
                                     type="text"
                                     value={username}
                                     onChange={e => setUsername(e.target.value)}
-                                    className="w-full pr-10 pl-4 py-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 font-semibold text-sm transition-colors"
+                                    className="w-full pr-9 pl-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 font-medium text-sm transition-all"
                                     placeholder="أدخل اسم المستخدم..."
                                     required
                                     autoFocus
@@ -102,16 +101,16 @@ export default function LoginPage() {
                         </div>
 
                         <div>
-                            <label className="block text-slate-700 text-xs font-bold mb-1.5">كلمة المرور</label>
+                            <label className="block text-slate-700 text-xs font-semibold mb-1.5">كلمة المرور</label>
                             <div className="relative">
-                                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                    <Lock size={16} />
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <Lock size={15} />
                                 </div>
                                 <input
                                     type="password"
                                     value={password}
                                     onChange={e => setPassword(e.target.value)}
-                                    className="w-full pr-10 pl-4 py-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 font-semibold text-sm transition-colors"
+                                    className="w-full pr-9 pl-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 font-medium text-sm transition-all"
                                     placeholder="••••••••"
                                     required
                                 />
@@ -121,64 +120,100 @@ export default function LoginPage() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-xl shadow-xs transition-colors disabled:opacity-50"
+                            className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm rounded-lg shadow-[0_1px_2px_rgba(29,78,216,0.25)] transition-colors disabled:opacity-50"
                         >
                             {loading ? 'جاري التحقق والدخول...' : 'دخول للنظام'}
                         </button>
                     </form>
 
-                    <div className="pt-4 border-t border-slate-200 space-y-2.5">
+                    <div className="pt-4 border-t border-gray-200 space-y-2.5">
                         <button
                             type="button"
                             disabled={loading}
                             onClick={() => performLogin('demo', '123456')}
-                            className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors"
+                            className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 font-semibold text-xs rounded-lg flex items-center justify-center gap-2 transition-colors"
                         >
-                            <PlayCircle size={16} className="text-emerald-600" />
-                            <span>دخول فوري للحساب التجريبي (demo / 123456)</span>
+                            <PlayCircle size={15} className="text-emerald-600" />
+                            <span>دخول فوري للحساب التجريبي</span>
+                            <span dir="ltr" className="font-mono text-[11px] opacity-80">(demo / 123456)</span>
                         </button>
 
                         <Link
                             href="/register"
-                            className="w-full py-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                            className="w-full py-2.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-slate-700 font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors"
                         >
-                            <Sparkles size={15} className="text-indigo-600" />
-                            <span>منشأة جديدة؟ أنشئ حسابك مجاناً لمدة 14 يوماً</span>
+                            <span>منشأة جديدة؟ ابدأ تجربة مجانية لمدة 14 يوماً</span>
+                            <ArrowLeft size={13} className="text-blue-700" />
                         </Link>
                     </div>
                 </div>
             </div>
 
-            {/* Left Architectural Showcase Column */}
-            <div className="hidden lg:flex lg:col-span-6 bg-slate-950 text-white p-12 flex-col justify-between relative overflow-hidden">
-                <div className="space-y-6 max-w-lg my-auto relative z-10">
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-sky-300 text-xs font-bold">
-                        بنية سحابية متعددة الشركات ومعزولة بالكامل
-                    </span>
-                    <h3 className="text-3xl font-extrabold leading-snug">
-                        تحكم كامل في المبيعات، المخازن، العملات، واللوجستيات من مكان واحد
-                    </h3>
-                    <p className="text-sm text-slate-300 leading-relaxed font-medium">
-                        كل شركة تمتلك بيئة معزولة بالكامل بشعارها وألوانها وفواتيرها، مع رقابة دقيقة على إشعارات بنكك وحساب لحظي للربح المحقق وغير المحقق.
-                    </p>
-                    <div className="space-y-3 pt-2 text-xs font-semibold text-slate-200">
+            {/* Left Calm Architectural Showcase Panel (Stripe/Mercury Style — crisp light surface, no black slab) */}
+            <div className="hidden lg:flex lg:col-span-6 bg-[#f6f8fa] border-r border-gray-200 p-12 flex-col justify-between">
+                <div className="space-y-6 max-w-md mx-auto my-auto">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-gray-200 text-blue-700 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <ShieldCheck size={14} />
+                        <span>بنية سحابية متعددة المنشآت ومعزولة بالكامل</span>
+                    </div>
+
+                    <h2 className="text-2xl font-bold text-slate-900 leading-snug tracking-tight">
+                        رؤية مالية واضحة للمبيعات، المخازن، واللوجستيات في لحظة واحدة
+                    </h2>
+
+                    {/* Mini Live Executive Metric Preview Card */}
+                    <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.08)] space-y-4">
+                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                            <div>
+                                <div className="text-[11px] text-slate-500">صافي الربح الشهري المحقق</div>
+                                <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
+                                    11,420,000 <span className="text-xs font-sans font-normal text-slate-400">ج.س</span>
+                                </div>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md">
+                                <TrendingUp size={13} />
+                                <span>+24.8%</span>
+                            </span>
+                        </div>
+                        <svg viewBox="0 0 320 64" className="w-full h-14">
+                            <defs>
+                                <linearGradient id="loginPreviewGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.16" />
+                                    <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.01" />
+                                </linearGradient>
+                            </defs>
+                            <path
+                                d="M 4 50 C 40 42, 68 30, 102 34 C 136 38, 166 18, 204 22 C 242 26, 276 8, 316 10 L 316 62 L 4 62 Z"
+                                fill="url(#loginPreviewGrad)"
+                            />
+                            <path
+                                d="M 4 50 C 40 42, 68 30, 102 34 C 136 38, 166 18, 204 22 C 242 26, 276 8, 316 10"
+                                fill="none"
+                                stroke="#1d4ed8"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                            />
+                        </svg>
+                    </div>
+
+                    <div className="space-y-2.5 text-xs font-medium text-slate-600">
                         {[
                             'فحص تلقائي لتكرار الإشعارات البنكية (آخر 5 أرقام)',
-                            'تحويلات مباشرة من العميل لحساب المورد وخصمها آلياً',
-                            'إدارة حركة العربات والنولون والوارد المستلم والإسكراب',
-                            'مرتبات بالدولار بسعر أول الشهر + نثريات وحوافز'
+                            'توجيه تحويل العميل مباشرة لحساب المورد وخصمه آلياً',
+                            'تتبع العربات والنولون وفواتير الوارد المستلم والإسكراب',
+                            'مرتبات بالدولار بسعر أول الشهر مع بند النثريات والحوافز'
                         ].map(line => (
-                            <div key={line} className="flex items-center gap-2.5">
-                                <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+                            <div key={line} className="flex items-center gap-2">
+                                <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
                                 <span>{line}</span>
                             </div>
                         ))}
                     </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-400 border-t border-slate-800 pt-5">
-                    <span>نظام كلاود — Cloud ERP Platform</span>
-                    <Link href="/welcome" className="text-white hover:underline flex items-center gap-1 font-bold">
+                <div className="flex items-center justify-between text-xs text-slate-400 border-t border-gray-200 pt-5 max-w-md mx-auto w-full">
+                    <span>نظام كلاود — Cloud ERP</span>
+                    <Link href="/welcome" className="text-blue-700 hover:underline flex items-center gap-1 font-semibold">
                         <span>استكشف المزايا والباقات</span>
                         <ArrowLeft size={13} />
                     </Link>

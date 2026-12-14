@@ -4,10 +4,10 @@
 
 :root {
   --foreground-rgb: 15, 23, 42;
-  --background-rgb: 248, 250, 252;
-  --brand-primary: #0f172a;
-  --primary: 37, 99, 235;
-  --primary-dark: 29, 78, 216;
+  --background-rgb: 246, 248, 250;
+  --brand-primary: #1d4ed8;
+  --primary: 29, 78, 216;
+  --primary-dark: 30, 64, 175;
 }
 
 html,
@@ -16,24 +16,32 @@ body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background-color: #f8fafc;
+  color: #0f172a;
+  background-color: #f6f8fa;
   font-feature-settings: "tnum" on, "lnum" on;
 }
 
-/* Crisp tabular numerals for financial alignment */
-.font-mono,
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+/* Eliminate synthetic browser faux-bold on Arabic glyphs (IBM Plex Arabic max native weight = 700) */
+.font-black,
+.font-extrabold {
+  font-weight: 700 !important;
 }
 
-/* Subtle architectural scrollbar */
+/* Precision fintech numerals — proportional Inter/IBM with tabular alignment, NEVER slashed Consolas zeros */
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Subtle refined scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
@@ -49,7 +57,6 @@ body {
   background: rgba(100, 116, 139, 0.55);
 }
 
-/* Subtle fade animations */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -62,7 +69,7 @@ body {
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -71,124 +78,84 @@ body {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.2s ease-out both;
+  animation: fadeIn 0.18s ease-out both;
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.22s ease-out both;
+  animation: fadeInUp 0.2s ease-out both;
 }
 
 /* ======================== */
-/* Page Backgrounds         */
+/* Enterprise Surfaces      */
 /* ======================== */
 
 .page-bg {
-  background-color: #f8fafc;
+  background-color: #f6f8fa;
   min-height: 100vh;
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  font-weight: 800;
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .glass-panel {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
-
-/* ======================== */
-/* Stat Cards               */
-/* ======================== */
 
 .stat-card {
   position: relative;
   background: #ffffff;
-  border-radius: 1rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 1rem 1rem 0 0;
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .stat-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
-}
-
-.stat-card.green::before {
-  background: #10b981;
-}
-
-.stat-card.blue::before {
-  background: #3b82f6;
-}
-
-.stat-card.purple::before {
-  background: #6366f1;
-}
-
-.stat-card.red::before {
-  background: #ef4444;
-}
-
-.stat-card.amber::before {
-  background: #f59e0b;
-}
-
-.stat-card.sky::before {
-  background: #0ea5e9;
+  border-color: #d1d5db;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.06);
 }
 
 /* ======================== */
-/* Enterprise Tables        */
+/* Precision Tables         */
 /* ======================== */
 
 .premium-table {
   width: 100%;
   text-align: right;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   border-collapse: collapse;
 }
 
 .premium-table thead {
-  background: #f8fafc;
+  background: #f9fafb;
 }
 
 .premium-table thead th {
   padding: 0.75rem 1rem;
-  font-weight: 700;
-  color: #475569;
+  font-weight: 600;
+  color: #4b5563;
   font-size: 0.75rem;
-  letter-spacing: 0.01em;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
 }
 
 .premium-table tbody tr {
-  border-bottom: 1px solid #f1f5f9;
-  transition: background-color 0.15s ease;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background-color 0.12s ease;
 }
 
 .premium-table tbody tr:hover {
-  background: #f8fafc;
+  background: #f9fafb;
 }
 
 .premium-table tbody td {
-  padding: 0.875rem 1rem;
+  padding: 0.8125rem 1rem;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* ======================== */
@@ -199,7 +166,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .section-title {
@@ -209,15 +176,15 @@ body {
 }
 
 .section-title h1 {
-  font-size: 1.375rem;
-  font-weight: 800;
+  font-size: 1.25rem;
+  font-weight: 700;
   color: #0f172a;
 }
 
 .section-title .icon-wrapper {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.75rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -241,6 +208,7 @@ body {
 
   nav,
   aside,
+  header,
   button,
   .no-print {
     display: none !important;

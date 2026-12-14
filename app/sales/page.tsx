@@ -462,43 +462,44 @@ export default function SalesList() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
             <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-6">
                 
-                {/* Header Title & Primary Action Buttons */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+                {/* Flat Architectural Page Header */}
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
-                        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            {tab === 'ALL' ? <FileText className="text-slate-600" /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" /> : tab === 'CREDIT' ? <Clock className="text-amber-600" /> : <FileText className="text-blue-600" />}
-                            <span>{tab === 'ALL' ? 'سجل المبيعات الشامل' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}</span>
+                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                            {tab === 'ALL' ? <FileText className="text-blue-700" size={22} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={22} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={22} /> : <FileText className="text-blue-600" size={22} />}
+                            <span>{tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}</span>
                         </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1">
-                            متابعة دقيقة لحركة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
+                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
+                            متابعة حركة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
                         </p>
                     </div>
-                    
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full md:w-auto">
-                        <Button 
+
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                        <Button
                             onClick={exportToExcel}
-                            variant="outline" 
-                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 py-2.5 px-4 border-slate-300 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs shadow-xs"
+                            variant="secondary"
+                            size="sm"
+                            className="flex-1 sm:flex-none"
                             title="تصدير إلى ملف إكسل"
                         >
-                            <Download size={16} className="text-emerald-600" />
+                            <Download size={14} className="text-emerald-600" />
                             <span>تصدير إكسل</span>
                         </Button>
 
                         <Link href="/sales/daily" className="flex-1 sm:flex-none">
-                            <Button variant="outline" className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 border-slate-300 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs shadow-xs">
-                                <FileText size={16} className="text-blue-600" />
+                            <Button variant="secondary" size="sm" className="w-full">
+                                <FileText size={14} className="text-blue-700" />
                                 <span>تقرير اليومية</span>
                             </Button>
                         </Link>
-                        
+
                         <Link href="/sales/new" className="flex-1 sm:flex-none">
-                            <Button className="w-full flex items-center justify-center gap-1.5 py-2.5 px-5 font-black text-xs shadow-md shadow-blue-500/20">
-                                <Plus size={16} />
+                            <Button variant="primary" size="sm" className="w-full">
+                                <Plus size={14} />
                                 <span>فاتورة جديدة</span>
                             </Button>
                         </Link>
@@ -621,7 +622,7 @@ export default function SalesList() {
                                     onChange={(e) => setSelectedBranchId(e.target.value)}
                                     className="bg-transparent text-xs sm:text-sm font-black text-slate-800 outline-none cursor-pointer min-w-[130px]"
                                 >
-                                    <option value="ALL">🏢 كل الفروع</option>
+                                    <option value="ALL">كل الفروع</option>
                                     {branches.map(b => (
                                         <option key={b.id} value={String(b.id)}>{b.name}</option>
                                     ))}
@@ -908,12 +909,12 @@ export default function SalesList() {
 
                         {deliveryTab === 'PENDING' && (
                             <div className="text-[11px] text-amber-800 font-bold bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">
-                                ⏳ يتم الآن عرض الفواتير التي لم يحضر أصحابها لاستلام البضاعة بعد
+                                يتم الآن عرض الفواتير التي لم يحضر أصحابها لاستلام البضاعة بعد
                             </div>
                         )}
                         {deliveryTab === 'PARTIAL' && (
                             <div className="text-[11px] text-blue-800 font-bold bg-blue-50 px-3 py-1 rounded-lg border border-blue-200">
-                                🔄 يتم الآن عرض الفواتير ذات الاستلام الجزئي (تم استلام جزء وباقي جزء بالمخزن)
+                                يتم الآن عرض الفواتير ذات الاستلام الجزئي (تم استلام جزء وباقي جزء بالمخزن)
                             </div>
                         )}
                     </div>
@@ -978,7 +979,7 @@ export default function SalesList() {
                                                             onClick={setAllTimePreset}
                                                             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
                                                         >
-                                                            📅 عرض كل التواريخ
+                                                            عرض كل التواريخ
                                                         </button>
                                                     )}
                                                     {tab !== 'ALL' && (
@@ -1059,7 +1060,7 @@ export default function SalesList() {
                                                 <div className="mt-1 flex flex-wrap gap-1">
                                                     {(sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? (
                                                         <span className="text-[10px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded font-black border border-teal-300">
-                                                            💳 خصم من رصيد العميل
+                                                            خصم من رصيد العميل
                                                         </span>
                                                     ) : (sale as any).paymentMethod === 'BANK' ? (
                                                         <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200/80 flex items-center gap-1">
@@ -1113,17 +1114,17 @@ export default function SalesList() {
                                                             </span>
                                                             {sale.creditPricingMode === 'FLOATING_USD' && (
                                                                 <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    💵 متحرك (دولار)
+                                                                    متحرك (دولار)
                                                                 </span>
                                                             )}
                                                             {sale.creditPricingMode === 'FLOATING_AED' && (
                                                                 <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    🇦🇪 متحرك (درهم)
+                                                                    متحرك (درهم)
                                                                 </span>
                                                             )}
                                                             {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
                                                                 <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    📈 متحرك (صنف)
+                                                                    متحرك (صنف)
                                                                 </span>
                                                             )}
                                                         </div>

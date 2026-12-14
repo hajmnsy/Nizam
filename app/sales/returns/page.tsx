@@ -34,7 +34,7 @@ export default function SalesReturnsList() {
     const totalReturnsAmount = filteredReturns.reduce((sum, r) => sum + (r.totalRefund || 0), 0)
 
     return (
-        <main className="min-h-screen bg-slate-50 flex flex-col font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] flex flex-col font-sans">
             <Navbar />
 
             <div className="container mx-auto p-4 max-w-7xl flex-1">

@@ -213,7 +213,7 @@ export default function SettingsPage() {
             } else {
                 setTenantInfo(data.tenant)
                 await refreshTenant()
-                setMessage({ type: 'success', text: '✅ تم حفظ الهوية البصرية وتعميمها فوراً على النظام والفواتير!' })
+                setMessage({ type: 'success', text: 'تم حفظ الهوية البصرية وتعميمها فوراً على النظام والفواتير!' })
             }
         } catch {
             setMessage({ type: 'error', text: 'تعذر الاتصال بالخادم' })
@@ -238,7 +238,7 @@ export default function SettingsPage() {
                 setTenantInfo(data.tenant)
                 setModulesForm(data.tenant.enabledModules)
                 await refreshTenant()
-                setMessage({ type: 'success', text: '✅ تم تحديث الوحدات المفعّلة وتحديث الشريط العلوي فوراً!' })
+                setMessage({ type: 'success', text: 'تم تحديث الوحدات المفعّلة وتحديث الشريط العلوي فوراً!' })
             }
         } catch {
             setMessage({ type: 'error', text: 'تعذر الاتصال بالخادم' })
@@ -265,7 +265,7 @@ export default function SettingsPage() {
                 setNewBranch({ name: '', code: '', address: '', phone: '' })
                 await loadAll()
                 await refreshTenant()
-                setMessage({ type: 'success', text: `✅ تم إنشاء الفرع الجديد (${data.name}) وتجهيز إعداداته بنجاح!` })
+                setMessage({ type: 'success', text: `تم إنشاء الفرع الجديد (${data.name}) وتجهيز إعداداته بنجاح!` })
             }
         } catch {
             setMessage({ type: 'error', text: 'تعذر الاتصال بالخادم' })
@@ -289,7 +289,7 @@ export default function SettingsPage() {
                 setEditingBranch(null)
                 await loadAll()
                 await refreshTenant()
-                setMessage({ type: 'success', text: '✅ تم تحديث بيانات الفرع بنجاح' })
+                setMessage({ type: 'success', text: 'تم تحديث بيانات الفرع بنجاح' })
             } else {
                 setMessage({ type: 'error', text: data.error || 'تعذر تعديل الفرع' })
             }
@@ -310,7 +310,7 @@ export default function SettingsPage() {
             })
             const data = await res.json()
             if (res.ok) {
-                setMessage({ type: 'success', text: '✅ تم حفظ إعدادات التسعير والفرع بنجاح!' })
+                setMessage({ type: 'success', text: 'تم حفظ إعدادات التسعير والفرع بنجاح!' })
             } else {
                 setMessage({ type: 'error', text: data.error || 'فشل الحفظ' })
             }
@@ -343,54 +343,58 @@ export default function SettingsPage() {
     const overheadPerTonUSD = exchangeRate > 0 ? overheadPerTonSDG / exchangeRate : 0
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
             <Navbar />
 
             <div className="container mx-auto p-4 md:p-6 max-w-6xl space-y-6 animate-fade-in">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 flex items-center gap-2.5">
-                            <Settings2 className="text-indigo-600" size={30} />
+                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                            <Settings2 className="text-blue-700" size={22} />
                             <span>استوديو التخصيص وإعدادات المنشأة</span>
                         </h1>
-                        <p className="text-slate-500 text-sm font-medium mt-1">
+                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
                             غيّر اسم شركتك، الشعار، الألوان، العملة، الوحدات المفعّلة، والفروع بمرونة تامة.
                         </p>
                     </div>
 
                     <Link href="/billing">
-                        <Button className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-sm">
-                            <Crown size={16} />
+                        <Button variant="secondary" size="sm">
+                            <Crown size={14} className="text-blue-700" />
                             <span>باقتك: {tenantInfo?.planNameAr || '...'} — إدارة الاشتراك</span>
                         </Button>
                     </Link>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs">
+                {/* Clean Architectural Tabs (Lucide icons, zero emojis) */}
+                <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-xl border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     {[
-                        { id: 'BRANDING', label: '🎨 الهوية والشعار والألوان', icon: Palette },
-                        { id: 'MODULES', label: '🧩 الوحدات والمزايا المفعّلة', icon: Sliders },
-                        { id: 'BRANCHES', label: `🏢 الفروع والمخازن (${usage.branchCount}/${tenantInfo?.maxBranches || 1})`, icon: Building2 },
-                        { id: 'PRICING', label: '📊 التسعير ومعايير الفرع', icon: Calculator }
-                    ].map(tab => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => {
-                                setActiveTab(tab.id as any)
-                                setMessage({ type: '', text: '' })
-                            }}
-                            className={`flex-1 min-w-[150px] py-2.5 px-3.5 rounded-xl text-xs font-black transition-all ${
-                                activeTab === tab.id
-                                    ? 'bg-slate-900 text-white shadow'
-                                    : 'text-slate-600 hover:bg-slate-100'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
+                        { id: 'BRANDING', label: 'الهوية والشعار والألوان', icon: Palette },
+                        { id: 'MODULES', label: 'الوحدات والمزايا المفعّلة', icon: Sliders },
+                        { id: 'BRANCHES', label: `الفروع والمخازن (${usage.branchCount}/${tenantInfo?.maxBranches || 1})`, icon: Building2 },
+                        { id: 'PRICING', label: 'التسعير ومعايير الفرع', icon: Calculator }
+                    ].map(tab => {
+                        const Icon = tab.icon
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => {
+                                    setActiveTab(tab.id as any)
+                                    setMessage({ type: '', text: '' })
+                                }}
+                                className={`flex-1 min-w-[150px] py-2 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                                    activeTab === tab.id
+                                        ? 'bg-blue-700 text-white shadow-xs'
+                                        : 'text-slate-600 hover:bg-gray-100 hover:text-slate-900'
+                                }`}
+                            >
+                                <Icon size={14} />
+                                <span>{tab.label}</span>
+                            </button>
+                        )
+                    })}
                 </div>
 
                 {message.text && (
@@ -414,28 +418,28 @@ export default function SettingsPage() {
                         {/* TAB 1: WHITE-LABEL BRANDING */}
                         {activeTab === 'BRANDING' && (
                             <form onSubmit={handleSaveBranding} className="space-y-6">
-                                {/* Live Header & Invoice Preview */}
-                                <div
-                                    className="rounded-3xl p-5 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-slate-800"
-                                    style={{ background: `linear-gradient(135deg, ${brandForm.primaryColor} 0%, #0f172a 100%)` }}
-                                >
+                                {/* Live Header & Invoice Preview (Calm Architectural Card) */}
+                                <div className="rounded-xl p-5 bg-white border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-r-4" style={{ borderRightColor: brandForm.primaryColor }}>
                                     <div className="flex items-center gap-3.5">
-                                        <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden p-1.5 shrink-0">
+                                        <div
+                                            className="w-12 h-12 rounded-xl border border-gray-200 flex items-center justify-center overflow-hidden p-1 shrink-0"
+                                            style={!brandForm.logoUrl ? { backgroundColor: brandForm.primaryColor, borderColor: brandForm.primaryColor } : { backgroundColor: '#ffffff' }}
+                                        >
                                             {brandForm.logoUrl ? (
-                                                <img src={brandForm.logoUrl} alt="Logo" className="w-full h-full object-contain bg-white rounded-xl p-1" />
+                                                <img src={brandForm.logoUrl} alt="Logo" className="w-full h-full object-contain bg-white rounded-lg" />
                                             ) : (
-                                                <span className="text-2xl font-black">{brandForm.name.trim()[0] || 'ن'}</span>
+                                                <span className="text-xl font-bold text-white">{brandForm.name.trim()[0] || 'ن'}</span>
                                             )}
                                         </div>
                                         <div>
-                                            <span className="text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full">معاينة حية لهوية نظامك وفواتيرك</span>
-                                            <h2 className="text-xl font-black mt-1">{brandForm.name || 'اسم منشأتك'}</h2>
-                                            <p className="text-xs text-slate-200">{brandForm.tagline || 'الوصف التعريفي للنشاط'}</p>
+                                            <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded">معاينة حية لهوية نظامك وفواتيرك</span>
+                                            <h2 className="text-lg font-bold text-slate-900 mt-1">{brandForm.name || 'اسم منشأتك'}</h2>
+                                            <p className="text-xs text-slate-500">{brandForm.tagline || 'الوصف التعريفي للنشاط'}</p>
                                         </div>
                                     </div>
-                                    <div className="text-xs text-left space-y-0.5 bg-black/20 px-3.5 py-2 rounded-xl border border-white/10">
-                                        <div>العملة الأساسية: <strong className="font-mono">{brandForm.baseCurrency} ({brandForm.baseCurrencySymbol})</strong></div>
-                                        {brandForm.phone && <div dir="ltr" className="font-mono">{brandForm.phone}</div>}
+                                    <div className="text-xs text-left space-y-1 bg-gray-50 px-3.5 py-2.5 rounded-lg border border-gray-200 text-slate-600">
+                                        <div>العملة الأساسية: <strong dir="ltr" className="font-mono text-slate-900">{brandForm.baseCurrency} ({brandForm.baseCurrencySymbol})</strong></div>
+                                        {brandForm.phone && <div dir="ltr" className="font-mono text-slate-700">{brandForm.phone}</div>}
                                     </div>
                                 </div>
 
@@ -628,7 +632,7 @@ export default function SettingsPage() {
                                         disabled={saving}
                                         className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-5 py-2.5 rounded-xl"
                                     >
-                                        {saving ? 'جاري الحفظ...' : '✓ حفظ تفضيلات الوحدات'}
+                                        {saving ? 'جاري الحفظ...' : 'حفظ تفضيلات الوحدات'}
                                     </Button>
                                 </div>
 

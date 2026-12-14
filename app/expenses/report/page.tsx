@@ -135,7 +135,7 @@ export default function ExpensesReportPage() {
 
 
     return (
-        <main className="min-h-screen bg-slate-50 print:bg-white print:m-0 print:p-0">
+        <main className="min-h-screen bg-[#f6f8fa] print:bg-white print:m-0 print:p-0">
             <div className="print:hidden">
                 <Navbar />
             </div>

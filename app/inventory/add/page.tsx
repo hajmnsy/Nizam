@@ -123,7 +123,7 @@ export default function AddProduct() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
             <div className="container mx-auto p-4 max-w-2xl">
                 <div className="mb-6">
@@ -274,7 +274,7 @@ export default function AddProduct() {
                         <h3 className="text-lg font-black text-slate-800 mb-4 border-b pb-2 flex items-center justify-between">
                             <span>إضافة تصنيف جديد</span>
                             <button onClick={() => setIsAddCategoryOpen(false)} className="text-slate-400 hover:text-slate-600">
-                                ✕
+                                
                             </button>
                         </h3>
                         <div className="space-y-4 text-right" dir="rtl">

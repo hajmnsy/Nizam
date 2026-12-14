@@ -130,7 +130,7 @@ export default function SuperAdminPage() {
                     mainBranchName: 'الفرع الرئيسي'
                 })
                 await loadAll()
-                alert(`✅ تم إنشاء حساب منشأة (${data.tenant?.name}) بنجاح! اسم الدخول: ${data.adminUsername}`)
+                alert(`تم إنشاء حساب منشأة (${data.tenant?.name}) بنجاح! اسم الدخول: ${data.adminUsername}`)
             } else {
                 alert(data.error || 'فشل إنشاء المنشأة')
             }
@@ -225,7 +225,7 @@ export default function SuperAdminPage() {
     const handleDeleteTenant = async (t: any) => {
         if (
             !confirm(
-                `⚠️ تحذير نهائي: هل أنت متأكد من حذف المنشأة (${t.name}) وكل فروعها وبياناتها بالكامل؟ هذا الإجراء لا يمكن التراجع عنه.`
+                `تحذير نهائي: هل أنت متأكد من حذف المنشأة (${t.name}) وكل فروعها وبياناتها بالكامل؟ هذا الإجراء لا يمكن التراجع عنه.`
             )
         ) {
             return
@@ -246,7 +246,7 @@ export default function SuperAdminPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-slate-50 font-sans">
+            <main className="min-h-screen bg-[#f6f8fa] font-sans">
                 <Navbar />
                 <div className="container mx-auto max-w-xl p-8 text-center space-y-4 mt-16">
                     <Shield size={54} className="mx-auto text-rose-500" />
@@ -260,37 +260,30 @@ export default function SuperAdminPage() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-16">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
             <Navbar />
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Hero Header */}
-                <div className="rounded-3xl bg-slate-950 text-white p-6 shadow-xl border border-indigo-900/60 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                {/* Clean Architectural Super Admin Header */}
+                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black mb-2">
-                            <Shield size={14} />
-                            <span>لوحة مالك المنصة — Super Admin Control Center</span>
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold mb-2">
+                            <Shield size={13} />
+                            <span>لوحة مالك المنصة — Super Admin</span>
                         </div>
-                        <h1 className="text-2xl md:text-3xl font-black">إدارة الشركات المشتركة والباقات والمدفوعات</h1>
-                        <p className="text-xs text-slate-400 font-bold mt-1">
-                            أنشئ حسابات شركات جديدة، اعتمد إشعارات بنكك والتحويلات، تحكم بالباقات وحدود الفروع، وتابع الإيرادات الشهرية.
+                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">إدارة الشركات المشتركة والباقات والمدفوعات</h1>
+                        <p className="text-xs text-slate-500 mt-1">
+                            أنشئ حسابات شركات جديدة، اعتمد إشعارات السداد والتحويلات، وتحكم بالباقات وحدود الفروع.
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            onClick={loadAll}
-                            variant="outline"
-                            className="bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 text-xs font-black"
-                        >
-                            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                        <Button onClick={loadAll} variant="secondary" size="sm">
+                            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                             <span>تحديث</span>
                         </Button>
-                        <Button
-                            onClick={() => setShowCreateModal(true)}
-                            className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-lg"
-                        >
-                            <Plus size={16} />
+                        <Button onClick={() => setShowCreateModal(true)} variant="primary" size="sm">
+                            <Plus size={14} />
                             <span>إنشاء شركة مشترك جديدة</span>
                         </Button>
                     </div>
@@ -320,13 +313,13 @@ export default function SuperAdminPage() {
                         <div className="text-[11px] font-bold text-amber-900">إشعارات بانتظار الاعتماد</div>
                         <div className="text-2xl font-black font-mono text-amber-900 mt-1">{summary.pendingPaymentsCount || 0}</div>
                     </Card>
-                    <Card className="p-4 bg-indigo-950 text-white border border-indigo-800 rounded-2xl">
-                        <div className="text-[11px] font-bold text-indigo-200 flex items-center gap-1">
+                    <Card className="p-4 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl">
+                        <div className="text-[11px] font-medium text-blue-700 flex items-center gap-1">
                             <DollarSign size={13} />
                             <span>إيراد شهري (MRR)</span>
                         </div>
-                        <div className="text-2xl font-black font-mono text-amber-300 mt-1">
-                            {(summary.estimatedMRRUSD || 0).toLocaleString()} <span className="text-xs font-sans">دولار</span>
+                        <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
+                            {(summary.estimatedMRRUSD || 0).toLocaleString()} <span className="text-xs font-sans font-normal text-slate-400">دولار</span>
                         </div>
                     </Card>
                 </div>
@@ -346,7 +339,7 @@ export default function SuperAdminPage() {
                                 >
                                     <div className="space-y-1">
                                         <div className="font-black text-sm text-slate-900 flex flex-wrap items-center gap-2">
-                                            <span>🏢 {p.tenant?.name}</span>
+                                            <span>{p.tenant?.name}</span>
                                             <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px]">
                                                 {p.plan} ({p.billingCycle === 'ANNUAL' ? 'سنوي' : 'شهري'})
                                             </span>
@@ -478,12 +471,12 @@ export default function SuperAdminPage() {
                                                         }`}
                                                     >
                                                         {t.effectiveStatus === 'ACTIVE'
-                                                            ? '✓ نشط'
+                                                            ? 'نشط'
                                                             : t.effectiveStatus === 'TRIAL'
-                                                            ? '⏳ تجريبي'
+                                                            ? 'تجريبي'
                                                             : t.effectiveStatus === 'READ_ONLY'
-                                                            ? '🔒 قراءة فقط'
-                                                            : '⛔ معلّق'}
+                                                            ? 'قراءة فقط'
+                                                            : 'معلّق'}
                                                     </span>
                                                     <span className="text-[10px] text-slate-500 font-mono">
                                                         {t.daysLeft > 0 ? `متبقي ${t.daysLeft} يوم` : 'منتهي'}
@@ -539,7 +532,7 @@ export default function SuperAdminPage() {
             {/* Create Tenant Modal */}
             {showCreateModal && (
                 <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
-                    <Card className="w-full max-w-xl bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+                    <Card className="w-full max-w-xl bg-white rounded-xl p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b pb-3">
                             <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
                                 <Building2 className="text-indigo-600" size={20} />
@@ -653,7 +646,7 @@ export default function SuperAdminPage() {
                             <div className="flex justify-end gap-2 pt-3 border-t">
                                 <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>إلغاء</Button>
                                 <Button type="submit" disabled={creating} className="bg-slate-900 text-white font-black">
-                                    {creating ? 'جاري الإنشاء...' : '✓ إنشاء وتفعيل المنشأة'}
+                                    {creating ? 'جاري الإنشاء...' : 'إنشاء وتفعيل المنشأة'}
                                 </Button>
                             </div>
                         </form>
@@ -664,7 +657,7 @@ export default function SuperAdminPage() {
             {/* Manage Tenant Subscription Modal */}
             {editTenant && (
                 <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
-                    <Card className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+                    <Card className="w-full max-w-md bg-white rounded-xl p-6 shadow-2xl space-y-4">
                         <div className="flex items-center justify-between border-b pb-3">
                             <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                                 <Crown className="text-amber-500" size={18} />
@@ -705,10 +698,10 @@ export default function SuperAdminPage() {
                                     onChange={e => setEditForm(p => ({ ...p, subscriptionStatus: e.target.value }))}
                                     className="w-full h-10 px-2.5 rounded-xl border border-slate-300 bg-white font-bold"
                                 >
-                                    <option value="ACTIVE">✓ نشط بالكامل (ACTIVE)</option>
-                                    <option value="TRIAL">⏳ فترة تجريبية (TRIAL)</option>
-                                    <option value="READ_ONLY">🔒 وضع القراءة والطباعة فقط (READ_ONLY)</option>
-                                    <option value="SUSPENDED">⛔ تعليق الحساب (SUSPENDED)</option>
+                                    <option value="ACTIVE">نشط بالكامل (ACTIVE)</option>
+                                    <option value="TRIAL">فترة تجريبية (TRIAL)</option>
+                                    <option value="READ_ONLY">وضع القراءة والطباعة فقط (READ_ONLY)</option>
+                                    <option value="SUSPENDED">تعليق الحساب (SUSPENDED)</option>
                                 </select>
                             </div>
 
@@ -767,7 +760,7 @@ export default function SuperAdminPage() {
                             <div className="flex justify-end gap-2 pt-3 border-t">
                                 <Button type="button" variant="outline" onClick={() => setEditTenant(null)}>إلغاء</Button>
                                 <Button type="submit" disabled={savingEdit} className="bg-indigo-600 hover:bg-indigo-700 text-white font-black">
-                                    {savingEdit ? 'جاري الحفظ...' : '✓ حفظ التعديلات'}
+                                    {savingEdit ? 'جاري الحفظ...' : 'حفظ التعديلات'}
                                 </Button>
                             </div>
                         </form>

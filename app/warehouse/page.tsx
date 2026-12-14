@@ -148,7 +148,7 @@ export default function WarehouseDashboard() {
                             setScanNotice(`تم فتح الفاتورة #${data.sale.invoiceNumber || data.sale.id} تلقائياً عبر الباركود (${scanCode})`)
                             window.history.replaceState({}, '', '/warehouse')
                         } else if (data?.error) {
-                            setScanNotice(`⚠️ ${data.error}`)
+                            setScanNotice(`${data.error}`)
                         }
                     })
                     .catch(() => {})
@@ -282,7 +282,7 @@ export default function WarehouseDashboard() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 text-slate-900 pb-12">
+        <main className="min-h-screen bg-[#f6f8fa] text-slate-900 pb-12">
             <Navbar />
             <div className="container mx-auto p-3 sm:p-6 max-w-7xl">
                 {/* Header */}
@@ -303,7 +303,7 @@ export default function WarehouseDashboard() {
                             className="bg-blue-600 hover:bg-blue-700 text-white font-black text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-md"
                         >
                             <QrCode size={16} />
-                            <span>📷 مسح باركود الفاتورة (كاميرا / صورة)</span>
+                            <span>مسح باركود الفاتورة (كاميرا / صورة)</span>
                         </Button>
 
                         <Link
@@ -343,7 +343,7 @@ export default function WarehouseDashboard() {
                 {scanNotice && (
                     <div className="mb-4 bg-blue-50 border border-blue-300 text-blue-950 px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-between gap-2">
                         <span>{scanNotice}</span>
-                        <button type="button" onClick={() => setScanNotice(null)} className="text-blue-600 hover:text-blue-900 font-black">✕</button>
+                        <button type="button" onClick={() => setScanNotice(null)} className="text-blue-600 hover:text-blue-900 font-black"></button>
                     </div>
                 )}
 
@@ -457,7 +457,7 @@ export default function WarehouseDashboard() {
                         {/* Branch Stock Switcher (View own warehouse vs inspect other branches!) */}
                         {branches.length > 0 && (
                             <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-xs font-black text-slate-700">🏢 استعراض أرصدة مخازن الفروع:</span>
+                                <span className="text-xs font-black text-slate-700">استعراض أرصدة مخازن الفروع:</span>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <button
                                         onClick={() => setViewedBranchId('MY')}
@@ -661,7 +661,7 @@ export default function WarehouseDashboard() {
                                                                         className="text-[10px] font-black bg-slate-900 hover:bg-indigo-600 text-white px-2 py-0.5 rounded-lg transition-colors"
                                                                         title="تعديل وتسوية الرصيد المتاح في المخزن"
                                                                     >
-                                                                        ✏️ تعديل الكمية
+                                                                        تعديل الكمية
                                                                     </button>
                                                                 )}
                                                             </div>
@@ -800,7 +800,7 @@ export default function WarehouseDashboard() {
                                                                         <span>{item.product?.name || `صنف #${item.productId}`}</span>
                                                                         {(item as any).dispatchBranch?.name && (
                                                                             <span className="text-[10px] font-black bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded">
-                                                                                📍 {(item as any).dispatchBranch.name}
+                                                                                {(item as any).dispatchBranch.name}
                                                                             </span>
                                                                         )}
                                                                     </span>
@@ -888,7 +888,7 @@ export default function WarehouseDashboard() {
                     <Card className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200">
                         <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                             <h3 className="font-black text-base text-slate-900">تعديل رصيد الصنف بالمخزن</h3>
-                            <button onClick={() => setEditingStockProduct(null)} className="text-slate-400 hover:text-slate-700 font-black">✕</button>
+                            <button onClick={() => setEditingStockProduct(null)} className="text-slate-400 hover:text-slate-700 font-black"></button>
                         </div>
                         <form onSubmit={handleSaveStockAdjustment} className="space-y-4">
                             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs font-bold">

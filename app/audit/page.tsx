@@ -138,10 +138,10 @@ export default function AuditLogPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-slate-50">
+            <main className="min-h-screen bg-[#f6f8fa]">
                 <Navbar />
                 <div className="container mx-auto p-8 max-w-xl text-center">
-                    <Card className="p-8 rounded-3xl space-y-3">
+                    <Card className="p-8 rounded-xl space-y-3">
                         <ShieldAlert className="mx-auto text-rose-600" size={48} />
                         <h1 className="text-xl font-black text-slate-900">صلاحية غير كافية</h1>
                         <p className="text-sm text-slate-500 font-bold">
@@ -154,7 +154,7 @@ export default function AuditLogPage() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
                 {/* Header */}
@@ -219,7 +219,7 @@ export default function AuditLogPage() {
                                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                         }`}
                     >
-                        📋 سجل حركات النظام ({logs.length})
+                        سجل حركات النظام ({logs.length})
                     </button>
                     <button
                         type="button"
@@ -230,7 +230,7 @@ export default function AuditLogPage() {
                                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                         }`}
                     >
-                        🚫 محاولات الإشعارات المكررة ({duplicates.length})
+                        محاولات الإشعارات المكررة ({duplicates.length})
                     </button>
                 </div>
 
@@ -413,7 +413,7 @@ export default function AuditLogPage() {
                                     {duplicates.length === 0 ? (
                                         <tr>
                                             <td colSpan={5} className="p-10 text-center text-slate-400">
-                                                لم يتم تسجيل أي محاولات تكرار إشعارات بنكية 🎉
+                                                لم يتم تسجيل أي محاولات تكرار إشعارات بنكية 
                                             </td>
                                         </tr>
                                     ) : (

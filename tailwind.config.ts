@@ -7,7 +7,12 @@ const config: Config = {
         './app/**/*.{js,ts,jsx,tsx,mdx}',
     ],
     theme: {
-        extend: {},
+        extend: {
+            fontFamily: {
+                sans: ['var(--font-ibm-arabic)', 'var(--font-inter)', 'system-ui', 'sans-serif'],
+                mono: ['var(--font-inter)', 'var(--font-ibm-arabic)', 'system-ui', 'sans-serif'],
+            },
+        },
     },
     plugins: [],
 }

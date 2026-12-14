@@ -100,7 +100,7 @@ export default function AgingReportPage() {
     const buckets = data?.buckets || { d0_7: { count: 0, amountSDG: 0 }, d8_30: { count: 0, amountSDG: 0 }, d31_plus: { count: 0, amountSDG: 0 } }
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
                 {/* Header */}
@@ -167,7 +167,7 @@ export default function AgingReportPage() {
                             bucketFilter === '0_7' ? 'border-emerald-500 bg-emerald-50' : 'border-emerald-200 bg-white hover:bg-emerald-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-emerald-800 block">🟢 حديثة (0 – 7 أيام)</span>
+                        <span className="text-xs font-black text-emerald-800 block">حديثة (0 – 7 أيام)</span>
                         <span className="text-2xl font-black font-mono text-emerald-950 mt-1 block">
                             {(buckets.d0_7.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
                         </span>
@@ -181,7 +181,7 @@ export default function AgingReportPage() {
                             bucketFilter === '8_30' ? 'border-amber-500 bg-amber-50' : 'border-amber-200 bg-white hover:bg-amber-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-amber-800 block">🟡 متوسطة (8 – 30 يوماً)</span>
+                        <span className="text-xs font-black text-amber-800 block">متوسطة (8 – 30 يوماً)</span>
                         <span className="text-2xl font-black font-mono text-amber-950 mt-1 block">
                             {(buckets.d8_30.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
                         </span>
@@ -195,7 +195,7 @@ export default function AgingReportPage() {
                             bucketFilter === '31_PLUS' ? 'border-rose-500 bg-rose-50' : 'border-rose-200 bg-white hover:bg-rose-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-rose-800 block">🔴 متأخرة (+30 يوماً)</span>
+                        <span className="text-xs font-black text-rose-800 block">متأخرة (+30 يوماً)</span>
                         <span className="text-2xl font-black font-mono text-rose-950 mt-1 block">
                             {(buckets.d31_plus.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
                         </span>
@@ -215,7 +215,7 @@ export default function AgingReportPage() {
                                 activeTab === 'INVOICES' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'
                             }`}
                         >
-                            🧾 الفواتير الآجلة المفتوحة ({filteredSales.length})
+                            الفواتير الآجلة المفتوحة ({filteredSales.length})
                         </button>
                         <button
                             type="button"
@@ -224,7 +224,7 @@ export default function AgingReportPage() {
                                 activeTab === 'CUSTOMERS' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'
                             }`}
                         >
-                            👤 ملخص العملاء والسقف الائتماني ({filteredCustomers.length})
+                            ملخص العملاء والسقف الائتماني ({filteredCustomers.length})
                         </button>
                     </div>
                     <div className="w-full sm:w-72">
@@ -255,7 +255,7 @@ export default function AgingReportPage() {
                                     {loading ? (
                                         <tr><td colSpan={6} className="p-10 text-center text-slate-400">جاري التحميل...</td></tr>
                                     ) : filteredSales.length === 0 ? (
-                                        <tr><td colSpan={6} className="p-10 text-center text-slate-400">لا توجد فواتير آجلة مفتوحة 🎉</td></tr>
+                                        <tr><td colSpan={6} className="p-10 text-center text-slate-400">لا توجد فواتير آجلة مفتوحة </td></tr>
                                     ) : (
                                         filteredSales.map((s: any) => {
                                             const waUrl = buildWhatsAppUrl(
