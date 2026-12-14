@@ -20,7 +20,7 @@ const Button: React.FC<ButtonProps> = ({ variant = 'primary', size = 'md', class
         outline:
             'bg-transparent border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400 focus:ring-slate-400/20',
         glass:
-            'bg-white/95 border-slate-200 text-slate-800 hover:bg-slate-50 hover:border-slate-300 focus:ring-slate-300/30 shadow-xs'
+            'bg-white/15 backdrop-blur-md border-white/25 text-white hover:bg-white/25 focus:ring-white/25 shadow-xs'
     }
 
     const sizes = {

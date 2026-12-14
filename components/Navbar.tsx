@@ -270,8 +270,8 @@ export default function Navbar() {
                 }`}
             >
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
-                    {/* Right: Mobile Sidebar Trigger + Current Page Title & Tenant Context */}
-                    <div className="flex items-center gap-3 min-w-0">
+    // Right: Mobile Sidebar Trigger + Current Page Title & Tenant Context
+                    <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                         <button
                             type="button"
                             onClick={() => setMobileNavOpen(true)}
@@ -281,13 +281,13 @@ export default function Navbar() {
                             <Menu size={18} />
                         </button>
 
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <h2 className="text-xs sm:text-base font-extrabold text-slate-900 truncate">
                                     {pageTitle}
                                 </h2>
                                 {tenant?.name && (
-                                    <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold truncate max-w-[180px]">
+                                    <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold truncate max-w-[180px] shrink-0">
                                         {tenant.name}
                                     </span>
                                 )}
@@ -390,9 +390,9 @@ export default function Navbar() {
                             )}
                         </div>
 
-                        {/* Branch Switcher Pill */}
+                        {/* Branch Switcher Pill (Desktop & Tablet; Mobile uses drawer switcher) */}
                         {isAdminUser ? (
-                            <div className="relative" ref={branchPopupRef}>
+                            <div className="relative hidden sm:block" ref={branchPopupRef}>
                                 <button
                                     type="button"
                                     onClick={() => setShowBranchModal(!showBranchModal)}
@@ -546,11 +546,11 @@ export default function Navbar() {
                             )}
                         </div>
 
-                        {/* Quick Logout Button on Mobile / Desktop Header */}
+                        {/* Quick Logout Button (Desktop header; Mobile drawer also shows full Logout) */}
                         <button
                             type="button"
                             onClick={handleLogout}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                            className="hidden lg:inline-flex p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
                             title="تسجيل خروج"
                         >
                             <LogOut size={15} />

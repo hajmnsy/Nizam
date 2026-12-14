@@ -102,10 +102,16 @@ export default function TenantProvider({ children }: { children: React.ReactNode
         }
     }, [])
 
+    const isPublicRoute = pathname === '/welcome' || pathname === '/login' || pathname === '/register'
+
     useEffect(() => {
         setMobileNavOpen(false)
+        if (isPublicRoute) {
+            setLoading(false)
+            return
+        }
         refreshTenant()
-    }, [pathname, refreshTenant])
+    }, [pathname, isPublicRoute, refreshTenant])
 
     // Apply tenant dynamic branding (page title + CSS primary accent variable)
     useEffect(() => {
@@ -120,7 +126,6 @@ export default function TenantProvider({ children }: { children: React.ReactNode
         }
     }, [tenant, pathname])
 
-    const isPublicRoute = pathname === '/welcome' || pathname === '/login' || pathname === '/register'
     const authenticated = Boolean(user && tenant)
     const showAppShell = !isPublicRoute && authenticated && Boolean(user) && Boolean(tenant)
 
@@ -152,6 +157,7 @@ export default function TenantProvider({ children }: { children: React.ReactNode
                 <AppSidebar
                     user={user}
                     tenant={tenant}
+                    branches={branches}
                     collapsed={sidebarCollapsed}
                     onToggleCollapse={toggleSidebarCollapse}
                     mobileOpen={mobileNavOpen}

@@ -16,6 +16,7 @@ import type { AuthUserClient } from '@/components/TenantProvider'
 interface AppSidebarProps {
     user: AuthUserClient
     tenant: TenantPublic
+    branches: Array<{ id: number; name: string; code: string }>
     collapsed: boolean
     onToggleCollapse: () => void
     mobileOpen: boolean
@@ -32,6 +33,7 @@ const ROLE_LABELS: Record<string, string> = {
 export default function AppSidebar({
     user,
     tenant,
+    branches,
     collapsed,
     onToggleCollapse,
     mobileOpen,
@@ -62,6 +64,17 @@ export default function AppSidebar({
             }
         } catch {}
         window.location.href = '/login'
+    }
+
+    const handleMobileBranchSwitch = async (branchId: number) => {
+        try {
+            const res = await fetch('/api/branches/switch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ branchId })
+            })
+            if (res.ok) window.location.reload()
+        } catch {}
     }
 
     const brandColor = tenant.primaryColor || '#0f172a'
@@ -140,6 +153,32 @@ export default function AppSidebar({
                         >
                             <ChevronLeft size={16} />
                         </button>
+                    </div>
+                )}
+
+                {/* Mobile Branch Switcher inside Drawer */}
+                {isMobileDrawer && (user.isAdmin || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') && branches.length > 1 && (
+                    <div className="px-3 py-2.5 border-b border-slate-800/80 space-y-1.5 shrink-0">
+                        <div className="text-[10px] font-bold text-slate-400">تبديل الفرع النشط</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {branches.map(b => {
+                                const isActiveBranch = b.id === (user.activeBranchId || user.branchId)
+                                return (
+                                    <button
+                                        key={b.id}
+                                        type="button"
+                                        onClick={() => handleMobileBranchSwitch(b.id)}
+                                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold truncate border transition-colors ${
+                                            isActiveBranch
+                                                ? 'bg-white text-slate-900 border-white'
+                                                : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                                        }`}
+                                    >
+                                        {b.name}
+                                    </button>
+                                )
+                            })}
+                        </div>
                     </div>
                 )}
 
