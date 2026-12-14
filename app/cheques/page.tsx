@@ -178,7 +178,7 @@ export default function ChequesPage() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
                 {/* Header */}
@@ -371,9 +371,9 @@ export default function ChequesPage() {
                                                     }`}
                                                 >
                                                     {c.status === 'COLLECTED'
-                                                        ? 'محصّل ✓'
+                                                        ? 'محصّل '
                                                         : c.status === 'BOUNCED'
-                                                        ? 'مرتد ✗'
+                                                        ? 'مرتد '
                                                         : c.status === 'CANCELLED'
                                                         ? 'ملغي'
                                                         : 'تحت التحصيل'}
@@ -389,7 +389,7 @@ export default function ChequesPage() {
                                                                 className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black"
                                                                 title="تأكيد التحصيل"
                                                             >
-                                                                ✓ تحصيل
+                                                                تحصيل
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -397,7 +397,7 @@ export default function ChequesPage() {
                                                                 className="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-black"
                                                                 title="تسجيل ارتداد الشيك"
                                                             >
-                                                                ✗ ارتداد
+                                                                ارتداد
                                                             </button>
                                                         </>
                                                     )}
@@ -424,7 +424,7 @@ export default function ChequesPage() {
             {/* Add Cheque Modal */}
             {showModal && (
                 <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-                    <Card className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                    <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex justify-between items-center border-b pb-3">
                             <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
                                 <CreditCard className="text-purple-600" size={22} />
@@ -443,7 +443,7 @@ export default function ChequesPage() {
                                         form.direction === 'INCOMING' ? 'bg-emerald-600 text-white' : 'text-slate-600'
                                     }`}
                                 >
-                                    📥 شيك وارد (من عميل)
+                                    شيك وارد (من عميل)
                                 </button>
                                 <button
                                     type="button"
@@ -452,7 +452,7 @@ export default function ChequesPage() {
                                         form.direction === 'OUTGOING' ? 'bg-amber-600 text-white' : 'text-slate-600'
                                     }`}
                                 >
-                                    📤 شيك صادر (لمورد)
+                                    شيك صادر (لمورد)
                                 </button>
                             </div>
 

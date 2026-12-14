@@ -500,45 +500,36 @@ export default function LogisticsPage() {
     ]
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-12 print:bg-white print:pb-0">
+        <main className="min-h-screen bg-[#f6f8fa] pb-12 print:bg-white print:pb-0">
             <div className="print:hidden">
                 <Navbar />
             </div>
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Hero Header */}
-                <div className="rounded-3xl bg-slate-900 text-white p-6 md:p-7 shadow-xl border border-slate-800 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-80 h-80 bg-amber-500/15 rounded-full blur-3xl pointer-events-none -translate-x-1/3 -translate-y-1/3" />
-                    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {/* Clean Architectural Logistics Header */}
+                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="space-y-1.5">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-black">
-                                <Truck size={14} />
-                                <span>المصنع السوداني الماليزي — وحدة الدعم اللوجستي والأسطول</span>
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold">
+                                <Truck size={13} />
+                                <span>المصنع السوداني الماليزي — وحدة اللوجستيات والأسطول</span>
                             </div>
-                            <h1 className="text-2xl md:text-3xl font-black tracking-tight">
+                            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                                 إدارة العربات، الترحيل، ومستحقات السائقين
                             </h1>
-                            <p className="text-xs md:text-sm text-slate-300 font-medium">
-                                متابعة حركة العربات من المصنع حتى الوصول والتفريغ، وتوثيق كل دفعة يستلمها السائق (ترحيل، ميزان، وقود، عبور، عتالة وغيرها)
+                            <p className="text-xs sm:text-sm text-slate-500">
+                                متابعة حركة العربات من المصنع حتى الوصول والتفريغ، وتوثيق دفعات السائقين (ترحيل، ميزان، وقود، إذن دخول، نثرية)
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            <Button
-                                onClick={openNewTripModal}
-                                variant="gradient"
-                                className="font-black text-xs sm:text-sm px-5 py-3 shadow-lg shadow-blue-500/25 flex items-center gap-2"
-                            >
-                                <Plus size={18} />
-                                <span>تسجيل تحرك عربة جديدة</span>
-                            </Button>
-                            <Button
-                                onClick={loadData}
-                                variant="glass"
-                                className="text-white border-white/20 hover:bg-white/10 text-xs font-bold px-4 py-3"
-                            >
-                                <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <Button onClick={loadData} variant="secondary" size="sm">
+                                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                                 <span>تحديث</span>
+                            </Button>
+                            <Button onClick={openNewTripModal} variant="primary" size="sm">
+                                <Plus size={14} />
+                                <span>تسجيل تحرك عربة جديدة</span>
                             </Button>
                         </div>
                     </div>
@@ -602,11 +593,11 @@ export default function LogisticsPage() {
                             </div>
                         </div>
                         <div className="flex items-center justify-between text-xs font-black mt-2 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-amber-900">⛽ وقود:</span>
+                            <span className="text-amber-900">وقود:</span>
                             <span className="font-mono text-amber-800">{(summary?.totalFuelSDG || 0).toLocaleString()} ج.س</span>
                         </div>
                         <div className="flex items-center justify-between text-xs font-black mt-1.5 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-purple-900">⚖️ ميزان:</span>
+                            <span className="text-purple-900">ميزان:</span>
                             <span className="font-mono text-purple-800">{(summary?.totalWeighbridgeSDG || 0).toLocaleString()} ج.س</span>
                         </div>
                     </Card>
@@ -701,7 +692,7 @@ export default function LogisticsPage() {
                         <span>جاري تحميل حركة العربات والدعم اللوجستي...</span>
                     </div>
                 ) : filteredTrips.length === 0 ? (
-                    <Card className="p-14 text-center bg-white border border-slate-200 rounded-3xl space-y-3">
+                    <Card className="p-14 text-center bg-white border border-slate-200 rounded-xl space-y-3">
                         <Truck size={48} className="mx-auto text-slate-300" />
                         <h3 className="text-lg font-black text-slate-800">لا توجد رحلات عربات مسجلة مطابقة للفلتر</h3>
                         <p className="text-xs text-slate-500 font-bold">
@@ -774,7 +765,7 @@ export default function LogisticsPage() {
                                         <div className="lg:col-span-5 bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2">
                                             <div className="flex items-center gap-2 text-xs font-black text-slate-800 flex-wrap">
                                                 <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                                                    🏭 {trip.origin}
+                                                    {trip.origin}
                                                 </span>
                                                 <ArrowLeft size={14} className="text-indigo-600 shrink-0" />
                                                 <span className="bg-indigo-50 text-indigo-900 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
@@ -783,12 +774,12 @@ export default function LogisticsPage() {
                                                 </span>
                                                 {trip.weightTons > 0 && (
                                                     <span className="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-md font-mono text-[11px]">
-                                                        ⚖️ {trip.weightTons} طن
+                                                        {trip.weightTons} طن
                                                     </span>
                                                 )}
                                                 {(trip as any).costPerTonSDG > 0 && (
                                                     <span className="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md font-mono text-[11px]">
-                                                        💰 تكلفة الطن: {Number((trip as any).costPerTonSDG).toLocaleString()} ج.س
+                                                        تكلفة الطن: {Number((trip as any).costPerTonSDG).toLocaleString()} ج.س
                                                     </span>
                                                 )}
                                                 {(trip as any).goodsReceipts?.length > 0 && (
@@ -796,20 +787,20 @@ export default function LogisticsPage() {
                                                         href="/goods-receipts"
                                                         className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-md text-[11px] hover:bg-emerald-200"
                                                     >
-                                                        ✅ وارد مستلم #{(trip as any).goodsReceipts[0].receiptNumber}
+                                                        وارد مستلم #{(trip as any).goodsReceipts[0].receiptNumber}
                                                     </Link>
                                                 )}
                                             </div>
                                             {trip.cargoDetails ? (
                                                 <p className="text-xs font-bold text-slate-700 leading-relaxed">
-                                                    📦 الحمولة: {trip.cargoDetails}
+                                                    الحمولة: {trip.cargoDetails}
                                                 </p>
                                             ) : (
                                                 <p className="text-[11px] text-slate-400 font-bold">لم يتم تدوين تفاصيل الحمولة</p>
                                             )}
                                             {trip.notes && (
                                                 <p className="text-[11px] text-slate-500 font-medium border-t border-slate-200/70 pt-1.5">
-                                                    📝 {trip.notes}
+                                                    {trip.notes}
                                                 </p>
                                             )}
                                         </div>
@@ -848,7 +839,7 @@ export default function LogisticsPage() {
                                                         onClick={() => handleQuickAction(trip, 'MARK_ARRIVED')}
                                                         className="mt-2 w-full py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black transition-colors disabled:opacity-50"
                                                     >
-                                                        ✓ تسجيل الوصول الآن
+                                                        تسجيل الوصول الآن
                                                     </button>
                                                 )}
                                             </div>
@@ -874,7 +865,7 @@ export default function LogisticsPage() {
                                                         onClick={() => handleQuickAction(trip, 'MARK_UNLOADED')}
                                                         className="mt-2 w-full py-1.5 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black transition-colors disabled:opacity-50"
                                                     >
-                                                        📦 تسجيل التفريغ الآن
+                                                        تسجيل التفريغ الآن
                                                     </button>
                                                 )}
                                             </div>
@@ -919,37 +910,37 @@ export default function LogisticsPage() {
                                             <div className="flex flex-wrap items-center gap-1">
                                                 {fin.weighbridgeSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-900 border border-purple-200 font-mono">
-                                                        ⚖️ ميزان: {fin.weighbridgeSDG.toLocaleString()}
+                                                        ميزان: {fin.weighbridgeSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                                 {fin.fuelSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 font-mono">
-                                                        ⛽ وقود: {fin.fuelSDG.toLocaleString()}
+                                                        وقود: {fin.fuelSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                                 {fin.tollsSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-100 text-cyan-900 border border-cyan-200 font-mono">
-                                                        🛣️ عبور: {fin.tollsSDG.toLocaleString()}
+                                                        عبور: {fin.tollsSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                                 {fin.unloadingSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-900 border border-teal-200 font-mono">
-                                                        📦 تفريغ: {fin.unloadingSDG.toLocaleString()}
+                                                        تفريغ: {fin.unloadingSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                                 {(fin.entryPermitSDG ?? fin.maintenanceSDG) > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-900 border border-rose-200 font-mono">
-                                                        🪪 إذن الدخول: {(fin.entryPermitSDG ?? fin.maintenanceSDG).toLocaleString()}
+                                                        إذن الدخول: {(fin.entryPermitSDG ?? fin.maintenanceSDG).toLocaleString()}
                                                     </span>
                                                 )}
                                                 {fin.allowanceSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-200 font-mono">
-                                                        🍽️ نثرية (خارج التكلفة): {fin.allowanceSDG.toLocaleString()}
+                                                        نثرية (خارج التكلفة): {fin.allowanceSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                                 {fin.otherSDG > 0 && (
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-200 text-slate-800 font-mono">
-                                                        📝 أخرى: {fin.otherSDG.toLocaleString()}
+                                                        أخرى: {fin.otherSDG.toLocaleString()}
                                                     </span>
                                                 )}
                                             </div>
@@ -1216,7 +1207,7 @@ export default function LogisticsPage() {
                             {!editingTrip && (
                                 <div className="bg-emerald-50/70 border border-emerald-300 p-3.5 rounded-xl space-y-2.5">
                                     <div className="font-black text-emerald-950 flex items-center justify-between">
-                                        <span>💵 دفعة أولى استلمها السائق عند التحرك (اختياري):</span>
+                                        <span>دفعة أولى استلمها السائق عند التحرك (اختياري):</span>
                                         <span className="text-[10px] font-bold text-emerald-700">يمكنك إضافة المزيد من الدفعات لاحقاً</span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1343,7 +1334,7 @@ export default function LogisticsPage() {
                         <div className="bg-emerald-900 text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-emerald-400">
                             <div>
                                 <h3 className="font-black text-sm sm:text-base">
-                                    💵 صرف دفعة / مصروف للسائق — رحلة #{paymentTrip.tripNumber} ({paymentTrip.plateNumber})
+                                    صرف دفعة / مصروف للسائق — رحلة #{paymentTrip.tripNumber} ({paymentTrip.plateNumber})
                                 </h3>
                                 <p className="text-[11px] text-emerald-200 font-bold">
                                     السائق: {paymentTrip.driverName} • متبقي الترحيل: {paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س
@@ -1519,7 +1510,7 @@ export default function LogisticsPage() {
                                     disabled={savingPayment}
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 h-10 font-black"
                                 >
-                                    {savingPayment ? 'جاري التسجيل...' : '✓ اعتماد صرف الدفعة للسائق'}
+                                    {savingPayment ? 'جاري التسجيل...' : 'اعتماد صرف الدفعة للسائق'}
                                 </Button>
                             </div>
                         </form>
@@ -1608,7 +1599,7 @@ export default function LogisticsPage() {
 
                             {statementTrip.cargoDetails && (
                                 <div className="bg-amber-50/70 border border-amber-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-950">
-                                    📦 تفاصيل الحمولة: {statementTrip.cargoDetails}
+                                    تفاصيل الحمولة: {statementTrip.cargoDetails}
                                 </div>
                             )}
 

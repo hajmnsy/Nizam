@@ -714,7 +714,7 @@ export default function NewSale() {
 
         if (!overrideMethod && status !== 'QUOTATION' && hasBankSplitMismatch) {
             alert(
-                `⛔ مجموع مبالغ الإشعارات البنكية (${totalBankTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankNum.toLocaleString()} ج.س).\nيرجى إضافة إشعار بالفرق أو مطابقة المبلغ أولاً.`
+                `مجموع مبالغ الإشعارات البنكية (${totalBankTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankNum.toLocaleString()} ج.س).\nيرجى إضافة إشعار بالفرق أو مطابقة المبلغ أولاً.`
             )
             setShowCheckoutModal(true)
             return
@@ -741,13 +741,13 @@ export default function NewSale() {
         } else if (requestedMethod === 'CUSTOMER_BALANCE') {
             if (!selectedCustomerId || availableCustomerBalance <= 0) {
                 setLoading(false)
-                alert('⚠️ يجب اختيار عميل لديه رصيد مودع متاح لاستخدام الخصم من الرصيد!')
+                alert('يجب اختيار عميل لديه رصيد مودع متاح لاستخدام الخصم من الرصيد!')
                 return
             }
             calcBalance = Math.min(finalTotal, availableCustomerBalance, Math.max(0, Math.round(parseFloat(balanceDeductInput) || 0)))
             if (calcBalance <= 0) {
                 setLoading(false)
-                alert('⚠️ يرجى إدخال مبلغ صحيح للخصم من رصيد العميل!')
+                alert('يرجى إدخال مبلغ صحيح للخصم من رصيد العميل!')
                 return
             }
             savedPaymentMethod = 'CUSTOMER_BALANCE'
@@ -800,7 +800,7 @@ export default function NewSale() {
             const missingSupplier = bankTransfers.find(t => t.destinationType === 'SUPPLIER' && !t.supplierId)
             if (missingSupplier) {
                 setLoading(false)
-                alert('⚠️ اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد اسم المورد المستفيد أولاً!')
+                alert('اخترت "تحويل مباشر لحساب مورد" — يرجى تحديد اسم المورد المستفيد أولاً!')
                 setShowCheckoutModal(true)
                 return
             }
@@ -932,7 +932,7 @@ export default function NewSale() {
                     setServerDuplicateError(errorData)
                     setShowCheckoutModal(true)
                 }
-                alert(`⚠️ ${errorData.error || 'حدث خطأ أثناء الحفظ'}\n${errorData.details || ''}`)
+                alert(`${errorData.error || 'حدث خطأ أثناء الحفظ'}\n${errorData.details || ''}`)
                 console.error('Save error details:', errorData)
             }
         } catch (error) {
@@ -989,7 +989,7 @@ export default function NewSale() {
                                 <div className="relative flex items-center">
                                     <input
                                         type="text"
-                                        placeholder="🔍 اسم العميل أو رقمه أو مسجل..."
+                                        placeholder="اسم العميل أو رقمه أو مسجل..."
                                         value={customer}
                                         onFocus={() => setCustomerMenuOpen(true)}
                                         onChange={(e) => {
@@ -1332,7 +1332,7 @@ export default function NewSale() {
                                     <div className="flex items-center gap-1.5">
                                         {totalWeightKg > 0 && (
                                             <span className="bg-slate-800 text-white px-2 py-0.5 rounded-md text-[11px] font-mono font-bold flex items-center gap-1 shadow-2xs">
-                                                <span>⚖️ {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}</span>
+                                                <span>{totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}</span>
                                             </span>
                                         )}
                                         {cart.length > 0 && (
@@ -1353,7 +1353,7 @@ export default function NewSale() {
                                 {branches.length > 0 && (
                                     <div className="flex items-center justify-between gap-2 bg-white px-2 py-1 rounded-lg border border-blue-200/80 shadow-2xs text-xs">
                                         <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                                            <span className="text-slate-600 font-bold shrink-0 text-[11px]">📍 الاستلام الافتراضي:</span>
+                                            <span className="text-slate-600 font-bold shrink-0 text-[11px]">الاستلام الافتراضي:</span>
                                             <select
                                                 value={dispatchBranchId}
                                                 onChange={(e) => {
@@ -1374,7 +1374,7 @@ export default function NewSale() {
                                         </div>
                                         {pickupBranchSummary.length > 1 && (
                                             <span className="text-[10px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap">
-                                                🚚 {pickupBranchSummary.length} فروع استلام
+                                                {pickupBranchSummary.length} فروع استلام
                                             </span>
                                         )}
                                     </div>
@@ -1386,7 +1386,7 @@ export default function NewSale() {
                                         {selectedCustomer.remainingBalance > 0 ? (
                                             <div className="bg-emerald-50 border border-emerald-300 px-2 py-1 rounded-lg flex items-center justify-between text-xs text-emerald-950">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span>💰</span>
+                                                    <span></span>
                                                     <span className="font-bold">رصيد مودع: <strong className="font-mono text-emerald-700">{selectedCustomer.remainingBalance.toLocaleString()}</strong> ج.س</span>
                                                 </div>
                                                 <button
@@ -1494,7 +1494,7 @@ export default function NewSale() {
                                                                             const st = branchStocks.find(bs => bs.branchId === b.id)?.quantity
                                                                             return (
                                                                                 <option key={b.id} value={b.id}>
-                                                                                    {b.id !== activeBranchId ? '🚚 ' : ''}{b.name} {st !== undefined ? `(${st})` : ''}
+                                                                                    {b.id !== activeBranchId ? '' : ''}{b.name} {st !== undefined ? `(${st})` : ''}
                                                                                 </option>
                                                                             )
                                                                         })}
@@ -1502,7 +1502,7 @@ export default function NewSale() {
                                                                 )}
                                                                 {isOverStock && (
                                                                     <span className="text-[10px] font-black text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.2 rounded whitespace-nowrap">
-                                                                        ⚠️ متوفر {selectedBranchStock}
+                                                                        متوفر {selectedBranchStock}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -1611,16 +1611,16 @@ export default function NewSale() {
                                                         : 'bg-blue-500/25 text-blue-200 border border-blue-400/30'
                                                 }`}>
                                                     {hasBlockingDuplicateReceipt
-                                                        ? '⛔ إشعار مكرر'
+                                                        ? 'إشعار مكرر'
                                                         : paymentMethod === 'CUSTOMER_BALANCE'
-                                                        ? '💳 خصم من الرصيد'
+                                                        ? 'خصم من الرصيد'
                                                         : paymentMethod === 'BANK'
-                                                        ? '🏦 بنكك'
+                                                        ? 'بنكك'
                                                         : paymentMethod === 'CREDIT'
-                                                        ? '⏳ آجل'
+                                                        ? 'آجل'
                                                         : paymentMethod === 'CHEQUE'
-                                                        ? '📝 شيك'
-                                                        : '⚖️ مجزأ'}
+                                                        ? 'شيك'
+                                                        : 'مجزأ'}
                                                 </span>
                                             )}
                                         </div>
@@ -1725,7 +1725,7 @@ export default function NewSale() {
                                         {totalWeightKg > 0 && (
                                             <>
                                                 <span>•</span>
-                                                <span className="font-mono">⚖️ {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}</span>
+                                                <span className="font-mono">{totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}</span>
                                             </>
                                         )}
                                     </div>
@@ -1789,7 +1789,7 @@ export default function NewSale() {
                                                                         ? 'bg-amber-200/80 text-amber-950'
                                                                         : 'bg-slate-200/70 text-slate-600'
                                                                 }`}>
-                                                                    {isExt ? `🚚 استلام: ${branchObj.name}` : `📍 ${branchObj.name}`}
+                                                                    {isExt ? `استلام: ${branchObj.name}` : `${branchObj.name}`}
                                                                 </span>
                                                             )}
                                                         </td>
@@ -1810,7 +1810,7 @@ export default function NewSale() {
                                 <div className="shrink-0 bg-white border-t border-slate-200 p-3 space-y-2">
                                     {pickupBranchSummary.some(b => b.isExternal) && (
                                         <div className="bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-amber-950 flex flex-wrap items-center gap-1.5">
-                                            <span className="font-black">🚚 توزيع الاستلام:</span>
+                                            <span className="font-black">توزيع الاستلام:</span>
                                             {pickupBranchSummary.map(bs => (
                                                 <span
                                                     key={bs.branchId}
@@ -1833,7 +1833,7 @@ export default function NewSale() {
                                             const cartTons = cartKg / 1000
                                             return cartTons > 0 ? (
                                                 <div className="flex justify-between text-amber-800 font-black bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
-                                                    <span>⚖️ إجمالي الوزن:</span>
+                                                    <span>إجمالي الوزن:</span>
                                                     <span className="font-mono">{cartTons.toFixed(3)} طن ({Math.round(cartKg).toLocaleString()} كجم)</span>
                                                 </div>
                                             ) : null
@@ -1872,7 +1872,7 @@ export default function NewSale() {
                                         {selectedCustomer.remainingBalance > 0 ? (
                                             <div className="bg-emerald-50 border border-emerald-300 px-3 py-2 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-base">💰</span>
+                                                    <span className="text-base"></span>
                                                     <span className="font-bold">
                                                         رصيد العميل المودع:{' '}
                                                         <strong className="font-mono text-emerald-700 text-sm">
@@ -2115,7 +2115,7 @@ export default function NewSale() {
                                 {(remainingAmount > 0 || normalizedPaymentMethod === 'CREDIT') && (
                                     <div className="bg-amber-50/90 border-2 border-amber-300 p-3 rounded-xl space-y-2 text-xs">
                                         <div className="flex flex-wrap items-center justify-between gap-1">
-                                            <span className="font-black text-amber-950">⚙️ نظام تسعير المبلغ الآجل (عند السداد لاحقاً):</span>
+                                            <span className="font-black text-amber-950">نظام تسعير المبلغ الآجل (عند السداد لاحقاً):</span>
                                             {creditPricingMode === 'FLOATING_USD' && exchangeRate > 0 && remainingAmount > 0 && (
                                                 <span className="font-mono font-black text-[11px] bg-blue-600 text-white px-2 py-0.5 rounded-md">
                                                     المتبقي بالدولار: ${(remainingAmount / exchangeRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2138,7 +2138,7 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100/50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">📌 ثابت (جنيه)</div>
+                                                <div className="font-black text-[11px]">ثابت (جنيه)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FIXED' ? 'text-slate-300' : 'text-slate-500'}`}>
                                                     بسعر يوم البيع
                                                 </div>
@@ -2153,7 +2153,7 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-blue-50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">💵 متحرك (دولار)</div>
+                                                <div className="font-black text-[11px]">متحرك (دولار)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_USD' ? 'text-blue-100' : 'text-slate-500'}`}>
                                                     سعر الدولار يوم السداد
                                                 </div>
@@ -2168,7 +2168,7 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-teal-50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">🇦🇪 متحرك (درهم)</div>
+                                                <div className="font-black text-[11px]">متحرك (درهم)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_AED' ? 'text-teal-100' : 'text-slate-500'}`}>
                                                     سعر الدرهم يوم السداد
                                                 </div>
@@ -2183,7 +2183,7 @@ export default function NewSale() {
                                                         : 'bg-white text-slate-700 border-amber-200 hover:bg-purple-50'
                                                 }`}
                                             >
-                                                <div className="font-black text-[11px]">📈 متحرك (صنف)</div>
+                                                <div className="font-black text-[11px]">متحرك (صنف)</div>
                                                 <div className={`text-[10px] mt-0.5 ${creditPricingMode === 'FLOATING_ITEM_PRICE' ? 'text-purple-100' : 'text-slate-500'}`}>
                                                     سعر الأصناف يوم السداد
                                                 </div>
@@ -2237,7 +2237,7 @@ export default function NewSale() {
                                 {paymentMethod === 'MULTIPLE' && (
                                     <div className="bg-slate-50 border border-slate-300 p-3 rounded-xl space-y-2 text-xs">
                                         <div className="flex items-center justify-between">
-                                            <span className="font-black text-slate-800">⚖️ توزيع مبالغ الدفع المجزأ:</span>
+                                            <span className="font-black text-slate-800">توزيع مبالغ الدفع المجزأ:</span>
                                             {remainingAmount > 0 && (
                                                 <span className="text-[11px] font-bold text-amber-700 font-mono">
                                                     متبقي للتوزيع: {remainingAmount.toLocaleString()} ج.س
@@ -2343,7 +2343,7 @@ export default function NewSale() {
                                 {(paymentMethod === 'BANK' || (paymentMethod === 'MULTIPLE' && ((parseFloat(splitBank) || 0) > 0 || totalBankTransfers > 0))) && (
                                     <div className="bg-blue-50/90 border border-blue-200 p-3 rounded-xl space-y-2.5">
                                         <div className="flex justify-between items-center text-xs font-black text-blue-950">
-                                            <span>💳 إشعارات التحويل البنكي (فحص فوري لآخر 5 أرقام + تاريخ اليوم):</span>
+                                            <span>إشعارات التحويل البنكي (فحص فوري لآخر 5 أرقام + تاريخ اليوم):</span>
                                             <button
                                                 type="button"
                                                 onClick={addBankTransfer}
@@ -2387,7 +2387,7 @@ export default function NewSale() {
                                                                         : 'text-slate-600 hover:bg-white'
                                                                 }`}
                                                             >
-                                                                🏢 حساب الشركة
+                                                                حساب الشركة
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -2398,7 +2398,7 @@ export default function NewSale() {
                                                                         : 'text-purple-800 hover:bg-purple-100'
                                                                 }`}
                                                             >
-                                                                🏭 حساب مورد مباشرة
+                                                                حساب مورد مباشرة
                                                             </button>
                                                         </div>
                                                     </div>
@@ -2526,7 +2526,7 @@ export default function NewSale() {
                                                             <div className="flex items-center justify-between gap-2 font-black flex-wrap">
                                                                 <span className="flex items-center gap-1.5">
                                                                     <AlertTriangle size={15} />
-                                                                    <span>🚨 إشعار مكرر اليوم ({checkState.existingReceipt.receiptDate}) — آخر 5 أرقام ({checkState.existingReceipt.normalizedRef})!</span>
+                                                                    <span>إشعار مكرر اليوم ({checkState.existingReceipt.receiptDate}) — آخر 5 أرقام ({checkState.existingReceipt.normalizedRef})!</span>
                                                                 </span>
                                                                 {checkState.existingReceipt.saleId && (
                                                                     <Link
@@ -2557,8 +2557,8 @@ export default function NewSale() {
                                                     <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                                                     <span>
                                                         {bankSplitDiff > 0
-                                                            ? `⛔ عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أقل من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${bankSplitDiff.toLocaleString()} ج.س!`
-                                                            : `⛔ عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أكبر من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${Math.abs(bankSplitDiff).toLocaleString()} ج.س!`}
+                                                            ? `عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أقل من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${bankSplitDiff.toLocaleString()} ج.س!`
+                                                            : `عدم تطابق: مجموع الإشعارات المدخلة (${totalBankTransfers.toLocaleString()} ج.س) أكبر من مبلغ التحويل البنكي المدخل أعلاه (${splitBankNum.toLocaleString()} ج.س) بفارق ${Math.abs(bankSplitDiff).toLocaleString()} ج.س!`}
                                                     </span>
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -2596,7 +2596,7 @@ export default function NewSale() {
                                         {paymentMethod === 'BANK' && hasAnyExplicitTransferAmount && remainingAmount > 0 && (
                                             <div className="bg-amber-50 border border-amber-400 text-amber-950 p-2.5 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2">
                                                 <span className="font-black">
-                                                    ⏳ سداد جزئي: مجموع الإشعارات ({totalBankTransfers.toLocaleString()} ج.س) أقل من الفاتورة — ستُحفظ كـ «آجل» بمتبقي {remainingAmount.toLocaleString()} ج.س.
+                                                    سداد جزئي: مجموع الإشعارات ({totalBankTransfers.toLocaleString()} ج.س) أقل من الفاتورة — ستُحفظ كـ «آجل» بمتبقي {remainingAmount.toLocaleString()} ج.س.
                                                 </span>
                                                 <button
                                                     type="button"
@@ -2611,14 +2611,14 @@ export default function NewSale() {
                                         {/* Overpayment Surplus Live Badge */}
                                         {overpaymentSurplus > 0 && (
                                             <div className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-xs font-black flex justify-between items-center shadow-xs">
-                                                <span>✨ المتبقي للعميل (فائض سداد دائن يُحفظ تلقائياً):</span>
+                                                <span>المتبقي للعميل (فائض سداد دائن يُحفظ تلقائياً):</span>
                                                 <span className="font-mono text-sm">+{overpaymentSurplus.toLocaleString()} ج.س</span>
                                             </div>
                                         )}
 
                                         {serverDuplicateError?.duplicateDetails && !hasBlockingDuplicateReceipt && (
                                             <div className="bg-rose-600 text-white p-2.5 rounded-xl text-xs font-bold">
-                                                ⛔ تم رفض الحفظ لتكرار الإشعار رقم ({serverDuplicateError.duplicateDetails.rawRef}) المسجل في فاتورة #{serverDuplicateError.duplicateDetails.invoiceNumber || serverDuplicateError.duplicateDetails.saleId}.
+                                                تم رفض الحفظ لتكرار الإشعار رقم ({serverDuplicateError.duplicateDetails.rawRef}) المسجل في فاتورة #{serverDuplicateError.duplicateDetails.invoiceNumber || serverDuplicateError.duplicateDetails.saleId}.
                                             </div>
                                         )}
                                     </div>
@@ -2639,7 +2639,7 @@ export default function NewSale() {
                                 {/* 6. Cheque Details Panel */}
                                 {(paymentMethod === 'CHEQUE' || (paymentMethod === 'MULTIPLE' && (parseFloat(splitCheque) || 0) > 0)) && (
                                     <div className="bg-purple-50/90 border border-purple-200 p-3 rounded-xl space-y-2 text-xs">
-                                        <span className="font-black text-purple-900 block">📝 تفاصيل الشيك:</span>
+                                        <span className="font-black text-purple-900 block">تفاصيل الشيك:</span>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <input
                                                 type="text"
@@ -2706,27 +2706,27 @@ export default function NewSale() {
                                 }`}
                             >
                                 {loading ? 'جاري حفظ الفاتورة...' : hasBlockingDuplicateReceipt ? (
-                                    '⛔ إشعار بنكي مكرر — لا يمكن الاعتماد'
+                                    'إشعار بنكي مكرر — لا يمكن الاعتماد'
                                 ) : hasBankSplitMismatch ? (
-                                    '⛔ مبالغ الإشعارات لا تطابق التحويل البنكي'
+                                    'مبالغ الإشعارات لا تطابق التحويل البنكي'
                                 ) : remainingAmount > 0 ? (
                                     normalizedPaymentMethod === 'CUSTOMER_BALANCE'
-                                        ? `⏳ خصم من الرصيد (${effectivePaidAmount.toLocaleString()} ج.س) والمتبقي ${remainingAmount.toLocaleString()} ج.س آجل`
+                                        ? `خصم من الرصيد (${effectivePaidAmount.toLocaleString()} ج.س) والمتبقي ${remainingAmount.toLocaleString()} ج.س آجل`
                                         : normalizedPaymentMethod === 'BANK'
-                                        ? `⏳ اعتماد تحويل بنكي جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
+                                        ? `اعتماد تحويل بنكي جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
                                         : normalizedPaymentMethod === 'MULTIPLE'
-                                        ? `⏳ اعتماد سداد مجزأ جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
-                                        : `⏳ اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
+                                        ? `اعتماد سداد مجزأ جزئي (متبقي ${remainingAmount.toLocaleString()} ج.س آجل)`
+                                        : `اعتماد البيع الآجل (متبقي ${remainingAmount.toLocaleString()} ج.س)`
                                 ) : (
                                     normalizedPaymentMethod === 'CUSTOMER_BALANCE'
-                                        ? `💳 اعتماد الخصم من رصيد العميل (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                        ? `اعتماد الخصم من رصيد العميل (${effectivePaidAmount.toLocaleString()} ج.س)`
                                         : normalizedPaymentMethod === 'CASH'
-                                        ? `✓ اعتماد السداد النقدي (${finalTotal.toLocaleString()} ج.س)`
+                                        ? `اعتماد السداد النقدي (${finalTotal.toLocaleString()} ج.س)`
                                         : normalizedPaymentMethod === 'BANK'
-                                        ? `💳 اعتماد التحويل البنكي (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                        ? `اعتماد التحويل البنكي (${effectivePaidAmount.toLocaleString()} ج.س)`
                                         : normalizedPaymentMethod === 'CHEQUE'
-                                        ? `📝 اعتماد السداد بالشيك (${finalTotal.toLocaleString()} ج.س)`
-                                        : `✓ اعتماد السداد المجزأ (${effectivePaidAmount.toLocaleString()} ج.س)`
+                                        ? `اعتماد السداد بالشيك (${finalTotal.toLocaleString()} ج.س)`
+                                        : `اعتماد السداد المجزأ (${effectivePaidAmount.toLocaleString()} ج.س)`
                                 )}
                             </Button>
                         </div>
@@ -2778,7 +2778,7 @@ export default function NewSale() {
                                 className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 flex items-center justify-center gap-2 shadow-xs"
                             >
                                 <Printer size={16} />
-                                <span>🖨️ طباعة إيصال استلام محلي فوري</span>
+                                <span>طباعة إيصال استلام محلي فوري</span>
                             </Button>
                             <Button
                                 onClick={() => {
@@ -2787,7 +2787,7 @@ export default function NewSale() {
                                 }}
                                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5"
                             >
-                                <span>➕ مواصلة وإصدار فاتورة جديدة</span>
+                                <span>مواصلة وإصدار فاتورة جديدة</span>
                             </Button>
                         </div>
                     </div>
@@ -2843,7 +2843,7 @@ export default function NewSale() {
                     </table>
 
                     <div className="border-t border-slate-300 pt-3 text-xs text-slate-500 text-center">
-                        ⚠️ هذا الإيصال تم حفظه محلياً في وضع عدم الاتصال بالإنترنت وسيتم اعتماده آلياً في السيرفر فور عودة الاتصال.
+                        هذا الإيصال تم حفظه محلياً في وضع عدم الاتصال بالإنترنت وسيتم اعتماده آلياً في السيرفر فور عودة الاتصال.
                     </div>
                 </div>
             )}

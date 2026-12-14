@@ -117,7 +117,7 @@ function NewSaleReturnContent() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 flex flex-col font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] flex flex-col font-sans">
             <Navbar />
 
             <div className="container mx-auto p-4 max-w-5xl flex-1">
@@ -263,7 +263,7 @@ function NewSaleReturnContent() {
                                     disabled={loading || totalRefund <= 0}
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-8 py-3 rounded-xl text-base shadow-lg shadow-emerald-500/20 disabled:opacity-50"
                                 >
-                                    {loading ? 'جاري الاعتماد...' : 'اعتماد راجع البضاعة وخصم المنصرف من اليومية 🔄'}
+                                    {loading ? 'جاري الاعتماد...' : 'اعتماد راجع البضاعة وخصم المنصرف من اليومية '}
                                 </Button>
                             </div>
                         </Card>

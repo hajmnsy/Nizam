@@ -137,7 +137,7 @@ export default function SettingsPage() {
     const overheadPerTonUSD = exchangeRate > 0 ? overheadPerTonSDG / exchangeRate : 0
 
     return (
-        <main className="min-h-screen bg-slate-50 font-sans pb-12">
+        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-12">
             <Navbar />
 
             <div className="container mx-auto p-4 max-w-5xl animate-fade-in-up">

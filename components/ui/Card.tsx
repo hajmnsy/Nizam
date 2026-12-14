@@ -9,26 +9,26 @@ interface CardProps {
     onClick?: () => void
 }
 
-const Card: React.FC<CardProps> = ({ 
-    children, 
-    className = '', 
-    variant = 'enterprise', 
-    noPadding = false, 
+const Card: React.FC<CardProps> = ({
+    children,
+    className = '',
+    variant = 'enterprise',
+    noPadding = false,
     style,
-    onClick 
+    onClick
 }) => {
     const variants = {
-        default: 'bg-white shadow-md shadow-slate-200/60 border border-slate-200/80 rounded-2xl hover:border-slate-300 transition-all duration-300',
-        enterprise: 'bg-white/90 backdrop-blur-md shadow-lg shadow-slate-200/50 border border-slate-200/80 rounded-2xl hover:shadow-xl hover:shadow-indigo-500/5 hover:border-indigo-200 hover:-translate-y-0.5 transition-all duration-300',
-        glass: 'bg-white/70 backdrop-blur-xl border border-white/60 shadow-xl shadow-slate-200/40 rounded-2xl',
-        gradient: 'bg-gradient-to-br from-white via-slate-50/50 to-indigo-50/30 shadow-lg shadow-slate-200/50 border border-indigo-100 rounded-2xl hover:border-indigo-300 transition-all duration-300',
-        glow: 'bg-slate-900 text-white shadow-2xl shadow-indigo-500/20 border border-indigo-500/30 rounded-2xl relative overflow-hidden'
+        default: 'bg-white border border-gray-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors duration-150',
+        enterprise: 'bg-white border border-gray-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors duration-150',
+        glass: 'bg-white/95 backdrop-blur-md border border-gray-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
+        gradient: 'bg-white border border-gray-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
+        glow: 'bg-white border border-blue-200/80 rounded-xl shadow-[0_2px_8px_rgba(29,78,216,0.06)] relative overflow-hidden'
     }
 
     return (
-        <div 
+        <div
             onClick={onClick}
-            className={`${!noPadding ? 'p-6' : ''} ${variants[variant]} ${onClick ? 'cursor-pointer' : ''} ${className}`} 
+            className={`${!noPadding ? 'p-5' : ''} ${variants[variant]} ${onClick ? 'cursor-pointer hover:border-gray-300' : ''} ${className}`}
             style={style}
         >
             {children}

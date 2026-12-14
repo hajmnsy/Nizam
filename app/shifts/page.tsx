@@ -105,7 +105,7 @@ export default function ShiftClosePage() {
                 setActualCash('')
                 setNotes('')
                 await loadData(selectedBranchId, selectedDate)
-                alert('✅ تم تقفيل الوردية وتسجيل الجرد اليومي بنجاح!')
+                alert('تم تقفيل الوردية وتسجيل الجرد اليومي بنجاح!')
             } else {
                 alert(data.error || 'فشل تقفيل الوردية')
             }
@@ -129,7 +129,7 @@ export default function ShiftClosePage() {
         branches.find(b => String(b.id) === String(selectedBranchId || preview?.branchId))?.name || 'الفرع النشط'
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans print:bg-white print:pb-0">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans print:bg-white print:pb-0">
             <div className="print:hidden">
                 <Navbar />
             </div>
@@ -230,7 +230,7 @@ export default function ShiftClosePage() {
                 </div>
 
                 {/* Close Shift Form */}
-                <Card className="p-6 rounded-3xl border border-slate-200 bg-white shadow-sm">
+                <Card className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
                     <h2 className="text-lg font-black text-slate-900 mb-4 flex items-center gap-2">
                         <CheckCircle2 className="text-emerald-600" size={22} />
                         اعتماد تقفيل وردية ({activeBranchName}) بتاريخ {selectedDate}
@@ -354,7 +354,7 @@ export default function ShiftClosePage() {
                                                     }`}
                                                 >
                                                     {h.varianceCash === 0
-                                                        ? 'مطابق ✓'
+                                                        ? 'مطابق '
                                                         : h.varianceCash > 0
                                                         ? `+${Number(h.varianceCash).toLocaleString()}`
                                                         : Number(h.varianceCash).toLocaleString()}

@@ -20,10 +20,10 @@ export default function PricingCalculatorRedirect() {
     }, [router])
 
     return (
-        <main className="min-h-screen bg-slate-50 flex flex-col font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] flex flex-col font-sans">
             <Navbar />
             <div className="container mx-auto p-4 max-w-2xl flex-1 flex flex-col justify-center items-center text-center">
-                <Card className="p-8 bg-white border border-slate-200 shadow-lg rounded-3xl space-y-4">
+                <Card className="p-8 bg-white border border-slate-200 shadow-lg rounded-xl space-y-4">
                     <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto">
                         <Settings2 size={36} />
                     </div>

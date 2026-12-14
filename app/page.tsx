@@ -1,11 +1,12 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
+import { useAppShell } from '@/components/AppShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
-    TrendingUp,
     TrendingDown,
+    TrendingUp,
     DollarSign,
     AlertTriangle,
     ShoppingCart,
@@ -18,10 +19,13 @@ import {
     Clock,
     CheckCircle2,
     Coins,
-    Scale
+    Scale,
+    BarChart3,
+    PackageCheck,
+    ArrowUpLeft
 } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 interface ProfitBreakdownMonth {
     realizedGrossProfitSDG: number
@@ -46,6 +50,13 @@ interface ProfitBreakdownMonth {
     openFloatingItemCount: number
     openRemainingUSD: number
     openRemainingAED: number
+}
+
+interface CashflowPoint {
+    date: string
+    sales: number
+    expenses: number
+    profit: number
 }
 
 interface DashboardData {
@@ -78,8 +89,20 @@ interface DashboardData {
     }
 }
 
+function formatCompact(n: number): string {
+    if (!Number.isFinite(n) || n === 0) return '0'
+    const abs = Math.abs(n)
+    if (abs >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`
+    if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+    if (abs >= 1_000) return `${(n / 1_000).toFixed(0)}K`
+    return Math.round(n).toString()
+}
+
 export default function Home() {
+    const { companyName, branches, activeBranchId } = useAppShell()
     const [data, setData] = useState<DashboardData | null>(null)
+    const [cashflow, setCashflow] = useState<CashflowPoint[]>([])
+    const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
     const [loading, setLoading] = useState(true)
     const [currentUser, setCurrentUser] = useState<any>(null)
     const [exchangeRate, setExchangeRate] = useState<number>(0)
@@ -87,17 +110,74 @@ export default function Home() {
 
     useEffect(() => {
         Promise.all([
-            fetch('/api/dashboard', { cache: 'no-store' }).then(r => r.json()),
-            fetch('/api/auth/me', { cache: 'no-store' }).then(r => r.json()),
-            fetch('/api/exchange-rate', { cache: 'no-store' }).then(r => r.json())
-        ]).then(([dashboardData, userData, rateData]) => {
-            if (dashboardData && !dashboardData.error) setData(dashboardData)
-            if (userData && !userData.error) setCurrentUser(userData)
-            if (rateData && rateData.rate) setExchangeRate(rateData.rate)
-            if (rateData && rateData.aedRate) setAedRate(rateData.aedRate)
-        }).catch(console.error)
-        .finally(() => setLoading(false))
+            fetch('/api/dashboard', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
+            fetch('/api/auth/me', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
+            fetch('/api/exchange-rate', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
+            fetch('/api/reports/analytics', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
+        ])
+            .then(([dashboardData, userData, rateData, analyticsData]) => {
+                if (dashboardData && !dashboardData.error) setData(dashboardData)
+                if (userData && !userData.error) setCurrentUser(userData)
+                if (rateData && rateData.rate) setExchangeRate(rateData.rate)
+                if (rateData && rateData.aedRate) setAedRate(rateData.aedRate)
+                if (analyticsData && Array.isArray(analyticsData.cashflowChart)) {
+                    setCashflow(analyticsData.cashflowChart.slice(-14))
+                }
+            })
+            .catch(console.error)
+            .finally(() => setLoading(false))
     }, [])
+
+    const chartGeometry = useMemo(() => {
+        const points = cashflow
+        if (!points.length) return null
+        const W = 720
+        const H = 200
+        const padLeft = 48
+        const padRight = 14
+        const padTop = 16
+        const padBottom = 28
+        const plotW = W - padLeft - padRight
+        const plotH = H - padTop - padBottom
+
+        const rawMax = Math.max(1, ...points.map(p => Math.max(p.sales || 0, p.expenses || 0)))
+        const yMax = rawMax * 1.15
+        const stepX = points.length > 1 ? plotW / (points.length - 1) : plotW / 2
+
+        const coords = points.map((p, i) => {
+            const x = points.length > 1 ? padLeft + i * stepX : padLeft + plotW / 2
+            const ySales = padTop + plotH - ((p.sales || 0) / yMax) * plotH
+            const expH = Math.max(0, ((p.expenses || 0) / yMax) * plotH)
+            return { x, ySales, expH, point: p }
+        })
+
+        let linePath = ''
+        coords.forEach((c, i) => {
+            if (i === 0) {
+                linePath = `M ${c.x.toFixed(1)} ${c.ySales.toFixed(1)}`
+            } else {
+                const prev = coords[i - 1]
+                const cx = ((prev.x + c.x) / 2).toFixed(1)
+                linePath += ` C ${cx} ${prev.ySales.toFixed(1)}, ${cx} ${c.ySales.toFixed(1)}, ${c.x.toFixed(1)} ${c.ySales.toFixed(1)}`
+            }
+        })
+
+        const baseY = padTop + plotH
+        const areaPath =
+            coords.length > 0
+                ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baseY} L ${coords[0].x.toFixed(1)} ${baseY} Z`
+                : ''
+
+        const yTicks = [0, 0.33, 0.66, 1].map(frac => ({
+            val: yMax * frac,
+            y: padTop + plotH - frac * plotH
+        }))
+
+        const totalSales14d = points.reduce((s, p) => s + (p.sales || 0), 0)
+        const totalExp14d = points.reduce((s, p) => s + (p.expenses || 0), 0)
+
+        return { W, H, padLeft, padRight, padTop, padBottom, plotW, plotH, baseY, coords, linePath, areaPath, yTicks, totalSales14d, totalExp14d }
+    }, [cashflow])
 
     const todayDateFormatted = new Date().toLocaleDateString('ar-SD', {
         weekday: 'long',
@@ -110,170 +190,378 @@ export default function Home() {
     const openPB = data?.profitBreakdown?.openCredits
     const liveUsdRate = exchangeRate || data?.profitBreakdown?.rates?.usdRate || 0
     const liveAedRate = aedRate || data?.profitBreakdown?.rates?.aedRate || 0
+    const activeBranchName =
+        branches.find(b => b.id === activeBranchId)?.name ||
+        currentUser?.branch?.name ||
+        'الفرع الرئيسي'
+    const activeDay = hoveredIdx !== null && cashflow[hoveredIdx] ? cashflow[hoveredIdx] : null
 
     return (
-        <main className="min-h-screen bg-slate-50/80">
+        <main className="min-h-screen bg-[#f6f8fa] pb-14">
             <Navbar />
 
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                
-                {/* Executive Corporate Hero Header */}
-                <div className="relative rounded-3xl bg-slate-900 text-white p-6 md:p-8 overflow-hidden shadow-2xl shadow-indigo-950/20 border border-slate-800">
-                    {/* Background Decorative Ambient Gradients */}
-                    <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/3"></div>
-                    <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-600/15 rounded-full blur-3xl pointer-events-none translate-y-1/3 -translate-x-1/4"></div>
-
-                    <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                        <div className="flex items-center gap-4">
-                            <div className="w-16 h-16 md:w-20 md:h-20 flex items-center justify-center shrink-0">
-                                <img 
-                                    src="/malaysi_logo_square.png" 
-                                    alt="شعار المصنع السوداني الماليزي" 
-                                    className="w-full h-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                    <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                                        <span>🟢 {currentUser?.branch?.name || 'المصنع السوداني الماليزي'}</span>
-                                    </span>
-                                    <span className="text-slate-300 text-xs font-bold flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
-                                        <Calendar size={14} className="text-slate-400" />
-                                        <span>{todayDateFormatted}</span>
-                                    </span>
-                                    {liveUsdRate > 0 && (
-                                        <span className="text-blue-200 text-xs font-mono font-black bg-blue-500/15 px-3 py-1.5 rounded-full border border-blue-400/30">
-                                            💵 1$ = {liveUsdRate.toLocaleString()} ج.س
-                                        </span>
-                                    )}
-                                    {liveAedRate > 0 && (
-                                        <span className="text-teal-200 text-xs font-mono font-black bg-teal-500/15 px-3 py-1.5 rounded-full border border-teal-400/30">
-                                            🇦🇪 1 د.إ = {liveAedRate.toLocaleString()} ج.س
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs text-slate-400 font-medium">المصنع السوداني الماليزي — نظام الإدارة التنفيذي والمخزون والمبيعات</p>
-                            </div>
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-6 space-y-6 animate-fade-in">
+                {/* Flat Architectural Executive Header (Qoyod / Stripe Style) */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-1">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border border-gray-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05)] p-1">
+                            <img
+                                src="/malaysi_logo_square.png"
+                                alt={companyName}
+                                className="w-full h-full object-contain"
+                            />
                         </div>
 
-                        {/* Quick Action Buttons */}
-                        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                            <Link href="/sales/new" className="flex-1 md:flex-none">
-                                <Button variant="gradient" size="lg" className="w-full font-black text-sm px-6 py-3 shadow-lg shadow-blue-500/25">
-                                    <Plus size={18} />
-                                    <span>فاتورة بيع جديدة</span>
-                                </Button>
-                            </Link>
-                            <Link href="/bank-receipts" className="flex-1 md:flex-none">
-                                <Button variant="glass" size="lg" className="w-full text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/15 font-black text-sm px-5 py-3">
-                                    <ShieldCheck size={18} />
-                                    <span>فحص إشعار بنكي</span>
-                                </Button>
-                            </Link>
-                            <Link href="/treasury" className="flex-1 md:flex-none">
-                                <Button variant="glass" size="lg" className="w-full text-white border-white/20 hover:bg-white/10 font-black text-sm px-5 py-3">
-                                    <Receipt size={18} />
-                                    <span>الخزنة والرقابة</span>
-                                </Button>
-                            </Link>
+                        <div className="min-w-0 space-y-1">
+                            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                                {companyName}
+                            </h1>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    <span>{activeBranchName}</span>
+                                </span>
+                                <span className="text-gray-300">•</span>
+                                <span className="inline-flex items-center gap-1 text-slate-500">
+                                    <Calendar size={12} className="text-slate-400" />
+                                    <span>{todayDateFormatted}</span>
+                                </span>
+                                {liveUsdRate > 0 && (
+                                    <>
+                                        <span className="text-gray-300 hidden sm:inline">•</span>
+                                        <span
+                                            dir="ltr"
+                                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-gray-200 font-mono text-[11px] font-semibold text-slate-700"
+                                        >
+                                            1 USD = {liveUsdRate.toLocaleString('en-US')} SDG
+                                        </span>
+                                    </>
+                                )}
+                                {liveAedRate > 0 && (
+                                    <span
+                                        dir="ltr"
+                                        className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-gray-200 font-mono text-[11px] font-semibold text-slate-700"
+                                    >
+                                        1 AED = {liveAedRate.toLocaleString('en-US')} SDG
+                                    </span>
+                                )}
+                            </div>
                         </div>
+                    </div>
+
+                    {/* Clean Action Bar */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link href="/bank-receipts">
+                            <Button variant="secondary" size="sm">
+                                <ShieldCheck size={14} className="text-emerald-600" />
+                                <span>فحص إشعار بنكي</span>
+                            </Button>
+                        </Link>
+                        <Link href="/treasury">
+                            <Button variant="secondary" size="sm">
+                                <Receipt size={14} className="text-blue-600" />
+                                <span>الخزنة والرقابة</span>
+                            </Button>
+                        </Link>
+                        <Link href="/sales/new">
+                            <Button variant="primary" size="sm">
+                                <Plus size={14} />
+                                <span>فاتورة بيع جديدة</span>
+                            </Button>
+                        </Link>
                     </div>
                 </div>
 
-                {/* Executive Metric KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                    
+                {/* 4 Precision KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {/* Daily Sales */}
-                    <Card variant="enterprise" className="relative overflow-hidden group">
-                        <div className="flex justify-between items-start mb-4">
-                            <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center font-bold transition-transform group-hover:scale-110">
-                                <Activity size={24} />
+                    <Card variant="enterprise" className="p-5 hover:border-gray-300 transition-colors">
+                        <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-medium text-slate-500">مبيعات اليوم</span>
+                            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
+                                <Activity size={15} />
                             </div>
-                            {liveUsdRate > 0 && data?.dailySales ? (
-                                <span className="text-xs font-bold font-mono px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-                                    ${(data.dailySales / liveUsdRate).toFixed(1)}
-                                </span>
-                            ) : null}
                         </div>
-                        <h3 className="text-slate-500 text-xs font-bold mb-1">مبيعات اليوم</h3>
-                        <div className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight font-mono">
-                            {loading ? '...' : (data?.dailySales || 0).toLocaleString()} <span className="text-xs text-slate-400 font-bold font-sans">ج.س</span>
+                        <div className="text-[22px] font-bold text-slate-900 font-mono tabular-nums tracking-tight">
+                            {loading ? '—' : (data?.dailySales || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>إجمالي عمليات اليوم</span>
+                            {liveUsdRate > 0 && data?.dailySales ? (
+                                <span dir="ltr" className="font-mono font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
+                                    ${(data.dailySales / liveUsdRate).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </span>
+                            ) : (
+                                <span className="text-slate-400">مباشر</span>
+                            )}
                         </div>
                     </Card>
 
                     {/* Monthly Sales */}
-                    <Card variant="enterprise" className="relative overflow-hidden group">
-                        <div className="flex justify-between items-start mb-4">
-                            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center font-bold transition-transform group-hover:scale-110">
-                                <Calendar size={24} />
+                    <Card variant="enterprise" className="p-5 hover:border-gray-300 transition-colors">
+                        <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-medium text-slate-500">مبيعات الشهر</span>
+                            <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                                <TrendingUp size={15} />
                             </div>
-                            {liveUsdRate > 0 && data?.monthlySales ? (
-                                <span className="text-xs font-bold font-mono px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-                                    ${(data.monthlySales / liveUsdRate).toFixed(0)}
-                                </span>
-                            ) : null}
                         </div>
-                        <h3 className="text-slate-500 text-xs font-bold mb-1">مبيعات الشهر (بالقيمة الحية)</h3>
-                        <div className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight font-mono">
-                            {loading ? '...' : (data?.monthlySales || 0).toLocaleString()} <span className="text-xs text-slate-400 font-bold font-sans">ج.س</span>
+                        <div className="text-[22px] font-bold text-slate-900 font-mono tabular-nums tracking-tight">
+                            {loading ? '—' : (data?.monthlySales || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>القيمة الحية للشهر</span>
+                            {liveUsdRate > 0 && data?.monthlySales ? (
+                                <span dir="ltr" className="font-mono font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
+                                    ${(data.monthlySales / liveUsdRate).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </span>
+                            ) : (
+                                <span className="text-slate-400">الشهر الحالي</span>
+                            )}
                         </div>
                     </Card>
 
                     {/* Monthly Expenses */}
-                    <Card variant="enterprise" className="relative overflow-hidden group">
-                        <div className="flex justify-between items-start mb-4">
-                            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center font-bold transition-transform group-hover:scale-110">
-                                <TrendingDown size={24} />
+                    <Card variant="enterprise" className="p-5 hover:border-gray-300 transition-colors">
+                        <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-medium text-slate-500">مصروفات الشهر</span>
+                            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                                <TrendingDown size={15} />
                             </div>
-                            <span className="text-xs font-bold px-2 py-1 rounded-full bg-rose-50 text-rose-600 border border-rose-100">
-                                تشغيلية ومرتبات
-                            </span>
                         </div>
-                        <h3 className="text-slate-500 text-xs font-bold mb-1">مصروفات الشهر</h3>
-                        <div className="text-2xl md:text-3xl font-black text-rose-700 tracking-tight font-mono">
-                            {loading ? '...' : (data?.monthlyExpenses || 0).toLocaleString()} <span className="text-xs text-rose-400 font-bold font-sans">ج.س</span>
+                        <div className="text-[22px] font-bold text-slate-900 font-mono tabular-nums tracking-tight">
+                            {loading ? '—' : (data?.monthlyExpenses || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>تشغيلية، ترحيل ومرتبات</span>
+                            <span className="text-rose-600 font-medium bg-rose-50 px-1.5 py-0.5 rounded">منصرفات</span>
                         </div>
                     </Card>
 
-                    {/* Net Combined Monthly Profit */}
-                    <Card variant="gradient" className="relative overflow-hidden group border-emerald-200">
-                        <div className="flex justify-between items-start mb-4">
-                            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold transition-transform group-hover:scale-110">
-                                <DollarSign size={24} />
+                    {/* Net Monthly Profit */}
+                    <Card variant="enterprise" className="p-5 hover:border-gray-300 transition-colors border-t-2 border-t-emerald-600">
+                        <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-medium text-slate-500">صافي الربح الشهري</span>
+                            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                                <DollarSign size={15} />
                             </div>
-                            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-200">
-                                محقق + غير محقق
-                            </span>
                         </div>
-                        <h3 className="text-slate-500 text-xs font-bold mb-1">إجمالي صافي الربح الشهري</h3>
-                        <div className="text-2xl md:text-3xl font-black text-emerald-700 tracking-tight font-mono">
-                            {loading ? '...' : (data?.netProfit || 0).toLocaleString()} <span className="text-xs text-emerald-500 font-bold font-sans">ج.س</span>
+                        <div
+                            className={`text-[22px] font-bold font-mono tabular-nums tracking-tight ${
+                                (data?.netProfit || 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                        >
+                            {loading ? '—' : (data?.netProfit || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>المحقق + غير المحقق</span>
+                            {liveUsdRate > 0 && data?.netProfit ? (
+                                <span dir="ltr" className="font-mono font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                    ${(data.netProfit / liveUsdRate).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </span>
+                            ) : (
+                                <span className="text-emerald-700 font-medium">صافي</span>
+                            )}
                         </div>
                     </Card>
-
                 </div>
 
-                {/* Realized vs. Unrealized Profit Panel (بيان الربح المحقق مقابل الربح غير المحقق) */}
+                {/* Smooth SVG Financial Area + Expense Chart (14 Days) */}
+                <Card variant="enterprise" className="p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-gray-100">
+                        <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-lg bg-gray-100 text-slate-700 flex items-center justify-center">
+                                <BarChart3 size={16} />
+                            </div>
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-900">
+                                    الأداء المالي والتدفق النقدي (آخر 14 يوماً)
+                                </h2>
+                                <p className="text-xs text-slate-500">
+                                    {activeDay ? (
+                                        <span>
+                                            يوم <strong className="text-slate-800">{activeDay.date}</strong> — المبيعات:{' '}
+                                            <strong className="font-mono text-blue-700">{activeDay.sales.toLocaleString('en-US')}</strong>{' '}
+                                            ج.س • المصروفات:{' '}
+                                            <strong className="font-mono text-rose-600">{activeDay.expenses.toLocaleString('en-US')}</strong>{' '}
+                                            ج.س
+                                        </span>
+                                    ) : (
+                                        <span>تتبع يومي لمنحنى المبيعات مقارنة بحجم المصروفات والتشغيل</span>
+                                    )}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-blue-700" />
+                                <span>المبيعات</span>
+                                {chartGeometry && (
+                                    <span className="font-mono font-semibold text-slate-900 mr-0.5">
+                                        ({formatCompact(chartGeometry.totalSales14d)})
+                                    </span>
+                                )}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-sm bg-rose-400/75" />
+                                <span>المصروفات</span>
+                                {chartGeometry && (
+                                    <span className="font-mono font-semibold text-slate-900 mr-0.5">
+                                        ({formatCompact(chartGeometry.totalExp14d)})
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="h-52 bg-gray-100 rounded-lg animate-pulse" />
+                    ) : !chartGeometry || (chartGeometry.totalSales14d === 0 && chartGeometry.totalExp14d === 0) ? (
+                        <div className="h-44 flex flex-col items-center justify-center gap-2 text-xs font-medium text-slate-400 bg-gray-50/70 rounded-lg border border-dashed border-gray-200">
+                            <BarChart3 size={22} className="text-slate-300" />
+                            <span>ستظهر بيانات التدفق النقدي تلقائياً بمجرد تسجيل المبيعات أو المصروفات</span>
+                        </div>
+                    ) : (
+                        <div className="w-full overflow-x-auto">
+                            <svg
+                                viewBox={`0 0 ${chartGeometry.W} ${chartGeometry.H}`}
+                                className="w-full h-52 min-w-[520px] select-none"
+                                onMouseLeave={() => setHoveredIdx(null)}
+                            >
+                                <defs>
+                                    <linearGradient id="salesAreaGradV2" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.16" />
+                                        <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.01" />
+                                    </linearGradient>
+                                </defs>
+
+                                {chartGeometry.yTicks.map((t, i) => (
+                                    <g key={i}>
+                                        <line
+                                            x1={chartGeometry.padLeft}
+                                            x2={chartGeometry.W - chartGeometry.padRight}
+                                            y1={t.y}
+                                            y2={t.y}
+                                            stroke="#e2e8f0"
+                                            strokeWidth="1"
+                                            strokeDasharray={i === 0 ? undefined : '3 3'}
+                                        />
+                                        <text
+                                            x={chartGeometry.padLeft - 8}
+                                            y={t.y + 3.5}
+                                            textAnchor="end"
+                                            fill="#94a3b8"
+                                            fontSize="10"
+                                            fontFamily="var(--font-inter), sans-serif"
+                                        >
+                                            {formatCompact(t.val)}
+                                        </text>
+                                    </g>
+                                ))}
+
+                                {chartGeometry.coords.map((c, i) => (
+                                    <rect
+                                        key={`exp-${i}`}
+                                        x={c.x - 7}
+                                        y={chartGeometry.baseY - c.expH}
+                                        width={14}
+                                        height={c.expH}
+                                        rx={3}
+                                        fill={hoveredIdx === i ? '#f43f5e' : '#fda4af'}
+                                        fillOpacity={hoveredIdx === i ? 0.75 : 0.5}
+                                        className="transition-all duration-150"
+                                    />
+                                ))}
+
+                                <path d={chartGeometry.areaPath} fill="url(#salesAreaGradV2)" />
+                                <path
+                                    d={chartGeometry.linePath}
+                                    fill="none"
+                                    stroke="#1d4ed8"
+                                    strokeWidth="2.25"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                />
+
+                                {chartGeometry.coords.map((c, i) => {
+                                    const isHovered = hoveredIdx === i
+                                    const showLabel = i % 2 === 0 || i === chartGeometry.coords.length - 1
+                                    return (
+                                        <g
+                                            key={`pt-${i}`}
+                                            className="cursor-pointer"
+                                            onMouseEnter={() => setHoveredIdx(i)}
+                                        >
+                                            {isHovered && (
+                                                <line
+                                                    x1={c.x}
+                                                    x2={c.x}
+                                                    y1={chartGeometry.padTop}
+                                                    y2={chartGeometry.baseY}
+                                                    stroke="#94a3b8"
+                                                    strokeWidth="1"
+                                                    strokeDasharray="2 2"
+                                                />
+                                            )}
+                                            <circle
+                                                cx={c.x}
+                                                cy={c.ySales}
+                                                r={isHovered ? 5 : 3}
+                                                fill={isHovered ? '#1d4ed8' : '#ffffff'}
+                                                stroke="#1d4ed8"
+                                                strokeWidth={isHovered ? 2.5 : 2}
+                                            />
+                                            <rect
+                                                x={c.x - 22}
+                                                y={chartGeometry.padTop}
+                                                width={44}
+                                                height={chartGeometry.plotH + 22}
+                                                fill="transparent"
+                                            />
+                                            {showLabel && (
+                                                <text
+                                                    x={c.x}
+                                                    y={chartGeometry.H - 8}
+                                                    textAnchor="middle"
+                                                    fill={isHovered ? '#0f172a' : '#94a3b8'}
+                                                    fontWeight={isHovered ? '600' : '400'}
+                                                    fontSize="10"
+                                                >
+                                                    {c.point.date}
+                                                </text>
+                                            )}
+                                        </g>
+                                    )
+                                })}
+                            </svg>
+                        </div>
+                    )}
+                </Card>
+
+                {/* Realized vs Unrealized Profit Statement (3 Calm Architectural White Cards) */}
                 {!loading && monthPB && (
-                    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 md:p-6 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <Card variant="enterprise" className="p-5 sm:p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-gray-100">
                             <div className="flex items-center gap-3">
-                                <div className="p-2.5 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-100">
-                                    <Scale size={20} />
+                                <div className="w-8 h-8 bg-blue-50 text-blue-700 rounded-lg flex items-center justify-center">
+                                    <Scale size={16} />
                                 </div>
                                 <div>
-                                    <h2 className="text-base md:text-lg font-black text-slate-900">
-                                        تفصيل الأرباح: الربح المحقق فعلياً مقابل الربح غير المحقق (الآجل والعملات)
+                                    <h2 className="text-sm font-bold text-slate-900">
+                                        بيان الأرباح المحققة مقابل غير المحققة
                                     </h2>
-                                    <p className="text-xs text-slate-500 font-medium">
-                                        يُفصل الربح المحصّل فعلياً عن الربح المعلّق في المبيعات الآجلة وفروقات أسعار الصرف (الدولار والدرهم الإماراتي)
+                                    <p className="text-xs text-slate-500">
+                                        فصل المحصّل الفعلي (نقدي/بنكي) عن الأرباح المعلّقة في الآجل وفروقات العملة
                                     </p>
                                 </div>
                             </div>
                             <Link
                                 href="/reports"
-                                className="text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-xl flex items-center gap-1 transition-colors"
+                                className="text-xs font-semibold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                             >
                                 <span>تقرير الأرباح التفصيلي</span>
                                 <ChevronLeft size={14} />
@@ -281,261 +569,327 @@ export default function Home() {
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                            {/* 1. Realized Profit Card */}
-                            <div className="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/70 border-2 border-emerald-300 p-4 space-y-2.5">
+                            {/* Realized Profit */}
+                            <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-emerald-600 p-4 space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-900 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-full">
-                                        <CheckCircle2 size={14} className="text-emerald-700" />
-                                        <span>الربح المحقق (المحصل فعلياً)</span>
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md">
+                                        <CheckCircle2 size={13} />
+                                        <span>الربح المحقق (المحصل)</span>
                                     </span>
-                                    <span className="font-mono text-xs font-black text-emerald-800">
-                                        ${monthPB.netRealizedProfitUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <span dir="ltr" className="font-mono text-xs font-semibold text-emerald-700">
+                                        ${monthPB.netRealizedProfitUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                 </div>
 
                                 <div>
-                                    <div className="text-xs font-bold text-slate-500">صافي الربح المحقق بعد المصروفات (الشهر):</div>
-                                    <div className={`text-2xl font-black font-mono mt-0.5 ${monthPB.netRealizedProfitSDG >= 0 ? 'text-emerald-800' : 'text-rose-700'}`}>
-                                        {monthPB.netRealizedProfitSDG.toLocaleString()} <span className="text-xs font-sans font-bold">ج.س</span>
+                                    <div className="text-[11px] font-medium text-slate-500">صافي الربح المحقق بعد المصروفات</div>
+                                    <div
+                                        className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${
+                                            monthPB.netRealizedProfitSDG >= 0 ? 'text-slate-900' : 'text-rose-700'
+                                        }`}
+                                    >
+                                        {monthPB.netRealizedProfitSDG.toLocaleString('en-US')}{' '}
+                                        <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
                                     </div>
                                 </div>
 
-                                <div className="pt-2 border-t border-emerald-200/80 space-y-1 text-[11px] font-bold text-slate-700">
+                                <div className="pt-3 border-t border-gray-100 space-y-1.5 text-xs text-slate-600">
                                     <div className="flex justify-between">
-                                        <span>إجمالي الربح المحقق (قبل المصروفات):</span>
-                                        <span className="font-mono font-black text-emerald-900">{monthPB.realizedGrossProfitSDG.toLocaleString()} ج.س</span>
+                                        <span>إجمالي الربح المحقق</span>
+                                        <span className="font-mono font-semibold text-slate-900">
+                                            {monthPB.realizedGrossProfitSDG.toLocaleString('en-US')} ج.س
+                                        </span>
                                     </div>
                                     {monthPB.realizedFxRevalSDG !== 0 && (
                                         <div className="flex justify-between">
-                                            <span>فروقات صرف محققة (من دفعات مسددة):</span>
-                                            <span className={`font-mono font-black ${monthPB.realizedFxRevalSDG > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                                {monthPB.realizedFxRevalSDG > 0 ? '+' : ''}{monthPB.realizedFxRevalSDG.toLocaleString()} ج.س
+                                            <span>فروقات صرف محققة</span>
+                                            <span
+                                                dir="ltr"
+                                                className={`font-mono font-semibold ${
+                                                    monthPB.realizedFxRevalSDG > 0 ? 'text-emerald-700' : 'text-rose-700'
+                                                }`}
+                                            >
+                                                {monthPB.realizedFxRevalSDG > 0 ? '+' : ''}
+                                                {monthPB.realizedFxRevalSDG.toLocaleString('en-US')}
                                             </span>
                                         </div>
                                     )}
                                     <div className="flex justify-between text-slate-500">
-                                        <span>التحصيلات الفعلية (كاش/بنك):</span>
-                                        <span className="font-mono">{monthPB.collectedRevenueSDG.toLocaleString()} ج.س</span>
+                                        <span>التحصيلات الفعلية</span>
+                                        <span className="font-mono font-medium text-slate-700">
+                                            {monthPB.collectedRevenueSDG.toLocaleString('en-US')} ج.س
+                                        </span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 2. Unrealized Profit Card */}
-                            <div className="rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/60 border-2 border-amber-300 p-4 space-y-2.5">
+                            {/* Unrealized Profit */}
+                            <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-amber-500 p-4 space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
-                                        <Clock size={14} className="text-amber-700" />
-                                        <span>الربح غير المحقق (آجل وإعادة تقييم)</span>
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md">
+                                        <Clock size={13} />
+                                        <span>الربح غير المحقق (الآجل)</span>
                                     </span>
-                                    <span className="font-mono text-xs font-black text-amber-900">
-                                        ${monthPB.unrealizedGrossProfitUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <span dir="ltr" className="font-mono text-xs font-semibold text-amber-800">
+                                        ${monthPB.unrealizedGrossProfitUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                 </div>
 
                                 <div>
-                                    <div className="text-xs font-bold text-slate-500">ربح معلّق في الفواتير الآجلة (الشهر):</div>
-                                    <div className="text-2xl font-black font-mono text-amber-900 mt-0.5">
-                                        {monthPB.unrealizedGrossProfitSDG.toLocaleString()} <span className="text-xs font-sans font-bold">ج.س</span>
+                                    <div className="text-[11px] font-medium text-slate-500">ربح معلّق في الفواتير الآجلة</div>
+                                    <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                                        {monthPB.unrealizedGrossProfitSDG.toLocaleString('en-US')}{' '}
+                                        <span className="text-xs font-sans font-medium text-slate-400">ج.س</span>
                                     </div>
                                 </div>
 
-                                <div className="pt-2 border-t border-amber-200/80 space-y-1 text-[11px] font-bold text-slate-700">
+                                <div className="pt-3 border-t border-gray-100 space-y-1.5 text-xs text-slate-600">
                                     <div className="flex justify-between">
-                                        <span>هامش تجاري آجل لم يُحصّل بعد:</span>
-                                        <span className="font-mono font-black text-amber-950">{monthPB.unrealizedCreditMarginSDG.toLocaleString()} ج.س</span>
+                                        <span>هامش تجاري آجل</span>
+                                        <span className="font-mono font-semibold text-slate-900">
+                                            {monthPB.unrealizedCreditMarginSDG.toLocaleString('en-US')} ج.س
+                                        </span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span>فرق إعادة تقييم (دولار / درهم / أصناف):</span>
-                                        <span className={`font-mono font-black ${
-                                            monthPB.unrealizedFxRevalSDG > 0
-                                                ? 'text-emerald-700'
-                                                : monthPB.unrealizedFxRevalSDG < 0
-                                                ? 'text-rose-700'
-                                                : 'text-slate-500'
-                                        }`}>
-                                            {monthPB.unrealizedFxRevalSDG > 0 ? '+' : ''}{monthPB.unrealizedFxRevalSDG.toLocaleString()} ج.س
+                                        <span>إعادة تقييم العملة</span>
+                                        <span
+                                            dir="ltr"
+                                            className={`font-mono font-semibold ${
+                                                monthPB.unrealizedFxRevalSDG > 0
+                                                    ? 'text-emerald-700'
+                                                    : monthPB.unrealizedFxRevalSDG < 0
+                                                    ? 'text-rose-700'
+                                                    : 'text-slate-500'
+                                            }`}
+                                        >
+                                            {monthPB.unrealizedFxRevalSDG > 0 ? '+' : ''}
+                                            {monthPB.unrealizedFxRevalSDG.toLocaleString('en-US')}
                                         </span>
                                     </div>
                                     <div className="flex justify-between text-slate-500">
-                                        <span>إجمالي الذمم الآجلة المفتوحة الآن:</span>
-                                        <span className="font-mono text-rose-700 font-black">
-                                            {(openPB?.liveReceivablesSDG ?? monthPB.uncollectedReceivablesSDG).toLocaleString()} ج.س
+                                        <span>إجمالي الذمم المفتوحة</span>
+                                        <span className="font-mono font-semibold text-rose-700">
+                                            {(openPB?.liveReceivablesSDG ?? monthPB.uncollectedReceivablesSDG).toLocaleString('en-US')} ج.س
                                         </span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 3. Open Multi-Currency Floating Credit Portfolio */}
-                            <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white border border-slate-800 p-4 flex flex-col justify-between space-y-3">
+                            {/* Multi-Currency Floating Portfolio */}
+                            <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-4 flex flex-col justify-between space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-200 bg-white/10 border border-white/15 px-2.5 py-1 rounded-full">
-                                        <Coins size={14} className="text-amber-300" />
-                                        <span>محفظة الآجل المفتوحة (كل الفترات)</span>
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md">
+                                        <Coins size={13} />
+                                        <span>محفظة الآجل المفتوحة</span>
                                     </span>
-                                    <span className="text-[11px] font-bold text-slate-300">
-                                        {openPB?.openCreditCount || 0} فاتورة آجلة
+                                    <span className="text-[11px] font-medium text-slate-500">
+                                        {openPB?.openCreditCount || 0} فاتورة مفتوحة
                                     </span>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div className="bg-white/10 rounded-xl p-2.5 border border-white/10">
-                                        <span className="text-[10px] font-bold text-blue-200 block">💵 آجل متحرك (دولار)</span>
-                                        <span className="font-mono font-black text-base text-white">
-                                            ${(openPB?.openRemainingUSD || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <div className="bg-gray-50/90 rounded-lg p-3 border border-gray-200/80">
+                                        <span className="text-[11px] font-medium text-slate-500 block">آجل متحرك (USD)</span>
+                                        <span dir="ltr" className="inline-block font-mono font-bold text-base text-slate-900 tabular-nums mt-0.5">
+                                            ${(openPB?.openRemainingUSD || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
                                         </span>
-                                        <span className="block text-[10px] text-slate-300">{openPB?.openFloatingUsdCount || 0} فواتير</span>
+                                        <span className="block text-[10px] text-slate-400 mt-0.5">
+                                            {openPB?.openFloatingUsdCount || 0} فواتير
+                                        </span>
                                     </div>
-                                    <div className="bg-white/10 rounded-xl p-2.5 border border-white/10">
-                                        <span className="text-[10px] font-bold text-teal-200 block">🇦🇪 آجل متحرك (درهم)</span>
-                                        <span className="font-mono font-black text-base text-white">
-                                            {(openPB?.openRemainingAED || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ
+                                    <div className="bg-gray-50/90 rounded-lg p-3 border border-gray-200/80">
+                                        <span className="text-[11px] font-medium text-slate-500 block">آجل متحرك (AED)</span>
+                                        <span dir="ltr" className="inline-block font-mono font-bold text-base text-slate-900 tabular-nums mt-0.5">
+                                            {(openPB?.openRemainingAED || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} AED
                                         </span>
-                                        <span className="block text-[10px] text-slate-300">{openPB?.openFloatingAedCount || 0} فواتير</span>
+                                        <span className="block text-[10px] text-slate-400 mt-0.5">
+                                            {openPB?.openFloatingAedCount || 0} فواتير
+                                        </span>
                                     </div>
                                 </div>
 
-                                <div className="pt-2 border-t border-white/15 flex items-center justify-between text-[11px]">
-                                    <span className="text-slate-300 font-bold">إجمالي الربح غير المحقق الكلي:</span>
-                                    <span className="font-mono font-black text-amber-300">
-                                        {(openPB?.unrealizedGrossProfitSDG || 0).toLocaleString()} ج.س
+                                <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
+                                    <span className="text-slate-500">إجمالي غير المحقق الكلي</span>
+                                    <span className="font-mono font-bold text-blue-700">
+                                        {(openPB?.unrealizedGrossProfitSDG || 0).toLocaleString('en-US')} ج.س
                                     </span>
                                 </div>
                             </div>
                         </div>
-                    </div>
+                    </Card>
                 )}
 
-                {/* Main Content Feed: Recent Operations & Stock Alerts */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-                    {/* Recent Invoices Feed (2 Columns) */}
-                    <div className="lg:col-span-2 space-y-4">
-                        <Card variant="enterprise" className="p-6">
-                            <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-                                        <ShoppingCart size={20} />
+                {/* Bottom Grid: Clean Tabular Recent Sales & Stock Alerts */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Recent Sales Data Table (2 cols) */}
+                    <div className="lg:col-span-2">
+                        <Card variant="enterprise" className="p-0 overflow-hidden">
+                            <div className="flex justify-between items-center px-5 py-4 border-b border-gray-100">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-8 h-8 bg-blue-50 text-blue-700 rounded-lg flex items-center justify-center">
+                                        <ShoppingCart size={16} />
                                     </div>
                                     <div>
-                                        <h2 className="text-lg font-black text-slate-800">أحدث عمليات البيع والفواتير</h2>
-                                        <p className="text-xs text-slate-400 font-medium">سجل المبيعات اليومية المباشرة</p>
+                                        <h2 className="text-sm font-bold text-slate-900">أحدث الفواتير والمبيعات</h2>
+                                        <p className="text-xs text-slate-500">سجل الفواتير الصادرة حديثاً</p>
                                     </div>
                                 </div>
-                                <Link href="/sales" className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors">
+                                <Link
+                                    href="/sales"
+                                    className="text-xs font-semibold text-blue-700 hover:text-blue-800 flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+                                >
                                     <span>عرض الكل</span>
                                     <ChevronLeft size={14} />
                                 </Link>
                             </div>
 
-                            <div className="space-y-3">
-                                {loading ? (
-                                    [1, 2, 3].map(i => <div key={i} className="h-16 bg-slate-100 rounded-2xl animate-pulse"></div>)
-                                ) : !data?.recentSales || data.recentSales.length === 0 ? (
-                                    <div className="text-center py-10 text-slate-400 font-bold text-sm">
-                                        لا توجد عمليات بيع حديثة
-                                    </div>
-                                ) : (
-                                    data.recentSales.map((sale: any) => (
-                                        <Link key={sale.id} href={`/sales/${sale.id}`}>
-                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-50/80 hover:bg-indigo-50/40 border border-slate-200/60 hover:border-indigo-200 transition-all duration-300 group">
-                                                <div className="flex items-center gap-4">
-                                                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-mono font-bold text-xs text-slate-700 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition-colors shadow-sm">
-                                                        #{sale.invoiceNumber || sale.id}
-                                                    </div>
-                                                    <div>
-                                                        <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5 flex-wrap">
+                            {loading ? (
+                                <div className="p-5 space-y-2.5">
+                                    {[1, 2, 3, 4].map(i => (
+                                        <div key={i} className="h-10 bg-gray-100 rounded-lg animate-pulse" />
+                                    ))}
+                                </div>
+                            ) : !data?.recentSales || data.recentSales.length === 0 ? (
+                                <div className="text-center py-12 text-slate-400 font-medium text-xs">
+                                    لا توجد فواتير مبيعات مسجلة حتى الآن
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-right border-collapse">
+                                        <thead>
+                                            <tr className="bg-gray-50/90 border-b border-gray-200/80 text-[11px] font-semibold text-slate-500">
+                                                <th className="py-2.5 px-4">رقم الفاتورة</th>
+                                                <th className="py-2.5 px-4">العميل</th>
+                                                <th className="py-2.5 px-4 hidden sm:table-cell">الوقت</th>
+                                                <th className="py-2.5 px-4">الإجمالي</th>
+                                                <th className="py-2.5 px-4">الحالة</th>
+                                                <th className="py-2.5 px-3 w-8" />
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100 text-xs">
+                                            {data.recentSales.map((sale: any) => (
+                                                <tr key={sale.id} className="hover:bg-gray-50/90 transition-colors group">
+                                                    <td className="py-3 px-4 font-mono font-semibold text-slate-700">
+                                                        <Link href={`/sales/${sale.id}`} className="hover:text-blue-700">
+                                                            #{sale.invoiceNumber || sale.id}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="py-3 px-4">
+                                                        <Link href={`/sales/${sale.id}`} className="font-semibold text-slate-900 hover:text-blue-700 flex items-center gap-1.5 flex-wrap">
                                                             <span>{sale.customer || 'عميل نقدي'}</span>
                                                             {sale.creditPricingMode === 'FLOATING_USD' && (
-                                                                <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-black">💵 دولار</span>
+                                                                <span dir="ltr" className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200/80 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                                                    USD
+                                                                </span>
                                                             )}
                                                             {sale.creditPricingMode === 'FLOATING_AED' && (
-                                                                <span className="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 rounded font-black">🇦🇪 درهم</span>
+                                                                <span dir="ltr" className="text-[10px] bg-teal-50 text-teal-700 border border-teal-200/80 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                                                    AED
+                                                                </span>
                                                             )}
-                                                        </h4>
-                                                        <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5 mt-0.5">
-                                                            <span>{new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}</span>
-                                                            <span className="w-1 h-1 bg-slate-300 rounded-full"></span>
-                                                            <span>{sale.items?.length || 0} أصناف</span>
+                                                        </Link>
+                                                        <span className="text-[11px] text-slate-400 block sm:hidden">
+                                                            {sale.items?.length || 0} أصناف
                                                         </span>
-                                                    </div>
-                                                </div>
-                                                <div className="text-left">
-                                                    <div className="font-black text-slate-800 font-mono text-base">
-                                                        {sale.total.toLocaleString()} <span className="text-xs text-slate-400 font-sans font-bold">ج.س</span>
-                                                    </div>
-                                                    {sale.status === 'CREDIT' ? (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/80">
-                                                            <Clock size={10} />
-                                                            آجلة
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60">
-                                                            <CheckCircle2 size={10} />
-                                                            مسددة
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </Link>
-                                    ))
-                                )}
-                            </div>
+                                                    </td>
+                                                    <td className="py-3 px-4 text-slate-500 hidden sm:table-cell whitespace-nowrap">
+                                                        {new Date(sale.createdAt).toLocaleDateString('ar-SD', {
+                                                            month: 'short',
+                                                            day: 'numeric'
+                                                        })}{' '}
+                                                        •{' '}
+                                                        {new Date(sale.createdAt).toLocaleTimeString('ar-SD', {
+                                                            hour: '2-digit',
+                                                            minute: '2-digit'
+                                                        })}
+                                                    </td>
+                                                    <td className="py-3 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                                                        {sale.total.toLocaleString('en-US')}{' '}
+                                                        <span className="text-[11px] font-sans font-normal text-slate-400">ج.س</span>
+                                                    </td>
+                                                    <td className="py-3 px-4 whitespace-nowrap">
+                                                        {sale.status === 'CREDIT' ? (
+                                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/80">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                                                آجلة
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                مسددة
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3 px-3 text-left">
+                                                        <Link
+                                                            href={`/sales/${sale.id}`}
+                                                            className="text-slate-300 group-hover:text-blue-700 transition-colors inline-flex"
+                                                            aria-label="عرض الفاتورة"
+                                                        >
+                                                            <ArrowUpLeft size={14} />
+                                                        </Link>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </Card>
                     </div>
 
-                    {/* Stock Alert Feed (1 Column) */}
-                    <div className="space-y-4">
-                        <Card variant="enterprise" className="p-6 border-amber-200/60">
-                            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
-                                <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl">
-                                    <AlertTriangle size={20} />
+                    {/* Low Stock Alerts (1 col) */}
+                    <div>
+                        <Card variant="enterprise" className="p-5">
+                            <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-gray-100">
+                                <div className="w-8 h-8 bg-amber-50 text-amber-600 rounded-lg flex items-center justify-center">
+                                    <AlertTriangle size={16} />
                                 </div>
                                 <div>
-                                    <h2 className="text-lg font-black text-slate-800">تنبيهات نواقص المخزون</h2>
-                                    <p className="text-xs text-slate-400 font-medium">أصناف شارفت على النفاد</p>
+                                    <h2 className="text-sm font-bold text-slate-900">تنبيهات المخزون</h2>
+                                    <p className="text-xs text-slate-500">أصناف قاربت على الحد الأدنى</p>
                                 </div>
                             </div>
 
-                            <div className="space-y-3">
+                            <div className="space-y-2.5">
                                 {loading ? (
-                                    [1, 2].map(i => <div key={i} className="h-16 bg-slate-100 rounded-2xl animate-pulse"></div>)
+                                    [1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-100 rounded-lg animate-pulse" />)
                                 ) : !data?.lowStockItems || data.lowStockItems.length === 0 ? (
-                                    <div className="text-center py-8 text-slate-400 font-bold text-sm bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                        جميع المنتجات متوفرة بشكل ممتاز 👍
+                                    <div className="text-center py-8 px-4 text-slate-500 font-medium text-xs bg-gray-50 rounded-lg border border-dashed border-gray-200 flex flex-col items-center gap-2">
+                                        <PackageCheck size={22} className="text-emerald-600" />
+                                        <span>جميع الأصناف بمستويات مخزون آمنة</span>
                                     </div>
                                 ) : (
                                     data.lowStockItems.map((item: any) => (
-                                        <div key={item.id} className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/60 space-y-2">
-                                            <div className="flex justify-between items-center text-xs">
-                                                <span className="font-bold text-slate-800">{item.name}</span>
-                                                <span className="font-bold text-amber-700 font-mono bg-amber-100 px-2 py-0.5 rounded-full">
-                                                    المتبقي: {item.quantity}
+                                        <div key={item.id} className="p-3 rounded-lg bg-gray-50/80 border border-gray-200/80 space-y-2">
+                                            <div className="flex justify-between items-center gap-2 text-xs">
+                                                <span className="font-semibold text-slate-800 truncate">{item.name}</span>
+                                                <span className="font-semibold text-amber-800 font-mono bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded text-[11px] shrink-0">
+                                                    {item.quantity} متبقي
                                                 </span>
                                             </div>
-                                            <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                                                <div 
-                                                    className="bg-amber-500 h-1.5 rounded-full transition-all duration-500" 
-                                                    style={{ width: `${Math.min(100, (item.quantity / 20) * 100)}%` }}
-                                                ></div>
+                                            <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                                                <div
+                                                    className="bg-amber-500 h-1.5 rounded-full transition-all duration-500"
+                                                    style={{ width: `${Math.min(100, Math.max(8, (item.quantity / 20) * 100))}%` }}
+                                                />
                                             </div>
                                         </div>
                                     ))
                                 )}
                             </div>
 
-                            <div className="mt-6 pt-4 border-t border-slate-100">
+                            <div className="mt-4 pt-3.5 border-t border-gray-100">
                                 <Link href="/inventory/add">
-                                    <Button variant="outline" className="w-full text-xs">
+                                    <Button variant="secondary" size="sm" className="w-full">
                                         <Plus size={14} />
-                                        <span>إضافة كميات جديدة للمخزن</span>
+                                        <span>تغذية أو إضافة صنف للمخزن</span>
                                     </Button>
                                 </Link>
                             </div>
                         </Card>
                     </div>
-
                 </div>
-
             </div>
         </main>
     )

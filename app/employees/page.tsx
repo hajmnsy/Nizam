@@ -444,7 +444,7 @@ export default function EmployeesPage() {
             const data = await res.json()
             if (res.ok) {
                 setBulkModal(prev => ({ ...prev, isOpen: false }))
-                alert(`✅ تم صرف متبقي مرتبات (${data.count}) موظفين بإجمالي ${Number(data.totalSDG).toLocaleString()} ج.س ($${data.totalUSD}) بنجاح!`)
+                alert(`تم صرف متبقي مرتبات (${data.count}) موظفين بإجمالي ${Number(data.totalSDG).toLocaleString()} ج.س ($${data.totalUSD}) بنجاح!`)
                 fetchPayroll()
             } else {
                 alert(data.error || 'تعذر تنفيذ الصرف الجماعي')
@@ -498,7 +498,7 @@ export default function EmployeesPage() {
 
     return (
         <>
-            <main className="min-h-screen bg-slate-50 pb-14 print:hidden">
+            <main className="min-h-screen bg-[#f6f8fa] pb-14 print:hidden">
                 <Navbar />
                 <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-5">
 
@@ -596,7 +596,7 @@ export default function EmployeesPage() {
                                             onChange={e => setSelectedBranchId(e.target.value)}
                                             className="w-full bg-transparent text-xs font-black text-slate-800 outline-none cursor-pointer"
                                         >
-                                            <option value="ALL">🏢 جميع الفروع</option>
+                                            <option value="ALL">جميع الفروع</option>
                                             {branches.map(b => (
                                                 <option key={b.id} value={String(b.id)}>{b.name}</option>
                                             ))}
@@ -655,7 +655,7 @@ export default function EmployeesPage() {
                                 </div>
 
                                 {payrollRate?.notes && (
-                                    <p className="text-[11px] font-bold text-slate-600">📝 {payrollRate.notes}</p>
+                                    <p className="text-[11px] font-bold text-slate-600">{payrollRate.notes}</p>
                                 )}
                             </div>
 
@@ -668,7 +668,7 @@ export default function EmployeesPage() {
                                         : 'bg-amber-600 hover:bg-amber-700 text-white'
                                 }`}
                             >
-                                {payrollRate?.isLocked ? 'تعديل سعر أول الشهر' : '🔒 تثبيت سعر أول الشهر'}
+                                {payrollRate?.isLocked ? 'تعديل سعر أول الشهر' : 'تثبيت سعر أول الشهر'}
                             </Button>
                         </div>
                     </div>
@@ -871,7 +871,7 @@ export default function EmployeesPage() {
                                                             </div>
                                                             {(emp.bonusesSDG || 0) > 0 && (
                                                                 <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black font-mono">
-                                                                    🎁 نثريات/أوفرتايم: {(emp.bonusesSDG || 0).toLocaleString()} ج.س
+                                                                    نثريات/أوفرتايم: {(emp.bonusesSDG || 0).toLocaleString()} ج.س
                                                                 </div>
                                                             )}
                                                         </button>
@@ -925,7 +925,7 @@ export default function EmployeesPage() {
                                                                 className="border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 text-[11px] font-black px-2 py-1.5 h-8"
                                                                 title="صرف أوفرتايم أو حافز تحت بند النثريات (لا يُخصم من الراتب)"
                                                             >
-                                                                🎁 أوفرتايم/حافز
+                                                                أوفرتايم/حافز
                                                             </Button>
 
                                                             {emp.isActive && emp.remainingSDG > 0 && (
@@ -1156,7 +1156,7 @@ export default function EmployeesPage() {
 
                                 <div className="flex gap-2 pt-1">
                                     <Button type="submit" disabled={savingRate} className="flex-1 h-11 bg-slate-900 hover:bg-slate-800 text-white font-black">
-                                        {savingRate ? 'جاري التثبيت...' : '🔒 اعتماد وتثبيت السعر لهذا الشهر'}
+                                        {savingRate ? 'جاري التثبيت...' : 'اعتماد وتثبيت السعر لهذا الشهر'}
                                     </Button>
                                     <Button type="button" variant="outline" onClick={() => setRateModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
                                         إلغاء
@@ -1201,7 +1201,7 @@ export default function EmployeesPage() {
                                                 : 'text-slate-600 hover:bg-white'
                                         }`}
                                     >
-                                        💼 سلفة / راتب (الرواتب)
+                                        سلفة / راتب (الرواتب)
                                     </button>
                                     <button
                                         type="button"
@@ -1216,7 +1216,7 @@ export default function EmployeesPage() {
                                                 : 'text-slate-600 hover:bg-white'
                                         }`}
                                     >
-                                        🎁 أوفرتايم / حافز (النثريات)
+                                        أوفرتايم / حافز (النثريات)
                                     </button>
                                 </div>
 
@@ -1313,7 +1313,7 @@ export default function EmployeesPage() {
                                                 : 'bg-slate-50 text-slate-700 border-slate-200'
                                         }`}
                                     >
-                                        💵 صرف نقدي (كاش)
+                                        صرف نقدي (كاش)
                                     </button>
                                     <button
                                         type="button"
@@ -1324,7 +1324,7 @@ export default function EmployeesPage() {
                                                 : 'bg-slate-50 text-slate-700 border-slate-200'
                                         }`}
                                     >
-                                        🏦 تحويل بنكي (بنكك)
+                                        تحويل بنكي (بنكك)
                                     </button>
                                 </div>
 
@@ -1361,8 +1361,8 @@ export default function EmployeesPage() {
                                         {submittingAdvance
                                             ? 'جاري التسجيل...'
                                             : advanceModal.disbursementType === 'BONUS'
-                                            ? '🎁 اعتماد صرف النثرية / الحافز'
-                                            : '✓ اعتماد الصرف'}
+                                            ? 'اعتماد صرف النثرية / الحافز'
+                                            : 'اعتماد الصرف'}
                                     </Button>
                                     <Button type="button" variant="outline" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
                                         إلغاء
@@ -1418,7 +1418,7 @@ export default function EmployeesPage() {
                                                 : 'bg-slate-50 text-slate-700 border-slate-200'
                                         }`}
                                     >
-                                        💵 صرف نقدي (كاش)
+                                        صرف نقدي (كاش)
                                     </button>
                                     <button
                                         type="button"
@@ -1429,7 +1429,7 @@ export default function EmployeesPage() {
                                                 : 'bg-slate-50 text-slate-700 border-slate-200'
                                         }`}
                                     >
-                                        🏦 تحويل بنكي (بنكك)
+                                        تحويل بنكي (بنكك)
                                     </button>
                                 </div>
 
@@ -1445,7 +1445,7 @@ export default function EmployeesPage() {
                                         disabled={submittingBulk}
                                         className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-black"
                                     >
-                                        {submittingBulk ? 'جاري التنفيذ...' : '✓ تأكيد وصرف المتبقي للجميع'}
+                                        {submittingBulk ? 'جاري التنفيذ...' : 'تأكيد وصرف المتبقي للجميع'}
                                     </Button>
                                     <Button type="button" variant="outline" onClick={() => setBulkModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
                                         إلغاء
@@ -1535,7 +1535,7 @@ export default function EmployeesPage() {
                                 {(ledgerEmployee.bonuses || []).length > 0 && (
                                     <div className="mt-5 space-y-2">
                                         <div className="flex items-center justify-between bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl text-xs font-black text-amber-900">
-                                            <span>🎁 النثريات — أوفرتايم وحوافز الشهر (إضافية لا تُخصم من الراتب)</span>
+                                            <span>النثريات — أوفرتايم وحوافز الشهر (إضافية لا تُخصم من الراتب)</span>
                                             <span className="font-mono">{(ledgerEmployee.bonusesSDG || 0).toLocaleString()} ج.س</span>
                                         </div>
                                         <table className="w-full text-right text-xs border-collapse border border-amber-200">

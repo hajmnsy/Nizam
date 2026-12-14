@@ -43,10 +43,15 @@ export async function GET(request: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        return NextResponse.json({
-            ...session.user,
-            permissions: resolveUserPermissions(session.user.role, session.user.permissions)
-        })
+        return NextResponse.json(
+            {
+                ...session.user,
+                permissions: resolveUserPermissions(session.user.role, session.user.permissions)
+            },
+            {
+                headers: { 'Cache-Control': 'no-store, private' }
+            }
+        )
     } catch (error) {
         console.error('Auth Error:', error)
         return NextResponse.json({ error: 'Server error' }, { status: 500 })

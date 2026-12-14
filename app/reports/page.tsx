@@ -458,41 +458,41 @@ export default function Reports() {
                                             </div>
                                         </div>
 
-                                        {/* 3. Total Combined Profit Card */}
-                                        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white border border-slate-800 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+                                        {/* 3. Total Combined Profit Card — Clean Architectural White */}
+                                        <div className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
                                             <div>
                                                 <div className="flex justify-between items-center mb-2">
-                                                    <span className="text-xs font-black text-indigo-200 bg-white/10 px-2.5 py-1 rounded-full border border-white/15">
+                                                    <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/80">
                                                         إجمالي الربح الكلي (محقق + غير محقق)
                                                     </span>
-                                                    <Scale size={20} className="text-indigo-300" />
+                                                    <Scale size={18} className="text-blue-700" />
                                                 </div>
-                                                <h4 className="text-xs font-bold text-slate-300 mb-2">الربح الإجمالي الكلي للنشاط بالقيمة الحية</h4>
+                                                <h4 className="text-xs font-medium text-slate-500 mb-2">الربح الإجمالي الكلي للنشاط بالقيمة الحية</h4>
                                                 <div className="space-y-1">
                                                     <div className="flex items-baseline justify-between">
-                                                        <span className="text-2xl font-black font-mono text-white">
+                                                        <span className="text-2xl font-bold font-mono text-slate-900">
                                                             {(profitData.totalGrossProfitSDG ?? profitData.profitSDG ?? 0).toLocaleString()}
                                                         </span>
-                                                        <span className="text-sm font-bold text-indigo-200">ج.س</span>
+                                                        <span className="text-xs font-medium text-slate-500">ج.س</span>
                                                     </div>
-                                                    <div className="flex items-baseline justify-between pt-1.5 border-t border-white/15">
-                                                        <span className="text-lg font-black font-mono text-emerald-300">
+                                                    <div className="flex items-baseline justify-between pt-1.5 border-t border-gray-100">
+                                                        <span dir="ltr" className="text-base font-bold font-mono text-emerald-700">
                                                             ${(profitData.totalGrossProfitUSD ?? profitData.profitUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
-                                                        <span className="text-xs font-bold text-indigo-200">USD</span>
+                                                        <span className="text-xs font-medium text-slate-400">USD</span>
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div className="mt-3 pt-2.5 border-t border-white/15 space-y-1 text-[11px] font-bold text-slate-200">
+                                            <div className="mt-3 pt-2.5 border-t border-gray-100 space-y-1 text-xs text-slate-600">
                                                 <div className="flex justify-between">
                                                     <span>الصافي الكلي بعد المصروفات:</span>
-                                                    <span className="font-mono font-black text-amber-300">
+                                                    <span className="font-mono font-bold text-blue-700">
                                                         {(profitData.totalNetProfitSDG ?? profitData.netProfitAfterExpensesSDG ?? 0).toLocaleString()} ج.س
                                                     </span>
                                                 </div>
-                                                <div className="flex justify-between text-slate-300">
+                                                <div className="flex justify-between text-slate-500">
                                                     <span>بالدولار:</span>
-                                                    <span className="font-mono font-black">
+                                                    <span dir="ltr" className="font-mono font-semibold text-slate-900">
                                                         ${(profitData.totalNetProfitUSD ?? profitData.netProfitAfterExpensesUSD ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
                                                 </div>
@@ -556,13 +556,13 @@ export default function Reports() {
                                             </div>
                                             <div className="grid grid-cols-2 gap-2 mt-2 text-xs">
                                                 <div className="bg-white/90 border border-blue-200 rounded-lg p-2">
-                                                    <span className="text-[10px] font-bold text-blue-700 block">💵 متبقي دولار ({profitData.openFloatingUsdCount ?? 0})</span>
+                                                    <span className="text-[10px] font-bold text-blue-700 block">متبقي دولار ({profitData.openFloatingUsdCount ?? 0})</span>
                                                     <span className="font-mono font-black text-blue-950">
                                                         ${(profitData.openRemainingUSD ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                                                     </span>
                                                 </div>
                                                 <div className="bg-white/90 border border-teal-200 rounded-lg p-2">
-                                                    <span className="text-[10px] font-bold text-teal-700 block">🇦🇪 متبقي درهم ({profitData.openFloatingAedCount ?? 0})</span>
+                                                    <span className="text-[10px] font-bold text-teal-700 block">متبقي درهم ({profitData.openFloatingAedCount ?? 0})</span>
                                                     <span className="font-mono font-black text-teal-950">
                                                         {(profitData.openRemainingAED ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ
                                                     </span>
@@ -576,9 +576,9 @@ export default function Reports() {
                                         <div className="flex flex-wrap items-center gap-4">
                                             <span>الفواتير: <span className="text-blue-700 font-mono text-sm">{profitData.salesCount}</span> (<span className="text-emerald-700">{profitData.paidSalesCount ?? 0} مسددة</span> • <span className="text-amber-700">{profitData.openCreditCount ?? 0} آجلة</span>)</span>
                                             <span>القطع: <span className="text-purple-700 font-mono text-sm">{profitData.totalItemsQuantity}</span></span>
-                                            <span>💵 الدولار: <span className="text-blue-700 font-mono text-sm">{(profitData.currentUsdRate ?? profitData.averageExchangeRate).toLocaleString()} ج.س</span></span>
+                                            <span>الدولار: <span className="text-blue-700 font-mono text-sm">{(profitData.currentUsdRate ?? profitData.averageExchangeRate).toLocaleString()} ج.س</span></span>
                                             {(profitData.currentAedRate ?? 0) > 0 && (
-                                                <span>🇦🇪 الدرهم: <span className="text-teal-700 font-mono text-sm">{profitData.currentAedRate.toLocaleString()} ج.س</span></span>
+                                                <span>الدرهم: <span className="text-teal-700 font-mono text-sm">{profitData.currentAedRate.toLocaleString()} ج.س</span></span>
                                             )}
                                         </div>
                                     </div>

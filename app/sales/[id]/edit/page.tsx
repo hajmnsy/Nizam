@@ -350,7 +350,7 @@ export default function EditSale() {
             if (splitBankVal > 0 && hasExplicitTransferAmounts && Math.round(sumTransfers) !== splitBankVal) {
                 setLoading(false)
                 return alert(
-                    `⛔ مجموع مبالغ الإشعارات (${sumTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankVal.toLocaleString()} ج.س). يرجى مطابقة المبلغ قبل الحفظ.`
+                    `مجموع مبالغ الإشعارات (${sumTransfers.toLocaleString()} ج.س) لا يطابق مبلغ التحويل البنكي المدخل (${splitBankVal.toLocaleString()} ج.س). يرجى مطابقة المبلغ قبل الحفظ.`
                 )
             }
             calcBank = hasExplicitTransferAmounts
@@ -459,7 +459,7 @@ export default function EditSale() {
     )
 
     return (
-        <main className="min-h-screen bg-slate-50 flex flex-col print:hidden">
+        <main className="min-h-screen bg-[#f6f8fa] flex flex-col print:hidden">
             <Navbar />
             <div className="flex-1 container mx-auto p-4 max-w-7xl">
                 <div className="mb-4 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -478,7 +478,7 @@ export default function EditSale() {
                 {!isEditableSameDay && (
                     <div className="mb-4 bg-amber-50 border-2 border-amber-300 text-amber-950 p-4 rounded-2xl shadow-sm flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <span className="text-3xl">⛔</span>
+                            <span className="text-3xl"></span>
                             <div>
                                 <p className="font-black text-base text-amber-900">انقضت فترة التعديل المباشر (تم تقفيل اليومية)</p>
                                 <p className="text-xs text-amber-800 font-medium mt-0.5">
@@ -488,7 +488,7 @@ export default function EditSale() {
                         </div>
                         <Link href={`/sales/returns/new?saleId=${saleId}`}>
                             <Button className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs whitespace-nowrap px-4 py-2.5 rounded-xl shadow-md">
-                                الانتقال لصفحة راجع البضاعة 🔄
+                                الانتقال لصفحة راجع البضاعة 
                             </Button>
                         </Link>
                     </div>
@@ -884,7 +884,7 @@ export default function EditSale() {
                                     <div className="bg-blue-50/80 border-2 border-blue-200 p-3 rounded-xl space-y-2.5 animate-fade-in">
                                         <div className="flex justify-between items-center">
                                             <span className="text-[11px] font-black text-blue-950 flex items-center gap-1">
-                                                💳 إشعارات التحويل (بنكك، فوري، إلخ):
+                                                إشعارات التحويل (بنكك، فوري، إلخ):
                                             </span>
                                             <button
                                                 type="button"

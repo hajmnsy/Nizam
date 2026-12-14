@@ -111,10 +111,10 @@ export default function ExecutiveDashboardPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-slate-50">
+            <main className="min-h-screen bg-[#f6f8fa]">
                 <Navbar />
                 <div className="container mx-auto p-8 max-w-xl text-center">
-                    <Card className="p-8 rounded-3xl space-y-3">
+                    <Card className="p-8 rounded-xl space-y-3">
                         <ShieldAlert className="mx-auto text-rose-600" size={48} />
                         <h1 className="text-xl font-black text-slate-900">صلاحية غير كافية</h1>
                         <p className="text-sm text-slate-500 font-bold">
@@ -131,26 +131,26 @@ export default function ExecutiveDashboardPage() {
     const maxBranchSales = Math.max(1, ...branches.map((b: any) => b.totalSalesSDG || 0))
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-16 font-sans">
+        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Hero Header */}
-                <div className="rounded-3xl bg-slate-900 text-white p-6 shadow-xl border border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                {/* Clean Architectural Header */}
+                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                     <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-black mb-2">
-                            <BarChart3 size={14} />
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold mb-2">
+                            <BarChart3 size={13} />
                             <span>المصنع السوداني الماليزي — لوحة الإدارة العليا الموحدة</span>
                         </div>
-                        <h1 className="text-2xl md:text-3xl font-black">
+                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                             مقارنة الفروع الثلاثة معاً (السوق · الإشلاق · الغابات)
                         </h1>
-                        <p className="text-xs text-slate-300 font-bold mt-1">
+                        <p className="text-xs text-slate-500 mt-1">
                             صورة موحدة فورية للمبيعات، الأرباح المحققة وغير المحققة، الأطنان المباعة، قيمة المخزون، والرقابة التشغيلية.
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex bg-slate-800 p-1 rounded-xl border border-slate-700">
+                        <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
                             {[
                                 { id: 'today', label: 'اليوم' },
                                 { id: 'week', label: '7 أيام' },
@@ -161,25 +161,23 @@ export default function ExecutiveDashboardPage() {
                                     key={tab.id}
                                     type="button"
                                     onClick={() => setRange(tab.id as any)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                                        range === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                                        range === tab.id ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
                                     {tab.label}
                                 </button>
                             ))}
                         </div>
-                        <Button
-                            onClick={handleExportComparisonExcel}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black px-3.5 py-2 rounded-xl flex items-center gap-1.5"
-                        >
-                            <Download size={14} />
-                            <span>Excel</span>
+                        <Button onClick={handleExportComparisonExcel} variant="secondary" size="sm">
+                            <Download size={14} className="text-emerald-600" />
+                            <span>تصدير Excel</span>
                         </Button>
                         <Button
                             onClick={handleDownloadBackup}
                             disabled={downloadingBackup}
-                            className="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black px-3.5 py-2 rounded-xl flex items-center gap-1.5"
+                            variant="primary"
+                            size="sm"
                         >
                             <Database size={14} />
                             <span>{downloadingBackup ? 'جاري التجهيز...' : 'نسخة احتياطية كاملة'}</span>
@@ -194,7 +192,7 @@ export default function ExecutiveDashboardPage() {
                         <span className="text-2xl font-black font-mono text-indigo-950 mt-1 block">
                             {(gt.totalSalesSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
                         </span>
-                        <span className="text-[11px] font-bold text-slate-500">{gt.salesCount || 0} فاتورة · ⚖️ {(gt.tonnageSoldTons || 0).toFixed(3)} طن</span>
+                        <span className="text-[11px] font-bold text-slate-500">{gt.salesCount || 0} فاتورة · {(gt.tonnageSoldTons || 0).toFixed(3)} طن</span>
                     </Card>
 
                     <Card className="p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40">
@@ -213,7 +211,7 @@ export default function ExecutiveDashboardPage() {
                             {(gt.inventoryRetailValueSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
                         </span>
                         <span className="text-[11px] font-bold text-slate-500">
-                            {(gt.inventoryUnits || 0).toLocaleString()} قطعة · ⚖️ {(gt.inventoryTons || 0).toFixed(2)} طن
+                            {(gt.inventoryUnits || 0).toLocaleString()} قطعة · {(gt.inventoryTons || 0).toFixed(2)} طن
                         </span>
                     </Card>
 
@@ -253,7 +251,7 @@ export default function ExecutiveDashboardPage() {
                 </div>
 
                 {/* Branch Comparison Table */}
-                <Card className="rounded-3xl overflow-hidden border border-slate-200 bg-white shadow-sm">
+                <Card className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm">
                     <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
                         <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
                             <Building2 className="text-indigo-600" size={18} />
@@ -330,7 +328,7 @@ export default function ExecutiveDashboardPage() {
                                                     </div>
                                                     {b.lowStockCount > 0 && (
                                                         <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">
-                                                            ⚠️ {b.lowStockCount} نواقص
+                                                            {b.lowStockCount} نواقص
                                                         </span>
                                                     )}
                                                 </td>

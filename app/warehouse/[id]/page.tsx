@@ -70,7 +70,7 @@ export default function WarehouseOrderDetails() {
     const remainingQty = Math.max(0, totalQty - deliveredQty)
 
     return (
-        <main className="min-h-screen bg-slate-50 text-slate-900 pb-12">
+        <main className="min-h-screen bg-[#f6f8fa] text-slate-900 pb-12">
             <Navbar />
             <div className="container mx-auto p-4 max-w-4xl">
                 <div className="mb-6 flex justify-between items-center">
@@ -81,7 +81,7 @@ export default function WarehouseOrderDetails() {
 
                     <Link href={`/sales/${order.id}?mode=delivery`}>
                         <Button variant="outline" size="sm" className="text-xs font-bold">
-                            🖨️ طباعة إذن استلام المخزن
+                            طباعة إذن استلام المخزن
                         </Button>
                     </Link>
                 </div>

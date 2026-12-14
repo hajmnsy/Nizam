@@ -160,7 +160,7 @@ export default function UsersManagement() {
 
     if (loading) {
         return (
-            <main className="min-h-screen bg-slate-50">
+            <main className="min-h-screen bg-[#f6f8fa]">
                 <Navbar />
                 <div className="flex justify-center items-center h-64">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
@@ -171,7 +171,7 @@ export default function UsersManagement() {
 
     if (currentUser?.role !== 'ADMIN') {
         return (
-            <main className="min-h-screen bg-slate-50">
+            <main className="min-h-screen bg-[#f6f8fa]">
                 <Navbar />
                 <div className="container mx-auto p-4 flex flex-col items-center justify-center h-96">
                     <ShieldAlert size={64} className="text-red-500 mb-4" />
@@ -183,7 +183,7 @@ export default function UsersManagement() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-12">
+        <main className="min-h-screen bg-[#f6f8fa] pb-12">
             <Navbar />
 
             <div className="container mx-auto p-4 max-w-6xl space-y-8 animate-fade-in-up">
@@ -403,7 +403,7 @@ export default function UsersManagement() {
                                                             key={p.key}
                                                             className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9px] font-bold"
                                                         >
-                                                            ✓ {p.label}
+                                                            {p.label}
                                                         </span>
                                                     ))}
                                                 </div>

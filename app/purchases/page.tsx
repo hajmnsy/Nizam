@@ -102,7 +102,7 @@ export default function PurchasesList() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
             <div className="container mx-auto p-4 max-w-7xl animate-fade-in-up">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-5 gap-4">
@@ -260,7 +260,7 @@ export default function PurchasesList() {
                                                         href={`/goods-receipts?purchaseId=${purchase.id}`}
                                                         className="text-[11px] font-black text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg transition-colors"
                                                     >
-                                                        📥 استلام ومقارنة الوارد
+                                                        استلام ومقارنة الوارد
                                                     </Link>
                                                 </div>
                                             </td>

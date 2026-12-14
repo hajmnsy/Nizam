@@ -145,7 +145,7 @@ export default function DailyReport() {
     const aggregatedItems = Array.from(itemMap.values()).sort((a, b) => b.totalVal - a.totalVal)
 
     return (
-        <main className="min-h-screen bg-slate-50 print:bg-white print:min-h-0 print:m-0 print:p-0">
+        <main className="min-h-screen bg-[#f6f8fa] print:bg-white print:min-h-0 print:m-0 print:p-0">
             <div className="print:hidden">
                 <Navbar />
             </div>
@@ -260,7 +260,7 @@ export default function DailyReport() {
                                 <div className="bg-emerald-50 border border-emerald-200/80 p-5 rounded-2xl print:border-slate-300 print:bg-transparent shadow-sm">
                                     <div className="flex items-center gap-2 mb-2">
                                         <HandCoins className="text-emerald-600" size={20} />
-                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">💵 الخزنة النقدية (كاش)</h3>
+                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">الخزنة النقدية (كاش)</h3>
                                     </div>
                                     <p className="text-2xl font-black text-emerald-700 print:text-black font-mono">{totalCashInSafe.toLocaleString()} <span className="text-xs font-bold text-slate-500 font-sans">ج.س</span></p>
                                 </div>
@@ -268,7 +268,7 @@ export default function DailyReport() {
                                 <div className="bg-blue-50 border border-blue-200/80 p-5 rounded-2xl print:border-slate-300 print:bg-transparent shadow-sm">
                                     <div className="flex items-center gap-2 mb-2">
                                         <TrendingUp className="text-blue-600" size={20} />
-                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">🏦 الرصيد البنكي (تحاويل)</h3>
+                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">الرصيد البنكي (تحاويل)</h3>
                                     </div>
                                     <p className="text-2xl font-black text-blue-700 print:text-black font-mono">{totalBankTransfer.toLocaleString()} <span className="text-xs font-bold text-slate-500 font-sans">ج.س</span></p>
                                 </div>
@@ -276,7 +276,7 @@ export default function DailyReport() {
                                 <div className="bg-purple-50 border border-purple-200/80 p-5 rounded-2xl print:border-slate-300 print:bg-transparent shadow-sm">
                                     <div className="flex items-center gap-2 mb-2">
                                         <FileText className="text-purple-600" size={20} />
-                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">📑 رصيد الشيكات</h3>
+                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">رصيد الشيكات</h3>
                                     </div>
                                     <p className="text-2xl font-black text-purple-700 print:text-black font-mono">{totalCheques.toLocaleString()} <span className="text-xs font-bold text-slate-500 font-sans">ج.س</span></p>
                                 </div>
@@ -284,7 +284,7 @@ export default function DailyReport() {
                                 <div className="bg-slate-50 border border-slate-200 p-5 rounded-2xl print:border-slate-300 print:bg-transparent shadow-sm">
                                     <div className="flex items-center gap-2 mb-2">
                                         <TrendingUp className="text-slate-600" size={20} />
-                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">📈 إجمالي المبيعات</h3>
+                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">إجمالي المبيعات</h3>
                                     </div>
                                     <p className="text-2xl font-black text-slate-800 print:text-black font-mono">{totalSales.toLocaleString()} <span className="text-xs font-bold text-slate-500 font-sans">ج.س</span></p>
                                 </div>
@@ -292,7 +292,7 @@ export default function DailyReport() {
                                 <div className="bg-amber-50 border border-amber-200/80 p-5 rounded-2xl print:border-slate-300 print:bg-transparent shadow-sm">
                                     <div className="flex items-center gap-2 mb-2">
                                         <AlertCircle className="text-amber-600" size={20} />
-                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">⏳ مبيعات آجلة (متبقي)</h3>
+                                        <h3 className="font-bold text-xs text-slate-700 print:text-black">مبيعات آجلة (متبقي)</h3>
                                     </div>
                                     <p className="text-2xl font-black text-amber-700 print:text-black font-mono">{totalRemaining.toLocaleString()} <span className="text-xs font-bold text-slate-500 font-sans">ج.س</span></p>
                                 </div>
@@ -300,7 +300,7 @@ export default function DailyReport() {
 
                             {totalBalanceUsed > 0 && (
                                 <div className={`mb-6 bg-teal-50 border border-teal-300 px-4 py-3 rounded-xl flex items-center justify-between text-xs font-black text-teal-950 ${!printSummaryBoxes ? 'print:hidden' : ''}`}>
-                                    <span>💳 إجمالي المبيعات المسددة بالخصم من أرصدة وأمانات العملاء (لا تدخل الخزنة النقدية):</span>
+                                    <span>إجمالي المبيعات المسددة بالخصم من أرصدة وأمانات العملاء (لا تدخل الخزنة النقدية):</span>
                                     <span className="font-mono text-base text-teal-800">{totalBalanceUsed.toLocaleString()} ج.س</span>
                                 </div>
                             )}
@@ -382,19 +382,19 @@ export default function DailyReport() {
                                                     <td className="p-3 font-mono font-bold text-slate-700">#{s.invoiceNumber || s.id}</td>
                                                     <td className="p-3">
                                                         {s.paymentMethod === 'CUSTOMER_BALANCE' ? (
-                                                            <span className="text-teal-800 bg-teal-50 px-2 py-0.5 rounded text-xs font-bold border border-teal-300">💳 خصم من الرصيد</span>
+                                                            <span className="text-teal-800 bg-teal-50 px-2 py-0.5 rounded text-xs font-bold border border-teal-300">خصم من الرصيد</span>
                                                         ) : s.paymentMethod === 'BANK' ? (
-                                                            <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-xs font-bold border border-blue-200">🏦 بنك</span>
+                                                            <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-xs font-bold border border-blue-200">بنك</span>
                                                         ) : s.paymentMethod === 'CHEQUE' ? (
-                                                            <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded text-xs font-bold border border-purple-200">📑 شيك</span>
+                                                            <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded text-xs font-bold border border-purple-200">شيك</span>
                                                         ) : s.paymentMethod === 'MULTIPLE' ? (
                                                             <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded text-xs font-bold border border-amber-200" title={`كاش: ${s.cashAmount || 0} | بنك: ${s.bankAmount || 0} | شيك: ${s.chequeAmount || 0} | رصيد: ${s.balanceAmount || 0}`}>
-                                                                🔀 مجزأ (كاش:{s.cashAmount || 0} / بنك:{s.bankAmount || 0} / شيك:{s.chequeAmount || 0}{s.balanceAmount ? ` / رصيد:${s.balanceAmount}` : ''})
+                                                                مجزأ (كاش:{s.cashAmount || 0} / بنك:{s.bankAmount || 0} / شيك:{s.chequeAmount || 0}{s.balanceAmount ? ` / رصيد:${s.balanceAmount}` : ''})
                                                             </span>
                                                         ) : s.paymentMethod === 'CREDIT' ? (
-                                                            <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-xs font-bold border border-rose-200">⏳ آجل</span>
+                                                            <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-xs font-bold border border-rose-200">آجل</span>
                                                         ) : (
-                                                            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs font-bold border border-emerald-200">💵 كاش</span>
+                                                            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs font-bold border border-emerald-200">كاش</span>
                                                         )}
                                                     </td>
                                                     <td className="p-3">

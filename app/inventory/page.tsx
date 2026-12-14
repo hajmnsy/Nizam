@@ -235,7 +235,7 @@ export default function Inventory() {
     }
 
     return (
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
             <div className="container mx-auto p-4 max-w-7xl">
                 <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 print:hidden">

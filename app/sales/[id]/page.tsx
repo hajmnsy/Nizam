@@ -488,7 +488,7 @@ export default function InvoiceDetails() {
                 const isSupplierDirect = t.destinationType === 'SUPPLIER'
                 paymentRows.push({
                     type: isSupplierDirect
-                        ? `🏭 تحويل مباشر لحساب مورد (${t.bank})`
+                        ? `تحويل مباشر لحساب مورد (${t.bank})`
                         : `تحويل بنكي (${t.bank})`,
                     refNumber: t.ref || 'بدون إشعار',
                     sender: t.sender || '-',
@@ -566,7 +566,7 @@ export default function InvoiceDetails() {
                 const isSupplierDirect = t.destinationType === 'SUPPLIER'
                 paymentRows.push({
                     type: isSupplierDirect
-                        ? `🏭 تحويل مباشر لحساب مورد (${t.bank})`
+                        ? `تحويل مباشر لحساب مورد (${t.bank})`
                         : `تحويل بنكي (${t.bank})`,
                     refNumber: t.ref || 'بدون إشعار',
                     sender: t.sender || '-',
@@ -664,14 +664,14 @@ export default function InvoiceDetails() {
         .join('\n')
 
     const whatsappMessage = `*المصنع السوداني الماليزي*
-📄 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
-🏢 الفرع: ${branchDisplayName}
-👤 العميل: ${sale.customer || 'عميل نقدي'}
-📅 التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
-📦 *الأصناف ومواقع الاستلام:*
+*${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
+الفرع: ${branchDisplayName}
+العميل: ${sale.customer || 'عميل نقدي'}
+التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
+*الأصناف ومواقع الاستلام:*
 ${itemsPickupSummaryLines}
-${totalWeightKg > 0 ? `⚖️ وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}💰 الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}
-${paidSDG > 0 ? `✅ المدفوع: ${paidSDG.toLocaleString()} ${currencySymbol}\n` : ''}${remainingSDG > 0 ? `⏳ المتبقي: ${remainingSDG.toLocaleString()} ${currencySymbol}\n` : ''}🔗 رابط الفاتورة:
+${totalWeightKg > 0 ? `وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}
+${paidSDG > 0 ? `المدفوع: ${paidSDG.toLocaleString()} ${currencySymbol}\n` : ''}${remainingSDG > 0 ? `المتبقي: ${remainingSDG.toLocaleString()} ${currencySymbol}\n` : ''}رابط الفاتورة:
 ${invoiceUrl}
 شكراً لتعاملكم معنا.`;
 
@@ -892,18 +892,18 @@ ${invoiceUrl}
                                         <>
                                             {sale.deliveredAt && (
                                                 <span className="font-mono">
-                                                    📅 آخر تسليم: {new Date(sale.deliveredAt).toLocaleDateString('ar-SD')} {new Date(sale.deliveredAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
+                                                    آخر تسليم: {new Date(sale.deliveredAt).toLocaleDateString('ar-SD')} {new Date(sale.deliveredAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
                                                 </span>
                                             )}
                                             {sale.deliveredBy && (
-                                                <span>👤 المستلم/السائق: <strong>{sale.deliveredBy}</strong></span>
+                                                <span>المستلم/السائق: <strong>{sale.deliveredBy}</strong></span>
                                             )}
                                             {sale.deliveryNotes && (
-                                                <span>📝 ملاحظات: {sale.deliveryNotes}</span>
+                                                <span>ملاحظات: {sale.deliveryNotes}</span>
                                             )}
                                         </>
                                     ) : (
-                                        <span>⏳ البضاعة محجوزة ومجهزة بالمخزن بانتظار حضور العميل أو ممثله لاستلامها.</span>
+                                        <span>البضاعة محجوزة ومجهزة بالمخزن بانتظار حضور العميل أو ممثله لاستلامها.</span>
                                     )}
                                 </div>
                             </div>
@@ -942,12 +942,12 @@ ${invoiceUrl}
                                     <span className="font-black text-sm">فاتورة غير مسددة بالكامل (آجلة)</span>
                                     {sale.creditPricingMode === 'FLOATING_USD' && (
                                         <span className="bg-blue-600 text-white px-2 py-0.5 rounded-md text-[10px] font-black">
-                                            💵 سعر متحرك — بالدولار يوم السداد
+                                            سعر متحرك — بالدولار يوم السداد
                                         </span>
                                     )}
                                     {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
                                         <span className="bg-purple-600 text-white px-2 py-0.5 rounded-md text-[10px] font-black">
-                                            📈 سعر متحرك — بسعر الصنف يوم السداد
+                                            سعر متحرك — بسعر الصنف يوم السداد
                                         </span>
                                     )}
                                 </div>
@@ -982,7 +982,7 @@ ${invoiceUrl}
                 {/* Print Guidance Alert (Screen only) */}
                 <div className="mb-4 bg-blue-50 border-r-4 border-blue-600 text-blue-900 p-2.5 rounded-lg flex items-center justify-between print:hidden shadow-xs text-xs">
                     <div className="flex items-center gap-2">
-                        <span className="text-base">🖨️</span>
+                        <span className="text-base"></span>
                         <div>
                             <span className="font-bold block">ملاحظة لطباعة ألوان كاملة وواضحة:</span>
                             <span>في نافذة الطباعة (Ctrl+P)، انقر على «المزيد من الإعدادات / More settings» وتأكد من تفعيل خيار <strong>«رسومات الخلفية / Background graphics»</strong> لتظهر كافة الخلفيات والألوان المميزة.</span>
@@ -1307,7 +1307,7 @@ ${invoiceUrl}
                                                             ? 'bg-amber-100 text-amber-950 border border-amber-400 print:bg-amber-100'
                                                             : 'bg-slate-100 text-slate-800 border border-slate-300'
                                                     }`}>
-                                                        {isItemExt ? `📍 ${itemPickupName}` : itemPickupName}
+                                                        {isItemExt ? `${itemPickupName}` : itemPickupName}
                                                     </span>
                                                 </td>
                                                 <td className="py-1.5 px-2 text-center border border-slate-300 print:py-0.5 print:px-1">
@@ -1402,7 +1402,7 @@ ${invoiceUrl}
                         <div className="relative z-10 mb-4 bg-slate-50 border-2 border-slate-300 rounded-xl p-3 shadow-xs print:mb-1.5 print:p-1.5 print:border print:rounded-lg">
                             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-slate-200 print:pb-1 print:mb-1 print:gap-1">
                                 <div className="flex items-center gap-2">
-                                    <span className="text-base">💳</span>
+                                    <span className="text-base"></span>
                                     <span className="text-xs font-black text-slate-800">بيانات وطريقة السداد:</span>
                                     <span className={`text-xs font-black px-2.5 py-0.5 rounded ${
                                         sale.paymentMethod === 'CASH'
@@ -1539,10 +1539,10 @@ ${invoiceUrl}
                                     <div className="font-black flex flex-wrap items-center justify-between gap-1">
                                         <span>
                                             {sale.creditPricingMode === 'FLOATING_USD'
-                                                ? '💵 شرط السداد الآجل (سعر متحرك — بالدولار يوم السداد): تُحتسب كل دفعة بسعر صرف الدولار يوم سدادها.'
+                                                ? 'شرط السداد الآجل (سعر متحرك — بالدولار يوم السداد): تُحتسب كل دفعة بسعر صرف الدولار يوم سدادها.'
                                                 : sale.creditPricingMode === 'FLOATING_AED'
-                                                ? '🇦🇪 شرط السداد الآجل (سعر متحرك — بالدرهم الإماراتي يوم السداد): تُحتسب كل دفعة بسعر صرف الدرهم يوم سدادها.'
-                                                : '📈 شرط السداد الآجل (سعر متحرك — بسعر الصنف يوم السداد): يُعاد تسعير المتبقي من الأصناف بسعر البيع الساري يوم السداد.'}
+                                                ? 'شرط السداد الآجل (سعر متحرك — بالدرهم الإماراتي يوم السداد): تُحتسب كل دفعة بسعر صرف الدرهم يوم سدادها.'
+                                                : 'شرط السداد الآجل (سعر متحرك — بسعر الصنف يوم السداد): يُعاد تسعير المتبقي من الأصناف بسعر البيع الساري يوم السداد.'}
                                         </span>
                                         {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_USD' && (
                                             <span className="font-mono font-black bg-indigo-700 text-white px-2 py-0.5 rounded">
@@ -1583,7 +1583,7 @@ ${invoiceUrl}
                             {sale.payments && sale.payments.length > 1 && (
                                 <div className="mt-2.5 border-t border-slate-200 pt-2 print:mt-1 print:pt-1">
                                     <span className="text-[11px] font-black text-slate-700 block mb-1 print:text-[9px]">
-                                        📋 سجل دفعات التحصيل والأقساط ({sale.payments.length} دفعات):
+                                        سجل دفعات التحصيل والأقساط ({sale.payments.length} دفعات):
                                     </span>
                                     <table className="w-full text-right border-collapse border border-slate-300 bg-white text-[10px] print:text-[8px]">
                                         <thead>
@@ -1605,7 +1605,7 @@ ${invoiceUrl}
                                                     <td className="p-1 border border-slate-300 font-mono">{new Date(p.createdAt).toLocaleDateString('ar-SD')}</td>
                                                     <td className="p-1 border border-slate-300 text-center font-bold">
                                                         {p.paymentMethod === 'BANK'
-                                                            ? `${p.destinationType === 'SUPPLIER' ? `🏭 لمورد (${p.supplierName || 'مورد'}) — ` : ''}بنكك ${p.bankRef ? `#${p.bankRef}` : ''}`
+                                                            ? `${p.destinationType === 'SUPPLIER' ? `لمورد (${p.supplierName || 'مورد'}) — ` : ''}بنكك ${p.bankRef ? `#${p.bankRef}` : ''}`
                                                             : p.paymentMethod === 'CUSTOMER_BALANCE'
                                                             ? 'خصم من رصيد العميل'
                                                             : 'كاش'}
