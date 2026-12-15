@@ -307,6 +307,19 @@ export default function InvoiceDetails() {
         window.print()
     }
 
+    const autoPrintedRef = useRef(false)
+    useEffect(() => {
+        if (!loading && sale && !autoPrintedRef.current && typeof window !== 'undefined') {
+            if (window.location.search.includes('print=1')) {
+                autoPrintedRef.current = true
+                const t = setTimeout(() => {
+                    window.print()
+                }, 450)
+                return () => clearTimeout(t)
+            }
+        }
+    }, [loading, sale])
+
     useEffect(() => {
         Promise.all([
             fetch(`/api/sales/${params.id}`, { cache: 'no-store' }).then(res => res.json()),
