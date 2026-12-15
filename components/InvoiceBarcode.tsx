@@ -55,12 +55,14 @@ interface InvoiceBarcodeProps {
     saleId?: number
     compact?: boolean
     showLinear?: boolean
+    className?: string
 }
 
 export default function InvoiceBarcode({
     code,
     compact = false,
-    showLinear = true
+    showLinear = true,
+    className = ''
 }: InvoiceBarcodeProps) {
     const [qrDataUrl, setQrDataUrl] = useState<string>('')
 
@@ -95,9 +97,9 @@ export default function InvoiceBarcode({
 
     return (
         <div
-            className={`inline-flex items-center gap-2.5 bg-white border border-slate-300 rounded-xl ${
-                compact ? 'p-1.5 print:p-1' : 'p-2.5 print:p-1.5'
-            }`}
+            className={`inline-flex items-center justify-center gap-2 bg-white border border-gray-200 rounded-lg ${
+                compact ? 'px-2.5 py-1.5 print:p-1' : 'p-2.5 print:p-1.5'
+            } ${className}`}
             dir="ltr"
         >
             {qrDataUrl ? (

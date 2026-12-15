@@ -992,23 +992,12 @@ ${invoiceUrl}
                     </div>
                 )}
 
-                {/* Print Guidance Alert (Screen only) */}
-                <div className="mb-4 bg-blue-50 border-r-4 border-blue-600 text-blue-900 p-2.5 rounded-lg flex items-center justify-between print:hidden shadow-xs text-xs">
-                    <div className="flex items-center gap-2">
-                        <span className="text-base"></span>
-                        <div>
-                            <span className="font-bold block">ملاحظة لطباعة ألوان كاملة وواضحة:</span>
-                            <span>في نافذة الطباعة (Ctrl+P)، انقر على «المزيد من الإعدادات / More settings» وتأكد من تفعيل خيار <strong>«رسومات الخلفية / Background graphics»</strong> لتظهر كافة الخلفيات والألوان المميزة.</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Print Layout Styles - Strictly Single A4 Sheet Guarantee */}
+                {/* Print Layout Styles - Strictly Single Clean A4 Sheet */}
                 <style type="text/css" media="print">
                     {`
                         @page {
                             size: A4 portrait;
-                            margin: 5mm 6mm 4mm 6mm;
+                            margin: 8mm 10mm 8mm 10mm;
                         }
                         @media print {
                             *, *::before, *::after {
@@ -1019,12 +1008,9 @@ ${invoiceUrl}
                             }
                             html, body {
                                 width: 100% !important;
-                                height: 100% !important;
-                                max-height: 100% !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 background-color: #ffffff !important;
-                                overflow: hidden !important;
                             }
                             .no-print {
                                 display: none !important;
@@ -1034,22 +1020,16 @@ ${invoiceUrl}
                                 max-width: 100% !important;
                                 min-height: 0 !important;
                                 height: auto !important;
-                                max-height: 100% !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 border: none !important;
                                 box-shadow: none !important;
-                                overflow: hidden !important;
                                 page-break-inside: avoid !important;
                                 break-inside: avoid !important;
-                                page-break-after: avoid !important;
-                                break-after: avoid !important;
                             }
                             table {
                                 width: 100% !important;
                                 border-collapse: collapse !important;
-                                page-break-inside: avoid !important;
-                                break-inside: avoid !important;
                             }
                             tr, td, th {
                                 page-break-inside: avoid !important;
@@ -1059,238 +1039,246 @@ ${invoiceUrl}
                     `}
                 </style>
 
-                {/* INVOICE PAPER (A4 Dimension Optimized) */}
+                {/* CLEAN EXECUTIVE A4 PAPER (Invoice | Delivery Order | Quotation) */}
                 <div
                     ref={componentRef}
-                    className="invoice-a4-sheet bg-white p-8 sm:p-10 rounded-2xl shadow-xl print:shadow-none print:p-0 relative overflow-hidden mx-auto max-w-[210mm] print:max-w-none print:w-full min-h-[297mm] print:min-h-0 print:m-0 ring-1 ring-slate-200 print:ring-0 text-slate-900"
+                    className="invoice-a4-sheet bg-white px-7 py-6 sm:px-9 sm:py-8 rounded-xl shadow-sm border border-gray-200 border-t-4 border-t-blue-700 print:border-0 print:border-t-0 print:shadow-none print:p-0 relative mx-auto max-w-[210mm] print:max-w-none print:w-full text-slate-900"
                     dir="rtl"
                 >
-                    {/* Watermark for Quotation */}
-                    {viewMode === 'QUOTATION' && (
-                        <div className="absolute inset-0 flex items-center justify-center opacity-[0.03] pointer-events-none z-0 select-none">
-                            <span className="text-[130px] font-black -rotate-45 text-slate-950 px-12 py-6 border-8 border-slate-950 rounded-[3rem]">
-                                عرض سعر
-                            </span>
-                        </div>
-                    )}
-
-                    {/* Watermark for Delivery Note */}
-                    {viewMode === 'DELIVERY' && (
-                        <div className="absolute inset-0 flex items-center justify-center opacity-[0.025] pointer-events-none z-0 select-none">
-                            <span className="text-[110px] font-black -rotate-45 text-amber-950 px-10 py-4 border-8 border-amber-950 rounded-[3rem]">
-                                إذن استلام
-                            </span>
-                        </div>
-                    )}
-
-                    {/* 1. Basmala Header */}
-                    <div className="relative z-10 text-center text-xs font-serif font-bold text-slate-500 mb-2 print:mb-0.5 tracking-widest border-b border-slate-100 pb-1 print:pb-0.5 print:text-[10px]">
+                    {/* 1. Basmala Line */}
+                    <div className="text-center text-[11px] font-serif text-slate-400 mb-2.5 pb-1.5 border-b border-gray-100 tracking-widest print:mb-1.5 print:pb-1 print:text-[9.5px]">
                         بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ
                     </div>
 
-                    {/* 2. Official Header */}
-                    <div className="relative z-10 grid grid-cols-3 items-center pb-3 mb-3 border-b-2 border-slate-900 gap-2 print:pb-1.5 print:mb-1.5 print:gap-1.5">
-                        {/* Right: Company and Individual Branch Info */}
-                        <div className="text-right space-y-1 print:space-y-0.5">
-                            <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-tight print:text-base">
+                    {/* 2. Clean 3-Part Official Letterhead */}
+                    <div className="grid grid-cols-3 items-center pb-3.5 mb-3.5 border-b-2 border-slate-900 gap-3 print:pb-2 print:mb-2.5">
+                        {/* Right: Company & Branch */}
+                        <div className="text-right space-y-1">
+                            <h1 className="text-lg sm:text-xl font-bold text-slate-950 leading-tight print:text-base">
                                 المصنع السوداني الماليزي
                             </h1>
-                            <div className="flex items-center gap-1.5 pt-0.5 print:gap-1 print:pt-0">
-                                <span className="inline-block bg-slate-900 text-white text-[11px] font-black px-2.5 py-0.5 rounded shadow-sm print:text-[9px] print:px-1.5 print:py-0 print:bg-slate-900">
-                                    {branchDisplayName}
-                                </span>
+                            <div className="text-xs font-semibold text-blue-800 print:text-[10px]">
+                                {branchDisplayName}
                             </div>
-                            <div className="text-[11px] text-slate-700 font-bold space-y-0.5 pt-1 print:text-[9px] print:space-y-0 print:pt-0.5">
-                                <div className="flex items-center gap-1 text-slate-900 print:gap-0.5">
-                                    <Phone size={12} className="text-slate-600 print:w-2.5 print:h-2.5" />
-                                    <span className="font-black">هاتف الفرع:</span>
-                                    <span dir="ltr" className="font-mono font-black">{sale.branch?.phone || settings?.phone || '0120021085'}</span>
+                            <div className="text-[11px] text-slate-500 space-y-0.5 pt-0.5 print:text-[9px]">
+                                <div className="flex items-center gap-1">
+                                    <Phone size={11} className="text-slate-400 shrink-0" />
+                                    <span dir="ltr" className="font-mono font-semibold text-slate-700">
+                                        {sale.branch?.phone || settings?.phone || '0120021085'}
+                                    </span>
                                 </div>
-                                <div className="flex items-center gap-1 text-slate-700 text-[10.5px] print:text-[8.5px] print:gap-0.5">
-                                    <MapPin size={12} className="text-slate-500 print:w-2.5 print:h-2.5" />
-                                    <span className="font-bold">الموقع: {sale.branch?.address || branchDisplayName}</span>
-                                </div>
-                                {settings?.vatRate > 0 && (
-                                    <div className="text-[10px] text-emerald-800 font-extrabold flex items-center gap-1 print:text-[8.5px] print:gap-0.5">
-                                        <ShieldCheck size={12} className="print:w-2.5 print:h-2.5" />
-                                        <span>الرقم الضريبي معتمد ({settings.vatRate}%)</span>
+                                {(sale.branch?.address || settings?.address) && (
+                                    <div className="flex items-center gap-1">
+                                        <MapPin size={11} className="text-slate-400 shrink-0" />
+                                        <span className="truncate">{sale.branch?.address || settings?.address}</span>
                                     </div>
                                 )}
                             </div>
                         </div>
 
                         {/* Center: Official Factory Logo */}
-                        <div className="flex flex-col justify-center items-center text-center">
-                            <div className="flex flex-col items-center justify-center select-none mx-auto py-1">
-                                <img
-                                    src="/malaysi_logo_square.png"
-                                    alt="شعار المصنع السوداني الماليزي"
-                                    className="h-20 sm:h-24 w-auto object-contain print:h-16 drop-shadow-md transition-transform"
-                                />
-                            </div>
+                        <div className="flex justify-center items-center">
+                            <img
+                                src="/malaysi_logo_square.png"
+                                alt="شعار المصنع السوداني الماليزي"
+                                className="h-16 sm:h-20 w-auto object-contain print:h-14"
+                            />
                         </div>
 
-                        {/* Left: Document Badge Card */}
-                        <div className="flex justify-end text-left">
-                            <div className="w-full max-w-[220px] bg-slate-50 border-2 border-slate-300 rounded-xl p-2.5 text-right shadow-sm space-y-1 print:p-1.5 print:space-y-0.5 print:rounded-lg print:border-slate-400">
-                                <div className="flex items-center justify-between border-b border-slate-200 pb-1 print:pb-0.5">
-                                    <span className="text-xs font-bold text-slate-500 print:text-[9px]">المستند:</span>
-                                    <span className={`text-[11px] font-black px-2 py-0.5 rounded print:text-[9px] print:px-1.5 print:py-0 ${
-                                        viewMode === 'INVOICE'
-                                            ? 'bg-blue-600 text-white print:bg-blue-600 print:text-white'
-                                            : viewMode === 'DELIVERY'
-                                            ? 'bg-amber-600 text-white print:bg-amber-600 print:text-white'
-                                            : 'bg-purple-600 text-white print:bg-purple-600 print:text-white'
-                                    }`}>
-                                        {viewMode === 'INVOICE' ? 'فاتورة مبيعات' : viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : 'عرض سعر'}
-                                    </span>
-                                </div>
+                        {/* Left: Minimalist Document Metadata */}
+                        <div className="text-left flex flex-col items-end justify-center space-y-1">
+                            <span
+                                className={`inline-block text-xs font-bold px-2.5 py-0.5 rounded-md border print:text-[10px] ${
+                                    viewMode === 'DELIVERY'
+                                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                        : viewMode === 'QUOTATION'
+                                        ? 'bg-slate-100 text-slate-800 border-slate-300'
+                                        : 'bg-blue-50 text-blue-800 border-blue-200'
+                                }`}
+                            >
+                                {viewMode === 'DELIVERY'
+                                    ? 'إذن استلام مخزن'
+                                    : viewMode === 'QUOTATION'
+                                    ? 'عرض سعر'
+                                    : 'فاتورة مبيعات'}
+                            </span>
 
-                                <div className="flex items-center justify-between text-xs pt-0.5 print:text-[9px] print:pt-0">
-                                    <span className="font-bold text-slate-600 print:text-[9px]">
-                                        {viewMode === 'DELIVERY' ? 'رقم الإذن:' : 'الرقم:'}
-                                    </span>
-                                    <span className="font-mono text-sm sm:text-base font-black text-slate-950 print:text-xs">
-                                        #{sale.invoiceNumber || sale.id}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center justify-between text-[11px] pt-0.5 print:text-[8.5px] print:pt-0">
-                                    <span className="font-bold text-slate-600">التاريخ:</span>
-                                    <span className="font-bold text-slate-800 font-mono">
-                                        {new Date(sale.createdAt).toLocaleDateString('en-GB')}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center justify-between text-[11px] print:text-[8.5px]">
-                                    <span className="font-bold text-slate-600">الوقت:</span>
-                                    <span className="font-bold text-slate-700 font-mono" dir="ltr">
-                                        {new Date(sale.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                </div>
-
-                                {viewMode === 'DELIVERY' ? (
-                                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200 print:text-[8.5px] print:pt-0.5">
-                                        <span className="font-bold text-slate-600">حالة الاستلام:</span>
-                                        <span className={`font-black text-[10px] px-1.5 py-0.5 rounded print:text-[8px] print:px-1 print:py-0 ${
-                                            sale.deliveryStatus === 'DELIVERED'
-                                                ? 'text-emerald-700 bg-emerald-100 border border-emerald-300 print:bg-emerald-600 print:text-white'
-                                                : 'text-amber-800 bg-amber-100 border border-amber-300 print:bg-amber-600 print:text-white'
-                                        }`}>
-                                            {sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام والصرف' : 'بانتظار الاستلام'}
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200 print:text-[8.5px] print:pt-0.5">
-                                            <span className="font-bold text-slate-600">الحالة المالية:</span>
-                                            <span className={`font-black text-[10px] px-1.5 py-0.5 rounded print:text-[8px] print:px-1 print:py-0 ${
-                                                sale.status === 'QUOTATION'
-                                                    ? 'text-amber-700 bg-amber-100 border border-amber-300 print:bg-amber-600 print:text-white'
-                                                    : remainingSDG <= 0 && sale.status === 'PAID'
-                                                    ? 'text-emerald-700 bg-emerald-100 border border-emerald-300 print:bg-emerald-600 print:text-white'
-                                                    : 'text-red-700 bg-red-100 border border-red-300 print:bg-red-600 print:text-white'
-                                            }`}>
-                                                {sale.status === 'QUOTATION' ? 'مسودة' : remainingSDG <= 0 && sale.status === 'PAID' ? 'خالص السداد' : 'آجل / غير خالص'}
-                                            </span>
-                                        </div>
-                                        {sale.status !== 'QUOTATION' && (
-                                            <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200 print:text-[8.5px] print:pt-0.5">
-                                                <span className="font-bold text-slate-600">الاستلام:</span>
-                                                <span className={`font-black text-[10px] px-1.5 py-0.5 rounded print:text-[8px] print:px-1 print:py-0 ${
-                                                    sale.deliveryStatus === 'DELIVERED'
-                                                        ? 'text-emerald-700 bg-emerald-100 border border-emerald-300 print:bg-emerald-600 print:text-white'
-                                                        : 'text-amber-800 bg-amber-100 border border-amber-300 print:bg-amber-600 print:text-white'
-                                                }`}>
-                                                    {sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام' : 'لم يستلم بعد'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-
-                                {totalWeightKg > 0 && (
-                                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200 print:text-[8.5px] print:pt-0.5">
-                                        <span className="font-bold text-slate-600">وزن البضاعة:</span>
-                                        <span className="font-black text-slate-900 font-mono text-[10px]">
-                                            {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}
-                                        </span>
-                                    </div>
-                                )}
+                            <div className="font-mono text-base sm:text-lg font-bold text-slate-950 leading-none print:text-sm" dir="ltr">
+                                #{sale.invoiceNumber || sale.id}
                             </div>
+
+                            <div className="text-[11px] text-slate-600 font-mono print:text-[9px]" dir="ltr">
+                                {new Date(sale.createdAt).toLocaleDateString('en-GB')} ·{' '}
+                                {new Date(sale.createdAt).toLocaleTimeString('en-GB', {
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                })}
+                            </div>
+
+                            {viewMode === 'DELIVERY' ? (
+                                <span
+                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded border print:text-[8.5px] ${
+                                        sale.deliveryStatus === 'DELIVERED'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                >
+                                    {sale.deliveryStatus === 'DELIVERED'
+                                        ? 'تم الاستلام'
+                                        : sale.deliveryStatus === 'PARTIAL'
+                                        ? 'استلام جزئي'
+                                        : 'بانتظار الاستلام'}
+                                </span>
+                            ) : viewMode === 'INVOICE' ? (
+                                <span
+                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded border print:text-[8.5px] ${
+                                        remainingSDG <= 0 && sale.status === 'PAID'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                    }`}
+                                >
+                                    {remainingSDG <= 0 && sale.status === 'PAID' ? 'خالص السداد' : 'آجل / متبقي'}
+                                </span>
+                            ) : null}
                         </div>
                     </div>
 
-                    {/* 3. Client, Branch & Unique Delivery Verification Barcode Grid */}
-                    <div className="relative z-10 flex flex-col sm:flex-row items-stretch justify-between gap-2.5 mb-4 text-xs print:flex-row print:gap-1.5 print:mb-1.5 print:text-[10px]">
-                        <div className={`flex-1 grid grid-cols-1 ${isForeignCurrency ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5 print:grid-cols-2 print:gap-1.5`}>
-                            {/* Box 1: Customer */}
-                            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
-                                <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">العميل المكرم:</span>
-                                <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
+                    {/* 3. Single-Row Party, Branch & Barcode Strip (Exact Requested Layout!) */}
+                    {viewMode === 'DELIVERY' ? (
+                        /* DELIVERY ORDER: NO Currency/Exchange box; Barcode strictly in ONE row with Customer & Issuing Branch! */
+                        <div className="grid grid-cols-3 gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
+                                <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
+                                    العميل المكرم
+                                </span>
+                                <span className="font-bold text-slate-950 text-sm truncate mt-0.5 print:text-xs">
                                     {sale.customer || 'عميل نقدي'}
                                 </span>
+                                {sale.customerRel?.phone && (
+                                    <span className="text-[10px] font-mono text-slate-500 mt-0.5" dir="ltr">
+                                        {sale.customerRel.phone}
+                                    </span>
+                                )}
                             </div>
 
-                            {/* Box 2: Issuing & Payment Branch */}
-                            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
-                                <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">
-                                    فرع إصدار وسداد الفاتورة:
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
+                                <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
+                                    فرع الإصدار
                                 </span>
-                                <span className="font-black text-slate-950 text-sm block truncate print:text-xs">
+                                <span className="font-bold text-slate-950 text-sm truncate mt-0.5 print:text-xs">
                                     {branchDisplayName}
                                 </span>
+                                {totalWeightKg > 0 && (
+                                    <span className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                        الوزن: {totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن` : `${totalWeightKg.toLocaleString()} كجم`}
+                                    </span>
+                                )}
                             </div>
 
-                            {/* Box 3: Currency & Rate - ONLY SHOWN IF NOT SDG */}
-                            {isForeignCurrency && (
-                                <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg print:p-1.5 print:rounded-md flex flex-col justify-center">
-                                    <span className="text-[10px] text-slate-500 font-bold block mb-0.5 print:text-[8.5px] print:mb-0">العملة وسعر الصرف:</span>
-                                    <span className="font-black text-slate-800 block print:text-xs">
-                                        {sale.currency === 'USD' ? 'دولار ($ USD)' : 'درهم (AED د.إ)'}
-                                    </span>
-                                    <span className="text-[10px] text-indigo-700 font-bold block mt-0.5 print:text-[8px] print:mt-0">
-                                        الصرف: {sale.currencyRate?.toLocaleString()} ج.س
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Unique Scannable Delivery Barcode (QR + Code128) for Warehouse Verification */}
-                        {sale.status !== 'QUOTATION' && (
-                            <div className="shrink-0 flex items-center justify-center sm:justify-end">
+                            <div className="flex items-stretch">
                                 <InvoiceBarcode
                                     code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
                                     saleId={sale.id}
                                     compact
+                                    className="w-full h-full justify-between"
                                 />
                             </div>
-                        )}
-                    </div>
+                        </div>
+                    ) : viewMode === 'INVOICE' ? (
+                        /* SALES INVOICE: Single clean 3-column row (Customer | Branch + optional FX | Barcode) */
+                        <div className="grid grid-cols-3 gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
+                                <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
+                                    العميل المكرم
+                                </span>
+                                <span className="font-bold text-slate-950 text-sm truncate mt-0.5 print:text-xs">
+                                    {sale.customer || 'عميل نقدي'}
+                                </span>
+                                {sale.customerRel?.phone && (
+                                    <span className="text-[10px] font-mono text-slate-500 mt-0.5" dir="ltr">
+                                        {sale.customerRel.phone}
+                                    </span>
+                                )}
+                            </div>
 
-                    {/* 4. Products Table */}
-                    <div className="relative z-10 mb-4 print:mb-1.5">
-                        {/* Mode A: FINANCIAL INVOICE & QUOTATION (Includes Explicit Pickup Branch per Item!) */}
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
+                                <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
+                                    فرع الإصدار
+                                </span>
+                                <span className="font-bold text-slate-950 text-sm truncate mt-0.5 print:text-xs">
+                                    {branchDisplayName}
+                                </span>
+                                {isForeignCurrency && (
+                                    <span className="text-[10px] font-mono text-blue-700 font-semibold mt-0.5" dir="ltr">
+                                        1 {currencyCode} = {currencyRate.toLocaleString('en-US')} SDG
+                                    </span>
+                                )}
+                            </div>
+
+                            {sale.status !== 'QUOTATION' ? (
+                                <div className="flex items-stretch">
+                                    <InvoiceBarcode
+                                        code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
+                                        saleId={sale.id}
+                                        compact
+                                        className="w-full h-full justify-between"
+                                    />
+                                </div>
+                            ) : (
+                                <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
+                                    <span className="text-[10px] text-slate-500 font-semibold">الحالة</span>
+                                    <span className="font-bold text-slate-700 text-xs mt-0.5">مسودة غير معتمدة</span>
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        /* QUOTATION: Clean minimal 2-column strip (NO Barcode, NO Payment noise!) */
+                        <div className="grid grid-cols-2 gap-3 mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3.5 py-2.5 print:p-2">
+                                <span className="text-[10px] text-slate-500 font-semibold block">السادة / العميل</span>
+                                <span className="font-bold text-slate-950 text-sm block mt-0.5 print:text-xs">
+                                    {sale.customer || 'عميل'}
+                                </span>
+                                {sale.customerRel?.phone && (
+                                    <span className="text-[10px] font-mono text-slate-500 block mt-0.5" dir="ltr">
+                                        {sale.customerRel.phone}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3.5 py-2.5 print:p-2">
+                                <span className="text-[10px] text-slate-500 font-semibold block">الفرع والعملة</span>
+                                <span className="font-bold text-slate-950 text-sm block mt-0.5 print:text-xs">
+                                    {branchDisplayName}
+                                </span>
+                                <span className="text-[10px] text-slate-500 block mt-0.5">
+                                    العملة:{' '}
+                                    {isForeignCurrency
+                                        ? `${currencyCode} (الصرف: ${currencyRate.toLocaleString('en-US')} ج.س)`
+                                        : 'جنيه سوداني (ج.س)'}
+                                </span>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 4. Clean Items Table */}
+                    <div className="mb-4 print:mb-3">
+                        {/* Mode A: SALES INVOICE & QUOTATION (Clean light-header architectural table) */}
                         {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
-                            <table className="w-full text-right border-collapse border border-slate-800">
+                            <table className="w-full text-right border-collapse border border-gray-300">
                                 <thead>
-                                    <tr className="bg-slate-900 text-white text-xs print:text-[10px] print:bg-slate-900">
-                                        <th className="py-2 px-1 w-[4%] text-center font-black border border-slate-700 print:py-1 print:px-0.5">#</th>
-                                        <th className="py-2 px-2 w-[31%] text-right font-black border border-slate-700 print:py-1 print:px-1.5">بيان الصنف والمنتج</th>
-                                        <th className="py-2 px-1 w-[9%] text-center font-black border border-slate-700 print:py-1 print:px-1">السماكة</th>
-                                        <th className="py-2 px-1 w-[8%] text-center font-black border border-slate-700 print:py-1 print:px-1">الكمية</th>
-                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1 bg-slate-800">
-                                            فرع الاستلام
-                                        </th>
-                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1">
-                                            السعر الإفرادي (ج.س)
-                                        </th>
-                                        <th className="py-2 px-1.5 w-[16%] text-center font-black border border-slate-700 print:py-1 print:px-1">
-                                            سعر الكمية (ج.س)
-                                        </th>
+                                    <tr className="bg-slate-100 text-slate-800 border-y-2 border-slate-800 text-xs font-bold print:text-[10px]">
+                                        <th className="py-2 px-2 w-10 text-center border-x border-gray-300 print:py-1">#</th>
+                                        <th className="py-2 px-3 text-right border-x border-gray-300 print:py-1">الصنف والمواصفات</th>
+                                        <th className="py-2 px-2 w-16 text-center border-x border-gray-300 print:py-1">الكمية</th>
+                                        {viewMode === 'INVOICE' && (
+                                            <th className="py-2 px-2 w-28 text-center border-x border-gray-300 print:py-1">مخزن الاستلام</th>
+                                        )}
+                                        <th className="py-2 px-2 w-28 text-center border-x border-gray-300 print:py-1">سعر الوحدة</th>
+                                        <th className="py-2 px-3 w-32 text-left border-x border-gray-300 print:py-1">الإجمالي (ج.س)</th>
                                     </tr>
                                 </thead>
-                                <tbody className="text-xs divide-y divide-slate-300 print:text-[10px]">
+                                <tbody className="text-xs divide-y divide-gray-200 print:text-[10px]">
                                     {sale.items.map((item, index) => {
                                         const itemUnitPriceCurrency = isForeignCurrency ? item.price / currencyRate : item.price
                                         const itemTotalPriceCurrency = isForeignCurrency ? (item.price * item.quantity) / currencyRate : item.price * item.quantity
@@ -1298,49 +1286,48 @@ ${invoiceUrl}
                                         const isItemExt = getItemPickupBranchId(item) !== sale.branchId
 
                                         return (
-                                            <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                                                <td className="py-1.5 px-1.5 text-center font-bold text-slate-600 border border-slate-300 print:py-0.5 print:px-1">
+                                            <tr key={item.id} className={index % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}>
+                                                <td className="py-2 px-2 text-center font-mono text-slate-500 border-x border-gray-200 print:py-1">
                                                     {index + 1}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
+                                                <td className="py-2 px-3 font-semibold text-slate-900 border-x border-gray-200 print:py-1">
                                                     <span>{item.product.name}</span>
-                                                    {item.product.type && (
-                                                        <span className="text-[10px] text-slate-500 font-bold mr-1 print:text-[8.5px]">({item.product.type})</span>
+                                                    {item.product.thickness && !String(item.product.name).includes(String(item.product.thickness)) && (
+                                                        <span className="text-[10.5px] font-mono text-slate-500 mr-1.5">
+                                                            ({item.product.thickness} مم)
+                                                        </span>
                                                     )}
                                                 </td>
-                                                <td className="py-1.5 px-1.5 text-center font-bold font-mono text-slate-800 border border-slate-300 print:py-0.5 print:px-1">
-                                                    {item.product.thickness ? `${item.product.thickness} مم` : '-'}
-                                                </td>
-                                                <td className="py-1.5 px-1.5 text-center font-black font-mono text-slate-950 text-sm border border-slate-300 print:py-0.5 print:px-1 print:text-xs">
+                                                <td className="py-2 px-2 text-center font-mono font-bold text-slate-900 tabular-nums border-x border-gray-200 print:py-1">
                                                     {item.quantity}
                                                 </td>
-                                                <td className="py-1.5 px-1.5 text-center border border-slate-300 print:py-0.5 print:px-1">
-                                                    <span className={`inline-block px-2 py-0.5 rounded font-black text-[11px] print:text-[9px] print:px-1 print:py-0 ${
-                                                        isItemExt
-                                                            ? 'bg-amber-100 text-amber-950 border border-amber-400 print:bg-amber-100'
-                                                            : 'bg-slate-100 text-slate-800 border border-slate-300'
-                                                    }`}>
-                                                        {isItemExt ? `${itemPickupName}` : itemPickupName}
-                                                    </span>
-                                                </td>
-                                                <td className="py-1.5 px-2 text-center border border-slate-300 print:py-0.5 print:px-1">
-                                                    <span className="font-mono font-bold text-slate-900 text-xs print:text-[10px]">
-                                                        {item.price.toLocaleString()}
-                                                    </span>
-                                                    {isForeignCurrency && (
-                                                        <span className="text-[10px] text-slate-500 block font-mono print:text-[8px]">
-                                                            ({itemUnitPriceCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
+                                                {viewMode === 'INVOICE' && (
+                                                    <td className="py-2 px-2 text-center border-x border-gray-200 print:py-1">
+                                                        <span
+                                                            className={`text-[11px] font-semibold print:text-[9.5px] ${
+                                                                isItemExt
+                                                                    ? 'text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded'
+                                                                    : 'text-slate-700'
+                                                            }`}
+                                                        >
+                                                            {itemPickupName}
                                                         </span>
+                                                    </td>
+                                                )}
+                                                <td className="py-2 px-2 text-center font-mono font-semibold text-slate-800 tabular-nums border-x border-gray-200 print:py-1">
+                                                    <div>{item.price.toLocaleString('en-US')}</div>
+                                                    {isForeignCurrency && (
+                                                        <div className="text-[9.5px] text-slate-400">
+                                                            {itemUnitPriceCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol}
+                                                        </div>
                                                     )}
                                                 </td>
-                                                <td className="py-1.5 px-2 text-center border border-slate-300 print:py-0.5 print:px-1">
-                                                    <span className="font-mono font-black text-slate-950 text-xs print:text-[10px]">
-                                                        {(item.price * item.quantity).toLocaleString()}
-                                                    </span>
+                                                <td className="py-2 px-3 text-left font-mono font-bold text-slate-950 tabular-nums border-x border-gray-200 print:py-1">
+                                                    <div>{(item.price * item.quantity).toLocaleString('en-US')}</div>
                                                     {isForeignCurrency && (
-                                                        <span className="text-[10px] text-slate-500 block font-mono print:text-[8px]">
-                                                            ({itemTotalPriceCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
-                                                        </span>
+                                                        <div className="text-[9.5px] text-slate-400 font-normal">
+                                                            {itemTotalPriceCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol}
+                                                        </div>
                                                     )}
                                                 </td>
                                             </tr>
@@ -1350,55 +1337,47 @@ ${invoiceUrl}
                             </table>
                         )}
 
-                        {/* Mode B: WAREHOUSE DELIVERY NOTE (Includes Explicit Pickup Branch per Item!) */}
+                        {/* Mode B: WAREHOUSE DELIVERY ORDER TABLE */}
                         {viewMode === 'DELIVERY' && (
-                            <table className="w-full text-right border-collapse border-2 border-slate-900">
+                            <table className="w-full text-right border-collapse border border-slate-800">
                                 <thead>
-                                    <tr className="bg-white text-slate-950 border-b-2 border-slate-900 text-sm font-black print:bg-white print:text-black print:text-xs">
-                                        <th className="py-2.5 px-2 w-[11%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالأرقام</th>
-                                        <th className="py-2.5 px-2 w-[19%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">العدد بالحروف</th>
-                                        <th className="py-2.5 px-3 w-[32%] text-right font-black border border-slate-800 print:py-1.5 print:px-1.5">الصنف</th>
-                                        <th className="py-2.5 px-2 w-[12%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">السماكة</th>
-                                        <th className="py-2.5 px-2 w-[10%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">النوع</th>
-                                        <th className="py-2.5 px-2 w-[16%] text-center font-black border border-slate-800 print:py-1.5 print:px-1">فرع الاستلام</th>
+                                    <tr className="bg-slate-100 text-slate-900 border-y-2 border-slate-900 text-xs font-bold print:text-[10.5px]">
+                                        <th className="py-2 px-2 w-[11%] text-center border border-slate-400 print:py-1">العدد بالأرقام</th>
+                                        <th className="py-2 px-2 w-[20%] text-center border border-slate-400 print:py-1">العدد بالحروف</th>
+                                        <th className="py-2 px-3 w-[33%] text-right border border-slate-400 print:py-1">الصنف</th>
+                                        <th className="py-2 px-2 w-[11%] text-center border border-slate-400 print:py-1">السماكة</th>
+                                        <th className="py-2 px-2 w-[10%] text-center border border-slate-400 print:py-1">النوع</th>
+                                        <th className="py-2 px-2 w-[15%] text-center border border-slate-400 print:py-1">فرع الاستلام</th>
                                     </tr>
                                 </thead>
-                                <tbody className="text-xs divide-y divide-slate-300 print:text-[10px]">
+                                <tbody className="text-xs divide-y divide-gray-300 print:text-[10px]">
                                     {displayedItems.map((item, index) => {
                                         const itemPickupName = getItemPickupBranchName(item)
                                         const isItemExt = getItemPickupBranchId(item) !== sale.branchId
                                         return (
-                                            <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70 print:bg-white'}>
-                                                <td className="py-2 px-2 text-center font-black font-mono text-slate-950 text-base border border-slate-300 print:py-0.5 print:px-1 print:text-sm">
+                                            <tr key={item.id} className={index % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}>
+                                                <td className="py-2 px-2 text-center font-bold font-mono text-slate-950 text-sm border border-gray-300 print:py-1 print:text-xs">
                                                     <div>{item.quantity}</div>
                                                     {Boolean(item.deliveredQuantity && item.deliveredQuantity > 0 && item.deliveredQuantity < item.quantity) && (
-                                                        <div className="text-[10px] text-blue-700 font-sans font-bold print:text-[8px] leading-tight mt-0.5">
-                                                            (مستلم {item.deliveredQuantity} / باقي {item.quantity - (item.deliveredQuantity || 0)})
+                                                        <div className="text-[9.5px] text-blue-700 font-sans font-semibold leading-tight mt-0.5">
+                                                            مستلم {item.deliveredQuantity} / باقي {item.quantity - (item.deliveredQuantity || 0)}
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="py-2 px-2 text-center font-black text-slate-900 border border-slate-300 text-xs leading-snug print:py-0.5 print:px-1 print:text-[9.5px]">
+                                                <td className="py-2 px-2 text-center font-semibold text-slate-800 border border-gray-300 print:py-1">
                                                     {numberToArabicWords(item.quantity)}
                                                 </td>
-                                                <td className="py-2 px-3 font-black text-slate-900 border border-slate-300 text-sm leading-tight print:py-0.5 print:px-1.5 print:text-xs">
+                                                <td className="py-2 px-3 font-bold text-slate-900 border border-gray-300 print:py-1">
                                                     {item.product.name}
                                                 </td>
-                                                <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                    {item.product.thickness ? (
-                                                        <span className="font-mono font-bold">{item.product.thickness} مم</span>
-                                                    ) : (
-                                                        <span className="text-slate-400">-</span>
-                                                    )}
+                                                <td className="py-2 px-2 text-center font-mono text-slate-800 border border-gray-300 print:py-1">
+                                                    {item.product.thickness ? `${item.product.thickness} مم` : '—'}
                                                 </td>
-                                                <td className="py-2 px-2 text-center font-bold text-slate-900 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                    {item.product.type ? (
-                                                        <span>{item.product.type}</span>
-                                                    ) : (
-                                                        <span className="text-slate-400">-</span>
-                                                    )}
+                                                <td className="py-2 px-2 text-center text-slate-700 border border-gray-300 print:py-1">
+                                                    {item.product.type || '—'}
                                                 </td>
-                                                <td className="py-2 px-2 text-center font-black border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9.5px]">
-                                                    <span className={isItemExt ? 'bg-amber-100 text-amber-950 px-1.5 py-0.5 rounded border border-amber-400' : 'text-slate-900'}>
+                                                <td className="py-2 px-2 text-center font-semibold border border-gray-300 print:py-1">
+                                                    <span className={isItemExt ? 'bg-amber-50 text-amber-900 px-1.5 py-0.5 rounded border border-amber-300' : 'text-slate-800'}>
                                                         {itemPickupName}
                                                     </span>
                                                 </td>
@@ -1410,550 +1389,299 @@ ${invoiceUrl}
                         )}
                     </div>
 
-                    {/* 4.5. Payment Details & Bank Transfer Notifications (أسفل جدول بيانات الأصناف مباشرة) */}
-                    {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
-                        <div className="relative z-10 mb-4 bg-slate-50 border-2 border-slate-300 rounded-xl p-3 shadow-xs print:mb-1.5 print:p-1.5 print:border print:rounded-lg">
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-slate-200 print:pb-1 print:mb-1 print:gap-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-base"></span>
-                                    <span className="text-xs font-black text-slate-800">بيانات وطريقة السداد:</span>
-                                    <span className={`text-xs font-black px-2.5 py-0.5 rounded ${
-                                        sale.paymentMethod === 'CASH'
-                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                            : sale.paymentMethod === 'CUSTOMER_BALANCE'
-                                            ? 'bg-teal-100 text-teal-900 border border-teal-300'
-                                            : sale.paymentMethod === 'BANK'
-                                            ? 'bg-blue-100 text-blue-800 border border-blue-300'
-                                            : sale.paymentMethod === 'CHEQUE'
-                                            ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                                            : 'bg-amber-100 text-amber-800 border border-amber-300'
-                                    }`}>
-                                        {sale.paymentMethod === 'CASH' && 'نقداً (كاش)'}
-                                        {sale.paymentMethod === 'CUSTOMER_BALANCE' && 'خصم من رصيد العميل'}
-                                        {sale.paymentMethod === 'BANK' && (bankTransfersList.length > 1 ? `تحويلات بنكية (${bankTransfersList.length} إشعارات)` : 'تحويل بنكي')}
-                                        {sale.paymentMethod === 'CHEQUE' && 'شيك مصرفي'}
-                                        {sale.paymentMethod === 'CREDIT' && 'بيع آجل'}
-                                        {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقداً / بنك / رصيد / شيك)'}
-                                    </span>
+                    {/* 5. Streamlined Financial Footer (Clean, Zero Repetition!) */}
+                    {viewMode === 'INVOICE' && (
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start mb-6 print:grid-cols-12 print:gap-3 print:mb-4">
+                            {/* Right: Concise Payment Details + Tafqeet */}
+                            <div className="md:col-span-7 print:col-span-7 space-y-2.5 text-xs">
+                                <div className="bg-slate-50/70 border border-gray-200 rounded-lg p-3 space-y-2 print:p-2">
+                                    <div className="flex items-center justify-between border-b border-gray-200 pb-1.5">
+                                        <span className="font-bold text-slate-700">طريقة السداد</span>
+                                        <span className="font-bold text-slate-900">
+                                            {sale.paymentMethod === 'CASH' && 'نقداً (كاش)'}
+                                            {sale.paymentMethod === 'CUSTOMER_BALANCE' && 'خصم من رصيد العميل'}
+                                            {sale.paymentMethod === 'BANK' && 'تحويل بنكي (بنكك)'}
+                                            {sale.paymentMethod === 'CHEQUE' && 'شيك مصرفي'}
+                                            {sale.paymentMethod === 'CREDIT' && 'آجل'}
+                                            {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقدي + بنكي)'}
+                                        </span>
+                                    </div>
+
+                                    {/* Concise 1-line-per-channel payment breakdown */}
+                                    {paymentRows.length > 0 && (
+                                        <div className="space-y-1 text-[11px] print:text-[9.5px]">
+                                            {paymentRows.map((row, idx) => (
+                                                <div key={idx} className="flex items-center justify-between gap-2 text-slate-700">
+                                                    <span className="truncate">
+                                                        {row.type}
+                                                        {row.refNumber && row.refNumber !== '-' ? (
+                                                            <span className="font-mono text-slate-900 font-semibold mr-1.5" dir="ltr">
+                                                                #{row.refNumber}
+                                                            </span>
+                                                        ) : null}
+                                                        {row.recipient && row.recipient.startsWith('المورد:') ? (
+                                                            <span className="text-blue-700 font-semibold mr-1">
+                                                                ({row.recipient})
+                                                            </span>
+                                                        ) : null}
+                                                    </span>
+                                                    <span className="font-mono font-bold text-slate-900 shrink-0 tabular-nums">
+                                                        {row.amount.toLocaleString('en-US')} ج.س
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Floating Credit Clause (only when applicable) */}
+                                    {sale.creditPricingMode && sale.creditPricingMode !== 'FIXED' && (
+                                        <div className="pt-1.5 border-t border-gray-200 text-[10.5px] text-blue-900 font-semibold print:text-[9px]">
+                                            {sale.creditPricingMode === 'FLOATING_USD'
+                                                ? `شرط السداد الآجل: متحرك بسعر صرف الدولار يوم السداد${sale.saleExchangeRate ? ` (سعر يوم البيع: ${sale.saleExchangeRate.toLocaleString('en-US')} ج.س)` : ''}.`
+                                                : sale.creditPricingMode === 'FLOATING_AED'
+                                                ? `شرط السداد الآجل: متحرك بسعر صرف الدرهم يوم السداد${sale.saleAedRate ? ` (سعر يوم البيع: ${sale.saleAedRate.toLocaleString('en-US')} ج.س)` : ''}.`
+                                                : 'شرط السداد الآجل: يُعاد تسعير المتبقي بسعر الصنف الساري يوم السداد.'}
+                                        </div>
+                                    )}
+
+                                    {/* Subsequent Installments (only when > 1 payment recorded) */}
+                                    {sale.payments && sale.payments.length > 1 && (
+                                        <div className="pt-1.5 border-t border-gray-200 space-y-1 text-[10.5px] print:text-[8.5px]">
+                                            <span className="font-bold text-slate-600 block">دفعات التحصيل ({sale.payments.length}):</span>
+                                            {sale.payments.map((p, pIdx) => (
+                                                <div key={p.id} className="flex items-center justify-between text-slate-600">
+                                                    <span>
+                                                        {pIdx + 1}. {new Date(p.createdAt).toLocaleDateString('en-GB')} ·{' '}
+                                                        {p.paymentMethod === 'BANK'
+                                                            ? `بنكك${p.bankRef ? ` #${p.bankRef}` : ''}`
+                                                            : p.paymentMethod === 'CUSTOMER_BALANCE'
+                                                            ? 'من الرصيد'
+                                                            : 'كاش'}
+                                                    </span>
+                                                    <span className="font-mono font-bold text-slate-800">
+                                                        {p.amount.toLocaleString('en-US')} ج.س
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="text-[11px] font-bold text-slate-600">
-                                    حالة الفاتورة: <strong className={remainingSDG <= 0 && sale.status === 'PAID' ? 'text-emerald-700 font-black' : sale.status === 'QUOTATION' ? 'text-purple-700 font-black' : 'text-red-700 font-black'}>
-                                        {sale.status === 'QUOTATION'
-                                            ? 'عرض سعر (مسودة)'
-                                            : remainingSDG <= 0 && sale.status === 'PAID'
-                                            ? 'خالص السداد بالكامل'
-                                            : `متبقي آجل: ${remainingSDG.toLocaleString()} ج.س`}
+
+                                {/* Tafqeet */}
+                                <div className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-[11px] text-slate-700 print:p-1.5 print:text-[9.5px]">
+                                    <span className="text-slate-500 font-semibold">المبلغ بالحروف: </span>
+                                    <strong className="text-slate-900">
+                                        {isForeignCurrency
+                                            ? tafqeetCurrency(finalTotalCurrency, currencyCode)
+                                            : tafqeetCurrency(finalTotalSDG, 'SDG')}
                                     </strong>
                                 </div>
+
+                                {sale.deliveryNotes && (
+                                    <div className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[11px] text-slate-600 print:text-[9px]">
+                                        <span className="font-semibold text-slate-700">ملاحظات: </span>
+                                        {sale.deliveryNotes}
+                                    </div>
+                                )}
                             </div>
 
-                            {/* Detailed Payment Display in Table Form */}
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-right border-collapse border border-slate-300 bg-white">
-                                    <thead>
-                                        <tr className="bg-slate-800 text-white text-[11px] print:text-[9px] print:bg-slate-800">
-                                            <th className="py-1.5 px-1 text-center font-black border border-slate-500 w-[4%] print:py-0.5 print:px-0.5">#</th>
-                                            <th className="py-1.5 px-2 text-right font-black border border-slate-500 w-[22%] print:py-0.5 print:px-1.5">طريقة السداد / البنك</th>
-                                            <th className="py-1.5 px-1.5 text-center font-black border border-slate-500 w-[16%] print:py-0.5 print:px-1">رقم الإشعار / الشيك</th>
-                                            <th className="py-1.5 px-1.5 text-center font-black border border-slate-500 w-[18%] print:py-0.5 print:px-1">المحول منه (المرسل / الساحب)</th>
-                                            <th className="py-1.5 px-1.5 text-center font-black border border-slate-500 w-[18%] print:py-0.5 print:px-1">المحول لحسابه (المستلم / المستفيد)</th>
-                                            <th className="py-1.5 px-2 text-center font-black border border-slate-500 w-[22%] print:py-0.5 print:px-1.5">المبلغ المدفوع</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="text-xs divide-y divide-slate-200">
-                                        {paymentRows.length > 0 ? (
-                                            paymentRows.map((row, rIdx) => (
-                                                <tr key={rIdx} className={rIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                                                    <td className="py-1.5 px-2 text-center font-bold text-slate-600 border border-slate-300 print:py-0.5 print:px-1">
-                                                        {rIdx + 1}
-                                                    </td>
-                                                    <td className="py-1.5 px-2.5 font-black text-slate-900 border border-slate-300 print:py-0.5 print:px-1.5 print:text-[9.5px]">
-                                                        {row.type}
-                                                    </td>
-                                                    <td className="py-1.5 px-2 text-center font-mono font-bold text-slate-800 border border-slate-300 text-xs print:py-0.5 print:px-1 print:text-[9px]">
-                                                        {row.refNumber !== '-' ? (
-                                                            <span className="bg-slate-100 px-2 py-0.5 rounded border border-slate-200 tracking-wider print:px-1 print:py-0">
-                                                                {row.refNumber}
-                                                            </span>
-                                                        ) : <span className="text-slate-400">-</span>}
-                                                    </td>
-                                                    <td className="py-1.5 px-2 text-center font-bold text-slate-700 border border-slate-300 print:py-0.5 print:px-1 print:text-[9px]">
-                                                        {row.sender !== '-' ? (
-                                                            <span className="text-slate-900 font-bold">{row.sender}</span>
-                                                        ) : <span className="text-slate-400">-</span>}
-                                                    </td>
-                                                    <td className="py-1.5 px-2 text-center font-bold border border-slate-300 print:py-0.5 print:px-1">
-                                                        {row.recipient !== '-' ? (
-                                                            <span className="text-blue-950 font-black bg-blue-50 px-2 py-0.5 rounded border border-blue-200 inline-block print:px-1 print:py-0 print:text-[9px]">
-                                                                {row.recipient}
-                                                            </span>
-                                                        ) : <span className="text-slate-400">-</span>}
-                                                    </td>
-                                                    <td className="py-1.5 px-2.5 text-center font-mono font-black text-slate-950 border border-slate-300 print:py-0.5 print:px-1.5 print:text-[9.5px]">
-                                                        <div>{row.amount.toLocaleString()} ج.س</div>
-                                                        {isForeignCurrency && (
-                                                            <div className="text-[9px] text-slate-500 font-normal print:text-[8px]">
-                                                                ({(row.amount / currencyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))
-                                        ) : (
-                                            <tr>
-                                                <td colSpan={6} className="py-3 px-3 text-center text-slate-500 font-bold border border-slate-300">
-                                                    {sale.status === 'QUOTATION' ? 'عرض سعر (يتم تحديد طريقة السداد عند اعتماد الفاتورة)' : 'آجل بالكامل (لم يتم تسجيل دفعات)'}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                    <tfoot>
-                                        {paymentRows.length > 1 && (
-                                            <tr className="bg-slate-100 font-black text-xs">
-                                                <td colSpan={5} className="py-1.5 px-3 text-left font-black text-slate-800 border border-slate-300">
-                                                    إجمالي المبالغ المسددة:
-                                                </td>
-                                                <td className="py-1.5 px-2.5 text-center font-mono font-black text-blue-950 border border-slate-300">
-                                                    <div>{paymentRows.reduce((sum, r) => sum + r.amount, 0).toLocaleString()} ج.س</div>
-                                                    {isForeignCurrency && (
-                                                        <div className="text-[9px] text-slate-500 font-normal">
-                                                            ({(paymentRows.reduce((sum, r) => sum + r.amount, 0) / currencyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-                                        {sale.status !== 'QUOTATION' && remainingSDG > 0 && (
-                                            <tr className="bg-amber-50/80 font-black text-xs text-red-700">
-                                                <td colSpan={5} className="py-1.5 px-3 text-left font-black border border-slate-300">
-                                                    المتبقي آجل (غير مسدد):
-                                                </td>
-                                                <td className="py-1.5 px-2.5 text-center font-mono font-black text-red-700 border border-slate-300">
-                                                    <div>{remainingSDG.toLocaleString()} ج.س</div>
-                                                    {isForeignCurrency && (
-                                                        <div className="text-[9px] text-red-600/80 font-normal">
-                                                            ({(remainingSDG / currencyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol})
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tfoot>
-                                </table>
-                            </div>
+                            {/* Left: Single Clean Totals Summary Box */}
+                            <div className="md:col-span-5 print:col-span-5 border border-gray-300 rounded-lg overflow-hidden text-xs print:text-[10px]">
+                                <div className="divide-y divide-gray-200 bg-white">
+                                    {(sale.discount > 0 || settings?.vatRate > 0) && (
+                                        <div className="px-3.5 py-2 flex items-center justify-between print:py-1">
+                                            <span className="text-slate-600">المجموع الفرعي</span>
+                                            <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                                                {subtotalSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        </div>
+                                    )}
 
-                            {/* Floating Credit Pricing Clause & Installment History (Print & Screen) */}
-                            {sale.creditPricingMode && sale.creditPricingMode !== 'FIXED' && (
-                                <div className={`mt-2.5 p-2.5 border rounded-lg text-[11px] space-y-1 print:mt-1 print:p-1.5 print:text-[8.5px] ${
-                                    sale.creditPricingMode === 'FLOATING_AED'
-                                        ? 'bg-teal-50/80 border-teal-300 text-teal-950'
-                                        : 'bg-indigo-50/80 border-indigo-300 text-indigo-950'
-                                }`}>
-                                    <div className="font-black flex flex-wrap items-center justify-between gap-1">
-                                        <span>
-                                            {sale.creditPricingMode === 'FLOATING_USD'
-                                                ? 'شرط السداد الآجل (سعر متحرك — بالدولار يوم السداد): تُحتسب كل دفعة بسعر صرف الدولار يوم سدادها.'
-                                                : sale.creditPricingMode === 'FLOATING_AED'
-                                                ? 'شرط السداد الآجل (سعر متحرك — بالدرهم الإماراتي يوم السداد): تُحتسب كل دفعة بسعر صرف الدرهم يوم سدادها.'
-                                                : 'شرط السداد الآجل (سعر متحرك — بسعر الصنف يوم السداد): يُعاد تسعير المتبقي من الأصناف بسعر البيع الساري يوم السداد.'}
+                                    {sale.discount > 0 && (
+                                        <div className="px-3.5 py-2 flex items-center justify-between text-rose-700 print:py-1">
+                                            <span>الخصم</span>
+                                            <span className="font-mono font-semibold tabular-nums">
+                                                -{discountSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {settings?.vatRate > 0 && (
+                                        <div className="px-3.5 py-2 flex items-center justify-between text-slate-600 print:py-1">
+                                            <span>الضريبة ({settings.vatRate}%)</span>
+                                            <span className="font-mono font-semibold tabular-nums">
+                                                +{vatAmountSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    <div className="px-3.5 py-2.5 bg-blue-50/70 border-y border-blue-200 flex items-center justify-between print:py-1.5">
+                                        <span className="font-bold text-slate-900">الإجمالي المطلوب</span>
+                                        <div className="text-left">
+                                            <div className="font-mono font-bold text-base text-blue-800 tabular-nums print:text-sm">
+                                                {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
+                                            </div>
+                                            {isForeignCurrency && (
+                                                <div className="text-[10px] font-mono text-slate-600" dir="ltr">
+                                                    {finalTotalCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencyCode}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="px-3.5 py-2 flex items-center justify-between print:py-1">
+                                        <span className="text-slate-600 font-semibold">المدفوع</span>
+                                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                                            {paidSDG.toLocaleString('en-US')} ج.س
                                         </span>
-                                        {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_USD' && (
-                                            <span className="font-mono font-black bg-indigo-700 text-white px-2 py-0.5 rounded">
-                                                المتبقي: ${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()}
-                                            </span>
-                                        )}
-                                        {sale.status === 'CREDIT' && sale.creditPricingMode === 'FLOATING_AED' && (
-                                            <span className="font-mono font-black bg-teal-700 text-white px-2 py-0.5 rounded">
-                                                المتبقي: {Number((sale.liveValuation?.remainingAED ?? sale.remainingAED ?? 0).toFixed(2)).toLocaleString()} د.إ
-                                            </span>
-                                        )}
-                                    </div>
-                                    {sale.creditPricingMode === 'FLOATING_USD' && (sale.saleExchangeRate || 0) > 0 && (
-                                        <div className="text-[10px] font-bold text-indigo-900 flex flex-wrap gap-3">
-                                            <span>سعر الدولار يوم البيع: <strong className="font-mono">{sale.saleExchangeRate?.toLocaleString()} ج.س</strong></span>
-                                            {sale.status === 'CREDIT' && sale.liveValuation?.currentExchangeRate && (
-                                                <span>سعر الدولار اليوم: <strong className="font-mono">{sale.liveValuation.currentExchangeRate.toLocaleString()} ج.س</strong></span>
-                                            )}
-                                            {sale.status === 'CREDIT' && (
-                                                <span>المستحق اليوم: <strong className="font-mono text-rose-700">{remainingSDG.toLocaleString()} ج.س</strong></span>
-                                            )}
-                                        </div>
-                                    )}
-                                    {sale.creditPricingMode === 'FLOATING_AED' && (sale.saleAedRate || 0) > 0 && (
-                                        <div className="text-[10px] font-bold text-teal-900 flex flex-wrap gap-3">
-                                            <span>سعر الدرهم يوم البيع: <strong className="font-mono">{sale.saleAedRate?.toLocaleString()} ج.س</strong></span>
-                                            {sale.status === 'CREDIT' && sale.liveValuation?.currentAedRate && (
-                                                <span>سعر الدرهم اليوم: <strong className="font-mono">{sale.liveValuation.currentAedRate.toLocaleString()} ج.س</strong></span>
-                                            )}
-                                            {sale.status === 'CREDIT' && (
-                                                <span>المستحق اليوم: <strong className="font-mono text-rose-700">{remainingSDG.toLocaleString()} ج.س</strong></span>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {sale.payments && sale.payments.length > 1 && (
-                                <div className="mt-2.5 border-t border-slate-200 pt-2 print:mt-1 print:pt-1">
-                                    <span className="text-[11px] font-black text-slate-700 block mb-1 print:text-[9px]">
-                                        سجل دفعات التحصيل والأقساط ({sale.payments.length} دفعات):
-                                    </span>
-                                    <table className="w-full text-right border-collapse border border-slate-300 bg-white text-[10px] print:text-[8px]">
-                                        <thead>
-                                            <tr className="bg-slate-100 text-slate-700 font-black">
-                                                <th className="p-1 border border-slate-300 text-center w-6">#</th>
-                                                <th className="p-1 border border-slate-300">التاريخ</th>
-                                                <th className="p-1 border border-slate-300 text-center">الوسيلة</th>
-                                                <th className="p-1 border border-slate-300 text-center">المبلغ (ج.س)</th>
-                                                <th className="p-1 border border-slate-300 text-center">
-                                                    {sale.creditPricingMode === 'FLOATING_AED' ? 'سعر الصرف / الدرهم' : 'سعر الصرف / الدولار'}
-                                                </th>
-                                                <th className="p-1 border border-slate-300">ملاحظة التسعير</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {sale.payments.map((p, pIdx) => (
-                                                <tr key={p.id}>
-                                                    <td className="p-1 border border-slate-300 text-center font-mono">{pIdx + 1}</td>
-                                                    <td className="p-1 border border-slate-300 font-mono">{new Date(p.createdAt).toLocaleDateString('ar-SD')}</td>
-                                                    <td className="p-1 border border-slate-300 text-center font-bold">
-                                                        {p.paymentMethod === 'BANK'
-                                                            ? `${p.destinationType === 'SUPPLIER' ? `لمورد (${p.supplierName || 'مورد'}) — ` : ''}بنكك ${p.bankRef ? `#${p.bankRef}` : ''}`
-                                                            : p.paymentMethod === 'CUSTOMER_BALANCE'
-                                                            ? 'خصم من رصيد العميل'
-                                                            : 'كاش'}
-                                                    </td>
-                                                    <td className="p-1 border border-slate-300 text-center font-mono font-black">{p.amount.toLocaleString()}</td>
-                                                    <td className="p-1 border border-slate-300 text-center font-mono">
-                                                        {sale.creditPricingMode === 'FLOATING_AED' && p.amountAED
-                                                            ? `${Number(p.amountAED).toLocaleString(undefined, { maximumFractionDigits: 2 })} د.إ`
-                                                            : p.amountUSD
-                                                            ? `$${Number(p.amountUSD).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-                                                            : '-'}
-                                                        {p.exchangeRateUsed ? ` @ ${Number(p.exchangeRateUsed).toLocaleString()}` : ''}
-                                                    </td>
-                                                    <td className="p-1 border border-slate-300 text-slate-600">{p.notes || '-'}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* 5. Financial Totals & Tafqeet Section (Shown for INVOICE & QUOTATION) */}
-                    {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
-                        <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 print:gap-2 print:mb-1.5">
-                            {/* Right: Payment Status Card (المدفوع والمتبقي وله) */}
-                            <div className="bg-slate-50 border border-slate-300 rounded-xl p-3 flex flex-col justify-between print:p-1.5 print:rounded-lg">
-                                <div>
-                                    <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-2 print:pb-1 print:mb-1">
-                                        <div className="flex items-center gap-1.5">
-                                            <CreditCard className="w-4 h-4 text-slate-700 print:w-3 print:h-3" />
-                                            <span className="text-xs font-black text-slate-800 print:text-[10px]">حالة السداد والمستحقات:</span>
-                                        </div>
-                                        {remainingSDG === 0 && overpaidSDG === 0 && sale.status === 'PAID' ? (
-                                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 print:text-[8px] print:px-1.5">
-                                                خالص السداد بالكامل
-                                            </span>
-                                        ) : remainingSDG > 0 ? (
-                                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-red-100 text-red-800 border border-red-300 print:text-[8px] print:px-1.5">
-                                                آجل / غير خالص
-                                            </span>
-                                        ) : overpaidSDG > 0 ? (
-                                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-blue-100 text-blue-800 border border-blue-300 print:text-[8px] print:px-1.5">
-                                                فائض سداد (له رصيد)
-                                            </span>
-                                        ) : (
-                                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-100 text-amber-800 border border-amber-300 print:text-[8px] print:px-1.5">
-                                                عرض سعر
-                                            </span>
-                                        )}
                                     </div>
 
-                                    {/* 3 Metric Cards: المدفوع | المتبقي | وله */}
-                                    <div className="grid grid-cols-3 gap-2 my-2 print:gap-1.5 print:my-1">
-                                        {/* 1. المدفوع */}
-                                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2 text-center flex flex-col justify-between print:p-1 print:rounded-md">
-                                            <span className="text-[11px] font-black text-emerald-800 block mb-1 print:text-[8.5px] print:mb-0">
-                                                المدفوع
-                                            </span>
-                                            <div className="font-mono font-black text-xs sm:text-sm text-emerald-950 print:text-[10px]">
-                                                {isForeignCurrency ? (
-                                                    <div>
-                                                        <div>
-                                                            {paidCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] font-sans font-bold text-emerald-700">{shortCurrencySymbol}</span>
-                                                        </div>
-                                                        <div className="text-[9px] text-emerald-700/80 font-sans font-normal print:text-[7.5px]">
-                                                            ({paidSDG.toLocaleString()} ج.س)
-                                                        </div>
-                                                    </div>
-                                                ) : (
-                                                    <div>
-                                                        {paidSDG.toLocaleString()} <span className="text-[10px] font-sans font-bold text-emerald-700">ج.س</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* 2. المتبقي */}
-                                        <div className={`rounded-lg p-2 text-center flex flex-col justify-between print:p-1 print:rounded-md ${
-                                            remainingSDG > 0 
-                                                ? 'bg-red-50/80 border border-red-300' 
-                                                : 'bg-white border border-slate-200'
-                                        }`}>
-                                            <span className={`text-[11px] font-black block mb-1 print:text-[8.5px] print:mb-0 ${
-                                                remainingSDG > 0 ? 'text-red-800' : 'text-slate-600'
-                                            }`}>
-                                                المتبقي
-                                            </span>
-                                            <div className={`font-mono font-black text-xs sm:text-sm print:text-[10px] ${
-                                                remainingSDG > 0 ? 'text-red-700' : 'text-slate-500'
-                                            }`}>
-                                                {remainingSDG > 0 ? (
-                                                    isForeignCurrency ? (
-                                                        <div>
-                                                            <div>
-                                                                {remainingCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] font-sans font-bold">{shortCurrencySymbol}</span>
-                                                            </div>
-                                                            <div className="text-[9px] text-red-600/80 font-sans font-normal print:text-[7.5px]">
-                                                                ({remainingSDG.toLocaleString()} ج.س)
-                                                            </div>
-                                                        </div>
-                                                    ) : (
-                                                        <div>
-                                                            {remainingSDG.toLocaleString()} <span className="text-[10px] font-sans font-bold">ج.س</span>
-                                                        </div>
-                                                    )
-                                                ) : (
-                                                    <div>
-                                                        0 <span className="text-[10px] font-sans font-bold">ج.س</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* 3. وله (فائض سداد دائن) */}
-                                        <div className={`rounded-lg p-2 text-center flex flex-col justify-between print:p-1 print:rounded-md ${
-                                            overpaidSDG > 0 
-                                                ? 'bg-blue-50/80 border border-blue-300' 
-                                                : 'bg-white border border-slate-200'
-                                        }`}>
-                                            <span className={`text-[11px] font-black block mb-1 print:text-[8.5px] print:mb-0 ${
-                                                overpaidSDG > 0 ? 'text-blue-800' : 'text-slate-600'
-                                            }`}>
-                                                ولـه
-                                            </span>
-                                            <div className={`font-mono font-black text-xs sm:text-sm print:text-[10px] ${
-                                                overpaidSDG > 0 ? 'text-blue-700' : 'text-slate-500'
-                                            }`}>
-                                                {overpaidSDG > 0 ? (
-                                                    isForeignCurrency ? (
-                                                        <div>
-                                                            <div>
-                                                                +{overpaidCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] font-sans font-bold">{shortCurrencySymbol}</span>
-                                                            </div>
-                                                            <div className="text-[9px] text-blue-600/80 font-sans font-normal print:text-[7.5px]">
-                                                                (+{overpaidSDG.toLocaleString()} ج.س)
-                                                            </div>
-                                                        </div>
-                                                    ) : (
-                                                        <div>
-                                                            +{overpaidSDG.toLocaleString()} <span className="text-[10px] font-sans font-bold">ج.س</span>
-                                                        </div>
-                                                    )
-                                                ) : (
-                                                    <div>
-                                                        0 <span className="text-[10px] font-sans font-bold">ج.س</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Bottom Status / Foreign Currency Alert */}
-                                <div className="mt-2 space-y-1 print:mt-1">
-                                    {isForeignCurrency && (
-                                        <div className="text-[10px] font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-1 rounded flex justify-between items-center print:text-[8px] print:px-1 print:py-0.5">
-                                            <span>الصافي المطلوب بعملة الفاتورة ({currencyCode}):</span>
-                                            <span className="font-mono font-black">
-                                                {finalTotalCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] font-sans font-bold">{shortCurrencySymbol}</span>
+                                    {remainingSDG > 0 && (
+                                        <div className="px-3.5 py-2 bg-rose-50/70 flex items-center justify-between print:py-1">
+                                            <span className="font-bold text-rose-800">المتبقي (آجل)</span>
+                                            <span className="font-mono font-bold text-rose-700 tabular-nums">
+                                                {remainingSDG.toLocaleString('en-US')} ج.س
                                             </span>
                                         </div>
                                     )}
 
-                                    {remainingSDG > 0 ? (
-                                        <div className="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 print:text-[8px] print:px-1 print:py-0.5">
-                                            تنبيه: متبقي آجل على العميل بقيمة ({remainingSDG.toLocaleString()} ج.س) مقيد لحين السداد.
-                                        </div>
-                                    ) : overpaidSDG > 0 ? (
-                                        <div className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-2 py-1 print:text-[8px] print:px-1 print:py-0.5">
-                                            ملاحظة: قام العميل بسداد مبلغ إضافي، والمتبقي له كـ رصيد دائن هو (+{overpaidSDG.toLocaleString()} ج.س).
-                                        </div>
-                                    ) : sale.status === 'PAID' ? (
-                                        <div className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1 print:text-[8px] print:px-1 print:py-0.5">
-                                            تم سداد كامل قيمة الفاتورة بنجاح ولا يوجد أي متبقي آجل على العميل.
-                                        </div>
-                                    ) : (
-                                        <div className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded px-2 py-1 print:text-[8px] print:px-1 print:py-0.5">
-                                            عرض سعر مبدئي غير معتمد مالياً حتى يتم اعتماد الفاتورة وتسجيل السداد.
-                                        </div>
-                                    )}
-
-                                    {customerAccountBalance !== null && (
-                                        <div className="text-[9.5px] font-bold text-slate-600 bg-white border border-slate-200 rounded px-2 py-0.5 flex justify-between items-center print:text-[7.5px] print:px-1">
-                                            <span>رصيد الحساب العام للعميل:</span>
-                                            <span className={`font-mono font-black ${customerAccountBalance > 0 ? 'text-blue-700' : customerAccountBalance < 0 ? 'text-red-600' : 'text-slate-700'}`}>
-                                                {customerAccountBalance > 0 
-                                                    ? `له: +${customerAccountBalance.toLocaleString()} ج.س` 
-                                                    : customerAccountBalance < 0 
-                                                    ? `عليه: ${Math.abs(customerAccountBalance).toLocaleString()} ج.س` 
-                                                    : '0 ج.س (متوازن)'}
+                                    {overpaidSDG > 0 && (
+                                        <div className="px-3.5 py-2 bg-blue-50/50 flex items-center justify-between print:py-1">
+                                            <span className="font-semibold text-blue-800">فائض لرصيد العميل</span>
+                                            <span className="font-mono font-bold text-blue-700 tabular-nums">
+                                                +{overpaidSDG.toLocaleString('en-US')} ج.س
                                             </span>
                                         </div>
                                     )}
                                 </div>
                             </div>
-
-                            {/* Left: Summary Table */}
-                            <div className="bg-slate-50 border border-slate-300 rounded-xl p-3.5 print:p-1.5 print:rounded-lg">
-                                <table className="w-full text-xs print:text-[10px]">
-                                    <tbody className="divide-y divide-slate-200">
-                                        <tr>
-                                            <td className="py-1.5 text-slate-600 font-bold">إجمالي الأصناف (المجموع الفرعي):</td>
-                                            <td className="py-1.5 text-left font-mono font-bold text-slate-800 text-sm">
-                                                {isForeignCurrency ? (
-                                                    <div>
-                                                        <span className="text-indigo-950 font-black">{subtotalCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> <span className="text-xs font-sans font-bold text-indigo-700">{shortCurrencySymbol}</span>
-                                                        <span className="text-[10px] text-slate-500 font-sans block">
-                                                            (يعادل: {subtotalSDG.toLocaleString()} ج.س)
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <div>
-                                                        {subtotalSDG.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
-                                                    </div>
-                                                )}
-                                            </td>
-                                        </tr>
-
-                                        {sale.discount > 0 && (
-                                            <tr>
-                                                <td className="py-1.5 text-red-600 font-bold">الخصم الممنوح:</td>
-                                                <td className="py-1.5 text-left font-mono font-bold text-red-600 text-sm">
-                                                    {isForeignCurrency ? (
-                                                        <div>
-                                                            <span>- {discountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> <span className="text-xs font-sans font-bold">{shortCurrencySymbol}</span>
-                                                            <span className="text-[10px] text-red-400 font-sans block">
-                                                                (-{discountSDG.toLocaleString()} ج.س)
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <div>
-                                                            -{discountSDG.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-
-                                        {settings?.vatRate > 0 && (
-                                            <tr>
-                                                <td className="py-1.5 text-slate-600 font-bold">ضريبة القيمة المضافة ({settings.vatRate}%):</td>
-                                                <td className="py-1.5 text-left font-mono font-bold text-slate-800">
-                                                    {isForeignCurrency ? (
-                                                        <div>
-                                                            <span>+ {vatAmountCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> <span className="text-xs font-sans">{shortCurrencySymbol}</span>
-                                                        </div>
-                                                    ) : (
-                                                        <div>
-                                                            +{vatAmountSDG.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-
-                                        {totalWeightKg > 0 && (
-                                            <tr>
-                                                <td className="py-1.5 text-slate-600 font-bold">وزن البضاعة الإجمالي:</td>
-                                                <td className="py-1.5 text-left font-mono font-bold text-slate-900 text-xs sm:text-sm">
-                                                    <span>{totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}</span>
-                                                    <span className="text-[10px] text-slate-500 font-normal">({totalWeightKg.toLocaleString()} كجم)</span>
-                                                </td>
-                                            </tr>
-                                        )}
-
-                                        <tr className="border-t-2 border-slate-900 bg-slate-900 text-white rounded-lg print:bg-slate-900 print:text-white">
-                                            <td className="py-2 px-2.5 text-white font-black text-sm sm:text-base print:py-1 print:px-2 print:text-xs">
-                                                الصافي النهائي المطلوب {isForeignCurrency ? `(${currencyCode})` : ''}:
-                                            </td>
-                                            <td className="py-2 px-2.5 text-left font-mono font-black text-white text-base sm:text-xl print:py-1 print:px-2 print:text-sm">
-                                                {isForeignCurrency ? (
-                                                    <div className="space-y-0.5">
-                                                        <div className="text-indigo-950">
-                                                            <span>{finalTotalCurrency.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> <span className="text-sm font-sans font-black text-indigo-700">{currencySymbol}</span>
-                                                        </div>
-                                                        <div className="text-[11px] font-sans font-bold text-slate-600">
-                                                            ما يعادل: <strong className="font-mono text-slate-900">{finalTotalSDG.toLocaleString()} ج.س</strong>
-                                                        </div>
-                                                        <div className="text-[10px] font-sans font-medium text-slate-500">
-                                                            سعر الصرف المعتمد: 1 {currencyCode} = {currencyRate.toLocaleString()} ج.س
-                                                        </div>
-                                                    </div>
-                                                ) : (
-                                                    <div>
-                                                        {finalTotalSDG.toLocaleString()} <span className="text-xs font-sans text-slate-600">ج.س</span>
-                                                    </div>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
                         </div>
                     )}
 
-                    {/* 6. Signatures and Approval Section */}
-                    {/* Variant A: For Invoice & Quotation */}
-                    {(viewMode === 'INVOICE' || viewMode === 'QUOTATION') && (
-                        <div className="relative z-10 pt-4 border-t-2 border-slate-800 print:pt-1 print:border-t">
-                            <div className="grid grid-cols-4 gap-2 text-center text-xs print:gap-1.5 print:text-[9px]">
-                                <div className="border border-slate-300 rounded-xl p-2.5 bg-slate-50/50 flex flex-col justify-between h-24 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="font-bold text-slate-700 print:text-[9px]">توقيع المستلم / العميل</span>
-                                    <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto mb-1 print:mb-0"></div>
+                    {/* Mode C: QUOTATION CLEAN TOTALS (No payment boxes at all!) */}
+                    {viewMode === 'QUOTATION' && (
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start mb-6 print:grid-cols-12 print:gap-3 print:mb-4">
+                            <div className="md:col-span-7 print:col-span-7 space-y-2 text-xs">
+                                <div className="px-3.5 py-2.5 bg-slate-50/80 border border-gray-200 rounded-lg text-[11px] text-slate-700 print:p-2 print:text-[9.5px]">
+                                    <span className="text-slate-500 font-semibold">إجمالي العرض بالحروف: </span>
+                                    <strong className="text-slate-900">
+                                        {isForeignCurrency
+                                            ? tafqeetCurrency(finalTotalCurrency, currencyCode)
+                                            : tafqeetCurrency(finalTotalSDG, 'SDG')}
+                                    </strong>
                                 </div>
+                                <p className="text-[11px] text-slate-500 px-1 print:text-[9px]">
+                                    • هذا العرض مبدئي وسارٍ وفق توفر البضاعة وأسعار الصرف اليومية حتى تأكيد الطلب.
+                                </p>
+                            </div>
 
-                                <div className="border border-slate-300 rounded-xl p-2.5 bg-slate-50/50 flex flex-col justify-between h-24 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="font-bold text-slate-700 print:text-[9px]">أمين المستودع / الصرف</span>
-                                    <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto mb-1 print:mb-0"></div>
-                                </div>
-
-                                <div className="border border-slate-300 rounded-xl p-2.5 bg-slate-50/50 flex flex-col justify-between h-24 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="font-bold text-slate-700 print:text-[9px]">المحاسب / المبيعات</span>
-                                    <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto mb-1 print:mb-0"></div>
-                                </div>
-
-                                <div className="border-2 border-dashed border-slate-400 rounded-xl p-2.5 flex flex-col items-center justify-center h-24 bg-slate-50/30 print:h-11 print:p-1 print:rounded-md">
-                                    <span className="text-[10px] font-bold text-slate-400 print:text-[8px]">مكان الختم الرسمي</span>
+                            <div className="md:col-span-5 print:col-span-5 border border-gray-300 rounded-lg overflow-hidden text-xs print:text-[10px]">
+                                <div className="divide-y divide-gray-200 bg-white">
+                                    {(sale.discount > 0 || settings?.vatRate > 0) && (
+                                        <div className="px-3.5 py-2 flex items-center justify-between">
+                                            <span className="text-slate-600">المجموع الفرعي</span>
+                                            <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                                                {subtotalSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        </div>
+                                    )}
+                                    {sale.discount > 0 && (
+                                        <div className="px-3.5 py-2 flex items-center justify-between text-rose-700">
+                                            <span>الخصم</span>
+                                            <span className="font-mono font-semibold tabular-nums">
+                                                -{discountSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        </div>
+                                    )}
+                                    <div className="px-3.5 py-2.5 bg-slate-100 flex items-center justify-between">
+                                        <span className="font-bold text-slate-900">إجمالي عرض السعر</span>
+                                        <div className="text-left">
+                                            <div className="font-mono font-bold text-base text-slate-950 tabular-nums print:text-sm">
+                                                {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
+                                            </div>
+                                            {isForeignCurrency && (
+                                                <div className="text-[10px] font-mono text-slate-600" dir="ltr">
+                                                    {finalTotalCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencyCode}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* 7. Footer Note */}
-                    <div className="relative z-10 mt-4 pt-2 border-t border-slate-300 text-center text-[10px] text-slate-600 font-bold space-y-0.5 print:mt-1 print:pt-0.5 print:text-[8px] print:space-y-0">
+                    {/* 6. Minimalist Clean Signatures Row */}
+                    {viewMode === 'DELIVERY' ? (
+                        <div className="grid grid-cols-3 gap-6 pt-6 mt-4 border-t border-gray-200 text-center text-xs print:pt-4 print:mt-3 print:text-[10px]">
+                            <div className="space-y-8 print:space-y-6">
+                                <span className="font-bold text-slate-700 block">المستلم / السائق</span>
+                                <div className="border-t border-dashed border-slate-400 mx-4 pt-1 text-[10px] text-slate-400">
+                                    الاسم والتوقيع
+                                </div>
+                            </div>
+                            <div className="space-y-8 print:space-y-6">
+                                <span className="font-bold text-slate-700 block">أمين المخزن</span>
+                                <div className="border-t border-dashed border-slate-400 mx-4 pt-1 text-[10px] text-slate-400">
+                                    التوقيع والختم
+                                </div>
+                            </div>
+                            <div className="space-y-8 print:space-y-6">
+                                <span className="font-bold text-slate-700 block">أمن البوابة</span>
+                                <div className="border-t border-dashed border-slate-400 mx-4 pt-1 text-[10px] text-slate-400">
+                                    مطابقة الخروج
+                                </div>
+                            </div>
+                        </div>
+                    ) : viewMode === 'QUOTATION' ? (
+                        <div className="grid grid-cols-2 gap-10 pt-6 mt-4 border-t border-gray-200 text-center text-xs print:pt-4 print:mt-3 print:text-[10px]">
+                            <div className="space-y-8 print:space-y-6">
+                                <span className="font-bold text-slate-700 block">إدارة المبيعات</span>
+                                <div className="border-t border-dashed border-slate-400 mx-12 pt-1 text-[10px] text-slate-400">
+                                    التوقيع
+                                </div>
+                            </div>
+                            <div className="space-y-8 print:space-y-6">
+                                <span className="font-bold text-slate-700 block">الختم الرسمي</span>
+                                <div className="border-t border-dashed border-slate-400 mx-12 pt-1 text-[10px] text-slate-400">
+                                    المصنع السوداني الماليزي
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-4 gap-4 pt-5 mt-4 border-t border-gray-200 text-center text-xs print:pt-3 print:mt-3 print:text-[9.5px]">
+                            <div className="space-y-7 print:space-y-5">
+                                <span className="font-bold text-slate-700 block">العميل / المستلم</span>
+                                <div className="border-t border-dashed border-slate-400 mx-2"></div>
+                            </div>
+                            <div className="space-y-7 print:space-y-5">
+                                <span className="font-bold text-slate-700 block">المحاسب / المبيعات</span>
+                                <div className="border-t border-dashed border-slate-400 mx-2"></div>
+                            </div>
+                            <div className="space-y-7 print:space-y-5">
+                                <span className="font-bold text-slate-700 block">أمين المخزن</span>
+                                <div className="border-t border-dashed border-slate-400 mx-2"></div>
+                            </div>
+                            <div className="space-y-7 print:space-y-5">
+                                <span className="font-bold text-slate-700 block">الختم الرسمي</span>
+                                <div className="border-t border-dashed border-slate-400 mx-2"></div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 7. Crisp Single-Line Footer */}
+                    <div className="mt-5 pt-2.5 border-t border-gray-200 text-center text-[10px] text-slate-500 space-y-0.5 print:mt-3 print:pt-1.5 print:text-[8.5px]">
                         <p>
                             {viewMode === 'DELIVERY'
-                                ? 'يجب إبراز هذا الإذن المعتمد لأمن البوابة عند الخروج من حرم المصنع.'
+                                ? 'يُبرز هذا الإذن المعتمد لأمن البوابة عند استلام وخروج البضاعة من المخزن.'
                                 : viewMode === 'QUOTATION'
-                                ? 'هذا العرض مبدئي وسعره ساري لمدة محددة تبعاً لتقلبات أسعار الصرف وخامات الحديد في السوق.'
-                                : 'البضاعة التي تخرج من حرم المصنع لا ترد ولا تستبدل إلا بموافقة الإدارة ووفقاً لللوائح المعتمدة.'}
+                                ? 'الأسعار قابلة للتحديث تبعاً لأسعار الصرف وتوفر الأصناف في المخازن.'
+                                : 'البضاعة المباعة والمستلمة لا تُرد ولا تُستبدل إلا بموافقة الإدارة.'}
                         </p>
-                        <p className="text-slate-500 font-bold">
-                            {`المصنع السوداني الماليزي | ${branchDisplayName}${sale.branch?.address ? ` | الموقع: ${sale.branch.address}` : ''} | هاتف: ${sale.branch?.phone || settings?.phone || '0120021085'}`}
+                        <p className="text-slate-400">
+                            {`المصنع السوداني الماليزي · ${branchDisplayName} · هاتف: ${sale.branch?.phone || settings?.phone || '0120021085'}`}
                         </p>
                     </div>
                 </div>
