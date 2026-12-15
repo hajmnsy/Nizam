@@ -9,7 +9,7 @@ import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { generateDeliveryCode } from '@/lib/barcode'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
-import { computeProductLandedCost } from '@/lib/costing'
+import { computeDynamicPricing } from '@/lib/costing'
 import { hasPermission } from '@/lib/permissions'
 
 export async function POST(request: Request) {
@@ -418,7 +418,15 @@ export async function POST(request: Request) {
         }
 
         const [setting, productRecords] = await Promise.all([
-            prisma.setting.findFirst({ where: { branchId }, select: { exchangeRate: true, aedExchangeRate: true } }),
+            prisma.setting.findFirst({
+                where: { branchId },
+                select: {
+                    exchangeRate: true,
+                    aedExchangeRate: true,
+                    targetNetProfitMargin: true,
+                    minProfitMargin: true
+                }
+            }),
             prisma.product.findMany({
                 where: {
                     id: { in: (json.items || []).map((i: any) => parseInt(i.productId)) }
@@ -429,7 +437,12 @@ export async function POST(request: Request) {
             !setting?.exchangeRate || !setting?.aedExchangeRate
                 ? await prisma.setting.findFirst({
                       where: { exchangeRate: { gt: 0 } },
-                      select: { exchangeRate: true, aedExchangeRate: true }
+                      select: {
+                          exchangeRate: true,
+                          aedExchangeRate: true,
+                          targetNetProfitMargin: true,
+                          minProfitMargin: true
+                      }
                   })
                 : null
         const activeRate =
@@ -443,16 +456,27 @@ export async function POST(request: Request) {
             setting?.aedExchangeRate ||
             fallbackSetting?.aedExchangeRate ||
             0
+        const targetProfitMargin =
+            setting?.targetNetProfitMargin && setting.targetNetProfitMargin > 0
+                ? setting.targetNetProfitMargin
+                : fallbackSetting?.targetNetProfitMargin && fallbackSetting.targetNetProfitMargin > 0
+                ? fallbackSetting.targetNetProfitMargin
+                : 15
+        const minProfitMargin =
+            setting?.minProfitMargin !== undefined && setting?.minProfitMargin !== null
+                ? setting.minProfitMargin
+                : fallbackSetting?.minProfitMargin ?? 10
         const productMap = new Map(productRecords.map(p => [p.id, p]))
 
-        // 3b. Below-Cost Sales Protection Guard (compares net unit price after discount vs true landed cost)
+        // 3b. Hidden Profit-Floor / Below-Minimum-Price Guard (compares net unit price after discount vs landed cost + minProfitMargin%)
         const belowCostViolations: Array<{
             productId: number
             productName: string
             enteredPrice: number
             netUnitPrice: number
             landedUnitCostSDG: number
-            landedUnitCostUSD: number
+            minAllowedPriceSDG: number
+            suggestedSellingPriceSDG: number
             lossPerUnitSDG: number
             totalLossSDG: number
         }> = []
@@ -463,43 +487,47 @@ export async function POST(request: Request) {
                 const pId = parseInt(rawItem.productId)
                 const prod = productMap.get(pId)
                 if (!prod) continue
-                const costInfo = computeProductLandedCost(prod, activeRate)
-                if (!costInfo.hasValidCost || costInfo.landedUnitCostSDG <= 0) continue
+                const pricingInfo = computeDynamicPricing(prod, activeRate, targetProfitMargin, minProfitMargin)
+                if (!pricingInfo.hasValidCost || pricingInfo.minAllowedPriceSDG <= 0) continue
 
                 const enteredPrice = Math.round(parseFloat(rawItem.price) || 0)
                 const netUnitPrice = Math.round(enteredPrice * (1 - discountRatio))
                 const qty = Math.max(1, parseInt(rawItem.quantity) || 1)
-                if (netUnitPrice < costInfo.landedUnitCostSDG - 1) {
-                    const lossPerUnitSDG = costInfo.landedUnitCostSDG - netUnitPrice
+                if (netUnitPrice < pricingInfo.minAllowedPriceSDG - 1) {
+                    const diffPerUnit = pricingInfo.minAllowedPriceSDG - netUnitPrice
                     belowCostViolations.push({
                         productId: pId,
                         productName: prod.name,
                         enteredPrice,
                         netUnitPrice,
-                        landedUnitCostSDG: costInfo.landedUnitCostSDG,
-                        landedUnitCostUSD: costInfo.landedUnitCostUSD,
-                        lossPerUnitSDG,
-                        totalLossSDG: lossPerUnitSDG * qty
+                        landedUnitCostSDG: pricingInfo.landedUnitCostSDG,
+                        minAllowedPriceSDG: pricingInfo.minAllowedPriceSDG,
+                        suggestedSellingPriceSDG: pricingInfo.suggestedSellingPriceSDG,
+                        lossPerUnitSDG: diffPerUnit,
+                        totalLossSDG: diffPerUnit * qty
                     })
                 }
             }
 
             if (belowCostViolations.length > 0) {
                 const canSellBelow = hasPermission(auth, 'canSellBelowCost')
+                const canSeeCosts = hasPermission(auth, 'canViewCostsAndProfit')
+
                 const summaryLines = belowCostViolations
                     .slice(0, 3)
-                    .map(
-                        v =>
-                            `• ${v.productName}: سعر البيع الصافي (${v.netUnitPrice.toLocaleString()} ج.س) أقل من التكلفة الحقيقية (${v.landedUnitCostSDG.toLocaleString()} ج.س)`
+                    .map(v =>
+                        canSeeCosts
+                            ? `• ${v.productName}: السعر الصافي (${v.netUnitPrice.toLocaleString()} ج.س) أقل من الحد الأدنى المسموح (${v.minAllowedPriceSDG.toLocaleString()} ج.س)`
+                            : `• ${v.productName}: السعر المدخل أقل من الحد الأدنى المطلوب`
                     )
                     .join('\n')
 
                 if (!canSellBelow) {
                     await recordAuditLog({
-                        action: 'SALE_BELOW_COST_BLOCKED',
+                        action: 'SALE_BELOW_MIN_MARGIN_BLOCKED',
                         severity: 'WARNING',
                         entityType: 'SALE',
-                        summary: `منع محاولة بيع بأقل من التكلفة (${belowCostViolations.length} صنف) بواسطة ${auth?.displayName || 'مستخدم'}`,
+                        summary: `منع بيع بسعر أقل من الحد المطلوب (${belowCostViolations.length} صنف) بواسطة ${auth?.displayName || 'مستخدم'}`,
                         details: { belowCostViolations, customer: json.customer, total },
                         auth,
                         branchId
@@ -507,9 +535,8 @@ export async function POST(request: Request) {
                     return NextResponse.json(
                         {
                             code: 'BELOW_COST_FORBIDDEN',
-                            error: 'لا تملك صلاحية البيع بأقل من التكلفة الحقيقية للمنتج!',
-                            details: `${summaryLines}\nيرجى تعديل السعر أو مراجعة مدير النظام للاعتماد.`,
-                            violations: belowCostViolations
+                            error: 'تنبيه: السعر المدخل أقل من الحد المطلوب!',
+                            details: `${summaryLines}\nيرجى تعديل السعر أو مراجعة المدير للاعتماد.`
                         },
                         { status: 403 }
                     )
@@ -519,8 +546,8 @@ export async function POST(request: Request) {
                     return NextResponse.json(
                         {
                             code: 'BELOW_COST_CONFIRM_REQUIRED',
-                            error: 'تنبيه: سعر البيع أقل من التكلفة الحقيقية المرجّحة!',
-                            details: `${summaryLines}\nيرجى تأكيد الموافقة على البيع بأقل من التكلفة للمتابعة.`,
+                            error: 'تنبيه: السعر المدخل أقل من الحد الأدنى المطلوب!',
+                            details: `${summaryLines}\nيرجى تأكيد الموافقة كمدير للمتابعة.`,
                             violations: belowCostViolations
                         },
                         { status: 409 }

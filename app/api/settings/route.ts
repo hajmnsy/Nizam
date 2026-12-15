@@ -48,7 +48,8 @@ export async function POST(request: Request) {
         const body = await request.json()
         const { 
             companyName, phone, vatRate, address, logoUrl, initialBalance, initialBalanceDate, 
-            transportCostUSD, fixedMonthlyExpenses, expectedMonthlySupplyTons, targetNetProfitMargin 
+            fixedMonthlyExpenses, expectedMonthlySupplyTons, targetNetProfitMargin, minProfitMargin,
+            applyMarginsToAllBranches
         } = body
 
         // Find existing setting for this branch
@@ -86,13 +87,15 @@ export async function POST(request: Request) {
         }
 
         if (targetNetProfitMargin !== undefined) {
-            updateData.targetNetProfitMargin = parseFloat(targetNetProfitMargin as string) || 0;
-            createData.targetNetProfitMargin = parseFloat(targetNetProfitMargin as string) || 0;
+            const parsedTarget = Math.max(0, parseFloat(String(targetNetProfitMargin)) || 0)
+            updateData.targetNetProfitMargin = parsedTarget
+            createData.targetNetProfitMargin = parsedTarget
         }
 
-        if (transportCostUSD !== undefined) {
-            updateData.transportCostUSD = parseFloat(transportCostUSD as string);
-            createData.transportCostUSD = parseFloat(transportCostUSD as string);
+        if (minProfitMargin !== undefined) {
+            const parsedMin = Math.max(0, parseFloat(String(minProfitMargin)) || 0)
+            updateData.minProfitMargin = parsedMin
+            createData.minProfitMargin = parsedMin
         }
 
         if (initialBalance !== undefined && initialBalance !== '') {
@@ -112,6 +115,21 @@ export async function POST(request: Request) {
             update: updateData,
             create: createData,
         })
+
+        // Keep pricing margin policy synced across all branches when requested by Admin
+        if (
+            applyMarginsToAllBranches !== false &&
+            (updateData.targetNetProfitMargin !== undefined || updateData.minProfitMargin !== undefined)
+        ) {
+            const marginSync: any = {}
+            if (updateData.targetNetProfitMargin !== undefined) {
+                marginSync.targetNetProfitMargin = updateData.targetNetProfitMargin
+            }
+            if (updateData.minProfitMargin !== undefined) {
+                marginSync.minProfitMargin = updateData.minProfitMargin
+            }
+            await prisma.setting.updateMany({ data: marginSync })
+        }
 
         return NextResponse.json(setting)
     } catch (error: any) {

@@ -26,8 +26,8 @@ export default function SettingsPage() {
         logoUrl: '',
         fixedMonthlyExpenses: 0,
         expectedMonthlySupplyTons: 0,
-        targetNetProfitMargin: 0,
-        transportCostUSD: 15
+        targetNetProfitMargin: 15,
+        minProfitMargin: 10
     })
 
     useEffect(() => {
@@ -53,8 +53,14 @@ export default function SettingsPage() {
                                 logoUrl: settingsData.logoUrl || '',
                                 fixedMonthlyExpenses: settingsData.fixedMonthlyExpenses || 0,
                                 expectedMonthlySupplyTons: settingsData.expectedMonthlySupplyTons || 0,
-                                targetNetProfitMargin: settingsData.targetNetProfitMargin || 0,
-                                transportCostUSD: settingsData.transportCostUSD || 15
+                                targetNetProfitMargin:
+                                    settingsData.targetNetProfitMargin !== undefined && settingsData.targetNetProfitMargin !== null
+                                        ? settingsData.targetNetProfitMargin
+                                        : 15,
+                                minProfitMargin:
+                                    settingsData.minProfitMargin !== undefined && settingsData.minProfitMargin !== null
+                                        ? settingsData.minProfitMargin
+                                        : 10
                             })
                         }
                         if (Array.isArray(categoriesData)) {
@@ -261,11 +267,51 @@ export default function SettingsPage() {
                                 <span>المنصرفات التشغيلية والمعايير المالية للتسعير</span>
                             </h2>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                                 <div>
                                     <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1">
-                                        <DollarSign size={16} className="text-amber-600" />
-                                        <span>المنصرفات التشغيلية الثابتة الشهرية (ج.س)</span>
+                                        <Percent size={15} className="text-emerald-600" />
+                                        <span>نسبة الربح التلقائية المستهدفة (%)</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.5"
+                                        min="0"
+                                        name="targetNetProfitMargin"
+                                        value={formData.targetNetProfitMargin}
+                                        onChange={handleChange}
+                                        placeholder="مثال: 15"
+                                        className="w-full h-11 px-3.5 bg-emerald-50/40 border border-emerald-300 rounded-xl font-mono font-bold text-sm text-emerald-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    />
+                                    <p className="text-[11px] text-slate-500 font-medium mt-1">
+                                        تُحسب تلقائياً في خانة السعر مع التقريب لأقرب 500 ج.س
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1">
+                                        <Target size={15} className="text-blue-600" />
+                                        <span>الحد الأدنى المخفي للربح — المرونة (%)</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.5"
+                                        min="0"
+                                        name="minProfitMargin"
+                                        value={formData.minProfitMargin}
+                                        onChange={handleChange}
+                                        placeholder="مثال: 10"
+                                        className="w-full h-11 px-3.5 bg-blue-50/40 border border-blue-300 rounded-xl font-mono font-bold text-sm text-blue-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                                    />
+                                    <p className="text-[11px] text-slate-500 font-medium mt-1">
+                                        مرونة تفاوض مخفية للكاشير — يظهر التنبيه إذا نزل السعر عنها
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1">
+                                        <DollarSign size={15} className="text-amber-600" />
+                                        <span>المنصرفات الثابتة الشهرية (ج.س)</span>
                                     </label>
                                     <input
                                         type="number"
@@ -280,8 +326,8 @@ export default function SettingsPage() {
 
                                 <div>
                                     <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1">
-                                        <Scale size={16} className="text-blue-600" />
-                                        <span>حجم التوريد / المبيعات المتوقع (بالطن شهرياً)</span>
+                                        <Scale size={15} className="text-slate-600" />
+                                        <span>التوريد المتوقع (طن شهرياً)</span>
                                     </label>
                                     <input
                                         type="number"
@@ -291,24 +337,25 @@ export default function SettingsPage() {
                                         placeholder="مثال: 100"
                                         className="w-full h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                                     />
-                                    <p className="text-[11px] text-slate-500 font-medium mt-1">المبيعات المتوقعة لتوزيع المصاريف للطن</p>
+                                    <p className="text-[11px] text-slate-500 font-medium mt-1">لتوزيع المصاريف الثابتة على الطن</p>
                                 </div>
+                            </div>
 
+                            {/* Live Auto-Pricing & Hidden Flexibility Preview */}
+                            <div className="bg-blue-50/70 border border-blue-200 p-3.5 rounded-xl text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div>
-                                    <label className="block text-xs font-black text-slate-700 mb-1.5 flex items-center gap-1">
-                                        <Percent size={16} className="text-emerald-600" />
-                                        <span>نسبة الربح الصافي المستهدفة (%)</span>
-                                    </label>
-                                    <input
-                                        type="number"
-                                        step="0.5"
-                                        name="targetNetProfitMargin"
-                                        value={formData.targetNetProfitMargin || ''}
-                                        onChange={handleChange}
-                                        placeholder="مثال: 15"
-                                        className="w-full h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-sm text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                                    />
-                                    <p className="text-[11px] text-slate-500 font-medium mt-1">صافي الهامش المستهدف بعد كافة التكاليف</p>
+                                    <span className="font-bold text-blue-950">معاينة سياسة التسعير التلقائي (تُطبَّق على جميع الفروع): </span>
+                                    <span>
+                                        منتج تكلفته الواصلة <strong className="font-mono">200,000</strong> ج.س سيظهر سعره تلقائياً{' '}
+                                        <strong className="font-mono text-emerald-700">
+                                            {(Math.round((200000 * (1 + (formData.targetNetProfitMargin || 0) / 100)) / 500) * 500).toLocaleString('en-US')}
+                                        </strong>{' '}
+                                        ج.س (ربح {formData.targetNetProfitMargin || 0}%)، ويُسمح بالتفاوض بصمت حتى{' '}
+                                        <strong className="font-mono text-blue-800">
+                                            {Math.round(200000 * (1 + Math.min(formData.minProfitMargin || 0, formData.targetNetProfitMargin || 0) / 100)).toLocaleString('en-US')}
+                                        </strong>{' '}
+                                        ج.س (حد أدنى {Math.min(formData.minProfitMargin || 0, formData.targetNetProfitMargin || 0)}%).
+                                    </span>
                                 </div>
                             </div>
 

@@ -366,7 +366,8 @@ model Setting {
   initialBalanceRate        Float     @default(0)
   fixedMonthlyExpenses      Float     @default(0)
   expectedMonthlySupplyTons Float     @default(0)
-  targetNetProfitMargin     Float     @default(0)
+  targetNetProfitMargin     Float     @default(15)
+  minProfitMargin           Float     @default(10)
   updatedAt                 DateTime  @updatedAt
   branchId                  Int       @unique @default(1)
   branch                    Branch    @relation(fields: [branchId], references: [id])
