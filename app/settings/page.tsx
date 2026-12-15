@@ -54,12 +54,12 @@ export default function SettingsPage() {
                                 fixedMonthlyExpenses: settingsData.fixedMonthlyExpenses || 0,
                                 expectedMonthlySupplyTons: settingsData.expectedMonthlySupplyTons || 0,
                                 targetNetProfitMargin:
-                                    settingsData.targetNetProfitMargin !== undefined && settingsData.targetNetProfitMargin !== null
-                                        ? settingsData.targetNetProfitMargin
+                                    Number(settingsData.targetNetProfitMargin) > 0
+                                        ? Number(settingsData.targetNetProfitMargin)
                                         : 15,
                                 minProfitMargin:
                                     settingsData.minProfitMargin !== undefined && settingsData.minProfitMargin !== null
-                                        ? settingsData.minProfitMargin
+                                        ? Number(settingsData.minProfitMargin)
                                         : 10
                             })
                         }

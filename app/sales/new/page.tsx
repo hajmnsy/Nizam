@@ -421,11 +421,8 @@ export default function NewSaleVoucherPage() {
         const rect = el.getBoundingClientRect()
         const spaceBelow = window.innerHeight - rect.bottom
         const openUpward = spaceBelow < 250 && rect.top > 260
-        const width = Math.max(rect.width, 400)
-        const maxLeft = Math.max(12, window.innerWidth - width - 12)
-        // Right-align to the RTL input edge when wider than input
-        const preferredLeft = rect.right - width
-        const left = Math.max(12, Math.min(maxLeft, preferredLeft))
+        const width = Math.min(Math.max(rect.width, 380), Math.max(320, rect.right - 12))
+        const left = Math.max(12, rect.right - width)
         setDropdownCoords({
             top: openUpward ? rect.top - 4 : rect.bottom + 4,
             left,
@@ -1394,7 +1391,7 @@ export default function NewSaleVoucherPage() {
                                     {validItems.length} صنف · {totalUnits} قطعة
                                 </span>
                                 <span className="hidden md:inline text-[11px] text-slate-400">
-                                    بحث ذكي: اكتب مثلاً <code className="bg-slate-100 px-1 rounded text-slate-600">م 3*6 1.5</code> أو <code className="bg-slate-100 px-1 rounded text-slate-600">ز 5*5</code>
+                                    بحث ذكي: اكتب مثلاً <code className="bg-slate-100 px-1 rounded text-slate-600">م <span dir="ltr">3*6</span> 1.5</code> أو <code className="bg-slate-100 px-1 rounded text-slate-600">ز <span dir="ltr">5*5</span></code>
                                 </span>
                             </div>
 

@@ -143,7 +143,10 @@ export function searchSteelProducts<T extends SearchableSteelProduct>(
         const nameWords = extractWords(normName)
         const catWords = extractWords(normCat)
         const typeWords = extractWords(normType)
-        const allMeaningfulWords = [...nameWords, ...catWords, ...typeWords].filter(
+        const nameAndCatMeaningfulWords = [...nameWords, ...catWords].filter(
+            w => !UNIT_STOPWORDS.has(w)
+        )
+        const allMeaningfulWords = [...nameAndCatMeaningfulWords, ...typeWords].filter(
             w => !UNIT_STOPWORDS.has(w)
         )
 
@@ -165,6 +168,7 @@ export function searchSteelProducts<T extends SearchableSteelProduct>(
             }
 
             // 2. Single-letter Arabic prefix token (e.g. "م" -> ماسورة/مواسير, "ز" -> زاوية/زنك, "ص" -> صاج)
+            // Strictly checks product name & category words only (excludes origin tags like "محلي"/"مستورد" & units like "سم"/"مم")
             if (tok.length === 1 && /[\u0600-\u06FF]/.test(tok)) {
                 const firstNameWord = nameWords[0] ? stripLeadingAl(nameWords[0]) : ''
                 const firstCatWord = catWords[0] ? stripLeadingAl(catWords[0]) : ''
@@ -177,8 +181,8 @@ export function searchSteelProducts<T extends SearchableSteelProduct>(
                     totalScore += 80
                     continue
                 }
-                const anyWordPrefix = allMeaningfulWords.some(w => stripLeadingAl(w).startsWith(tok))
-                if (anyWordPrefix) {
+                const anyNameOrCatPrefix = nameAndCatMeaningfulWords.some(w => stripLeadingAl(w).startsWith(tok))
+                if (anyNameOrCatPrefix) {
                     totalScore += 60
                     continue
                 }
