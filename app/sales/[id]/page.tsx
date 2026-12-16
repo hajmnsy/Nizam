@@ -1145,8 +1145,8 @@ ${invoiceUrl}
 
                     {/* 3. Single-Row Party, Branch & Barcode Strip (Exact Requested Layout!) */}
                     {viewMode === 'DELIVERY' ? (
-                        /* DELIVERY ORDER: NO Currency/Exchange box; Barcode strictly in ONE row with Customer & Issuing Branch! */
-                        <div className="grid grid-cols-3 gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
+                        /* DELIVERY ORDER: NO Currency/Exchange box; QR square strictly in ONE row with Customer & Issuing Branch! */
+                        <div className="grid grid-cols-[1fr_1fr_auto] gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
                             <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
                                 <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
                                     العميل المكرم
@@ -1180,13 +1180,13 @@ ${invoiceUrl}
                                     code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
                                     saleId={sale.id}
                                     compact
-                                    className="w-full h-full justify-between"
+                                    className="h-full"
                                 />
                             </div>
                         </div>
                     ) : viewMode === 'INVOICE' ? (
-                        /* SALES INVOICE: Single clean 3-column row (Customer | Branch + optional FX | Barcode) */
-                        <div className="grid grid-cols-3 gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]">
+                        /* SALES INVOICE: Single clean row (Customer | Branch + optional FX | Snug QR Square) */
+                        <div className={`grid ${sale.status !== 'QUOTATION' ? 'grid-cols-[1fr_1fr_auto]' : 'grid-cols-2'} gap-2.5 items-stretch mb-4 text-xs print:gap-2 print:mb-2.5 print:text-[10px]`}>
                             <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
                                 <span className="text-[10px] text-slate-500 font-semibold print:text-[8.5px]">
                                     العميل المكرم
@@ -1215,19 +1215,14 @@ ${invoiceUrl}
                                 )}
                             </div>
 
-                            {sale.status !== 'QUOTATION' ? (
+                            {sale.status !== 'QUOTATION' && (
                                 <div className="flex items-stretch">
                                     <InvoiceBarcode
                                         code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
                                         saleId={sale.id}
                                         compact
-                                        className="w-full h-full justify-between"
+                                        className="h-full"
                                     />
-                                </div>
-                            ) : (
-                                <div className="bg-slate-50/80 border border-gray-200 rounded-lg px-3 py-2 flex flex-col justify-center print:p-1.5">
-                                    <span className="text-[10px] text-slate-500 font-semibold">الحالة</span>
-                                    <span className="font-bold text-slate-700 text-xs mt-0.5">مسودة غير معتمدة</span>
                                 </div>
                             )}
                         </div>
