@@ -2079,7 +2079,9 @@ export default function CustomersPage() {
                                                             supplierName: d.supplierName,
                                                             parsedRows,
                                                             paymentMethod:
-                                                                d.paymentMethod === 'BANK'
+                                                                d.paymentMethod === 'SALE_SURPLUS'
+                                                                    ? 'فائض سداد فاتورة (مرحل تلقائياً)'
+                                                                    : d.paymentMethod === 'BANK'
                                                                     ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` — إشعار #${d.bankRef}` : ''})`
                                                                     : d.paymentMethod === 'CHEQUE'
                                                                     ? `شيك (${d.chequeBank || ''}${d.chequeNumber ? ` — شيك #${d.chequeNumber}` : ''})`

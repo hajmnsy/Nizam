@@ -6,7 +6,7 @@ import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDateStr } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
-import { computeLiveCreditValuation } from '@/lib/creditPricing'
+import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { hasPermission } from '@/lib/permissions'
 
 export async function GET(
@@ -485,15 +485,92 @@ export async function PUT(
                     orderBy: { id: 'asc' }
                 })
 
+                const effectiveCustomerId =
+                    json.customerId !== undefined
+                        ? json.customerId
+                            ? parseInt(String(json.customerId), 10) || null
+                            : null
+                        : originalSale.customerId
+
+                const effectiveCurrency = String(json.currency || originalSale.currency || 'SDG').trim().toUpperCase()
+                const activeSetting = await tx.setting.findFirst({
+                    where: { branchId: originalSale.branchId },
+                    select: { exchangeRate: true, aedExchangeRate: true }
+                })
+                const fallbackSetting =
+                    !activeSetting?.exchangeRate || !activeSetting?.aedExchangeRate
+                        ? await tx.setting.findFirst({
+                              where: { exchangeRate: { gt: 0 } },
+                              select: { exchangeRate: true, aedExchangeRate: true }
+                          })
+                        : null
+                const parsedCurrencyRate =
+                    json.currencyRate !== undefined
+                        ? parseFloat(String(json.currencyRate)) || 0
+                        : Number(originalSale.currencyRate || 0)
+                const effectiveUsdRate =
+                    (effectiveCurrency === 'USD' && parsedCurrencyRate > 0 ? parsedCurrencyRate : 0) ||
+                    originalSale.saleExchangeRate ||
+                    activeSetting?.exchangeRate ||
+                    fallbackSetting?.exchangeRate ||
+                    1
+                const effectiveAedRate =
+                    (effectiveCurrency === 'AED' && parsedCurrencyRate > 0 ? parsedCurrencyRate : 0) ||
+                    originalSale.saleAedRate ||
+                    activeSetting?.aedExchangeRate ||
+                    fallbackSetting?.aedExchangeRate ||
+                    0
+                const effectiveCurrencyRate =
+                    effectiveCurrency === 'USD'
+                        ? parsedCurrencyRate > 0
+                            ? parsedCurrencyRate
+                            : effectiveUsdRate
+                        : effectiveCurrency === 'AED'
+                        ? parsedCurrencyRate > 0
+                            ? parsedCurrencyRate
+                            : effectiveAedRate || 1
+                        : 1
+                const nextCreditPricingMode =
+                    finalStatus === 'CREDIT'
+                        ? normalizeCreditPricingMode(json.creditPricingMode ?? originalSale.creditPricingMode)
+                        : 'FIXED'
+                const nextTotalUSD = effectiveUsdRate > 0 ? Number((newTotal / effectiveUsdRate).toFixed(4)) : 0
+                const nextPaidUSD = effectiveUsdRate > 0 ? Number((newPaidAmount / effectiveUsdRate).toFixed(4)) : 0
+                const nextRemainingUSD =
+                    finalStatus === 'CREDIT' && effectiveUsdRate > 0
+                        ? Math.max(0, Number((nextTotalUSD - nextPaidUSD).toFixed(4)))
+                        : 0
+                const nextTotalAED = effectiveAedRate > 0 ? Number((newTotal / effectiveAedRate).toFixed(4)) : 0
+                const nextPaidAED = effectiveAedRate > 0 ? Number((newPaidAmount / effectiveAedRate).toFixed(4)) : 0
+                const nextRemainingAED =
+                    finalStatus === 'CREDIT' && effectiveAedRate > 0
+                        ? Math.max(0, Number((nextTotalAED - nextPaidAED).toFixed(4)))
+                        : 0
+                const nextRemainingRatio =
+                    finalStatus === 'CREDIT' && newTotal > 0
+                        ? Math.max(0, Math.min(1, Number((newRemainingAmount / newTotal).toFixed(6))))
+                        : 0
+
                 const newSale = await tx.sale.update({
                     where: { id },
                     data: {
                         customer,
+                        ...(json.customerId !== undefined && { customerId: effectiveCustomerId }),
                         total: newTotal,
                         discount: newDiscount,
                         paidAmount: newPaidAmount,
                         remainingAmount: newRemainingAmount,
                         surplusAmount: newSurplusAmount,
+                        creditPricingMode: nextCreditPricingMode,
+                        saleExchangeRate: effectiveUsdRate,
+                        totalUSD: nextTotalUSD,
+                        paidUSD: nextPaidUSD,
+                        remainingUSD: nextRemainingUSD,
+                        saleAedRate: effectiveAedRate,
+                        totalAED: nextTotalAED,
+                        paidAED: nextPaidAED,
+                        remainingAED: nextRemainingAED,
+                        remainingRatio: nextRemainingRatio,
                         status: finalStatus,
                         invoiceNumber: newInvoiceNumber,
                         updatedById: auth?.userId ?? null,
@@ -517,12 +594,56 @@ export async function PUT(
                         ...(json.bankRecipient !== undefined && { bankRecipient: json.bankRecipient?.trim() || null }),
                         ...(json.chequeNumber !== undefined && { chequeNumber: json.chequeNumber?.trim() || null }),
                         ...(json.chequeBank !== undefined && { chequeBank: json.chequeBank?.trim() || null }),
-                        ...(json.currency && { currency: json.currency }),
-                        ...(json.currencyRate !== undefined && { currencyRate: parseFloat(json.currencyRate) || 1 }),
+                        ...(json.deliveryNotes !== undefined && { deliveryNotes: json.deliveryNotes?.trim() || null }),
+                        ...(json.currency && { currency: effectiveCurrency }),
+                        ...(json.currencyRate !== undefined && { currencyRate: effectiveCurrencyRate }),
                         items: { create: newItemsData }
                     },
                     include: { items: true, payments: true }
                 })
+
+                // Reconcile auto-surplus CustomerDeposit for this invoice (in invoice currency at agreed/today's rate)
+                await tx.customerDeposit.deleteMany({
+                    where: {
+                        OR: [
+                            { paymentMethod: 'SALE_SURPLUS', description: { contains: `[SALE_ID:${id}]` } },
+                            ...(originalSale.customerId && originalSale.surplusAmount > 0
+                                ? [
+                                      {
+                                          customerId: originalSale.customerId,
+                                          description: {
+                                              startsWith: `فائض سداد دائن تلقائي من فاتورة رقم #${originalSale.invoiceNumber || id}`
+                                          }
+                                      }
+                                  ]
+                                : [])
+                        ]
+                    }
+                })
+                if (newSurplusAmount > 0 && effectiveCustomerId && finalStatus !== 'QUOTATION') {
+                    const depCurr = effectiveCurrency === 'USD' || effectiveCurrency === 'AED' ? effectiveCurrency : 'SDG'
+                    const depRate = depCurr === 'SDG' ? 1 : effectiveCurrencyRate > 0 ? effectiveCurrencyRate : 1
+                    const depAmt =
+                        depCurr === 'SDG'
+                            ? Math.round(newSurplusAmount)
+                            : Number((newSurplusAmount / depRate).toFixed(4))
+                    const fxNote =
+                        depCurr !== 'SDG'
+                            ? ` (${depAmt.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${depCurr} بسعر صرف ${depRate.toLocaleString('en-US')} = ${Math.round(newSurplusAmount).toLocaleString()} ج.س)`
+                            : ''
+                    await tx.customerDeposit.create({
+                        data: {
+                            customerId: effectiveCustomerId,
+                            amount: depAmt,
+                            currency: depCurr,
+                            currencyRate: depRate,
+                            paymentMethod: 'SALE_SURPLUS',
+                            description: `فائض سداد دائن تلقائي من فاتورة رقم #${newSale.invoiceNumber || id}${fxNote} [SALE_ID:${id}]`,
+                            date: newSale.createdAt,
+                            branchId: originalSale.branchId
+                        }
+                    })
+                }
 
                 // Keep Payment table synchronized with edited paidAmount & method
                 const existingPaidTotal = existingPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
@@ -702,6 +823,24 @@ export async function DELETE(
                 }
             }
 
+            await tx.customerDeposit.deleteMany({
+                where: {
+                    OR: [
+                        { paymentMethod: 'SALE_SURPLUS', description: { contains: `[SALE_ID:${id}]` } },
+                        ...(sale.customerId && sale.surplusAmount > 0
+                            ? [
+                                  {
+                                      customerId: sale.customerId,
+                                      description: {
+                                          startsWith: `فائض سداد دائن تلقائي من فاتورة رقم #${sale.invoiceNumber || id}`
+                                      }
+                                  }
+                              ]
+                            : [])
+                    ]
+                }
+            })
+            await tx.supplierDeposit.deleteMany({ where: { saleId: id, sourceType: 'CUSTOMER_DIRECT_TRANSFER' } })
             await tx.bankReceiptRegistry.deleteMany({ where: { saleId: id } })
             await tx.payment.deleteMany({ where: { saleId: id } })
             await tx.saleItem.deleteMany({ where: { saleId: id } })

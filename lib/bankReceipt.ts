@@ -7,6 +7,8 @@
  * - If the same 5 digits appear on a DIFFERENT day, it is NOT a duplicate.
  */
 
+import { matchCompanyBankKey } from './companyBanks'
+
 const ARABIC_INDIC_DIGITS = '٠١٢٣٤٥٦٧٨٩'
 const EASTERN_ARABIC_DIGITS = '۰۱۲۳۴۵۶۷۸۹'
 
@@ -71,6 +73,9 @@ export function normalizeBankRef(raw: string | null | undefined): string {
 
 export function normalizeBankKey(bankName: string | null | undefined): string {
     if (!bankName) return 'GENERAL'
+    const companyKey = matchCompanyBankKey(bankName)
+    if (companyKey) return companyKey
+
     const s = toAsciiDigits(bankName).trim().toLowerCase()
 
     if (s.includes('خرطوم') || s.includes('بنكك') || s.includes('bankak') || s.includes('bok') || s.includes('mbok')) {

@@ -676,6 +676,43 @@ export default function InvoiceDetails() {
         .map(it => `• ${it.product?.name} (${it.quantity}) ⬅️ الاستلام: *${getItemPickupBranchName(it)}*`)
         .join('\n')
 
+    const formatForeign = (val: number) => {
+        const formatted = val.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        })
+        return currencyCode === 'USD' ? `$${formatted}` : `${formatted} ${shortCurrencySymbol}`
+    }
+
+    const formatPaymentMethodSummary = () => {
+        if (sale.paymentMethod === 'CASH') return 'نقداً (كاش)'
+        if (sale.paymentMethod === 'CUSTOMER_BALANCE') return 'خصم من رصيد العميل'
+        if (sale.paymentMethod === 'BANK') return 'تحويل بنكي'
+        if (sale.paymentMethod === 'CHEQUE') return 'شيك مصرفي'
+        if (sale.paymentMethod === 'CREDIT') return 'آجل'
+        if (sale.paymentMethod === 'MULTIPLE') {
+            const channels: string[] = []
+            if ((sale.balanceAmount || 0) > 0) channels.push('خصم من رصيد العميل')
+            if ((sale.cashAmount || 0) > 0) channels.push('نقداً (كاش)')
+            if ((sale.bankAmount || 0) > 0 || bankTransfersList.length > 0) channels.push('تحويل بنكي')
+            if ((sale.chequeAmount || 0) > 0) channels.push('شيك')
+            if (channels.length === 1) return channels[0]
+            if (channels.length > 1) return `سداد مجزأ (${channels.join(' + ')})`
+            return 'سداد مجزأ'
+        }
+        return 'نقداً (كاش)'
+    }
+
+    const whatsappTotalStr = isForeignCurrency
+        ? `${formatForeign(finalTotalCurrency)} (${finalTotalSDG.toLocaleString('en-US')} ج.س)`
+        : `${finalTotalSDG.toLocaleString('en-US')} ج.س`
+    const whatsappPaidStr = isForeignCurrency
+        ? `${formatForeign(paidCurrency)} (${paidSDG.toLocaleString('en-US')} ج.س)`
+        : `${paidSDG.toLocaleString('en-US')} ج.س`
+    const whatsappRemainingStr = isForeignCurrency
+        ? `${formatForeign(remainingCurrency)} (${remainingSDG.toLocaleString('en-US')} ج.س)`
+        : `${remainingSDG.toLocaleString('en-US')} ج.س`
+
     const whatsappMessage = `*المصنع السوداني الماليزي*
 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
 الفرع: ${branchDisplayName}
@@ -683,8 +720,8 @@ export default function InvoiceDetails() {
 التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
 *الأصناف ومواقع الاستلام:*
 ${itemsPickupSummaryLines}
-${totalWeightKg > 0 ? `وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}
-${paidSDG > 0 ? `المدفوع: ${paidSDG.toLocaleString()} ${currencySymbol}\n` : ''}${remainingSDG > 0 ? `المتبقي: ${remainingSDG.toLocaleString()} ${currencySymbol}\n` : ''}رابط الفاتورة:
+${totalWeightKg > 0 ? `وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}الإجمالي: ${whatsappTotalStr}
+${paidSDG > 0 ? `المدفوع: ${whatsappPaidStr}\n` : ''}${remainingSDG > 0 ? `المتبقي: ${whatsappRemainingStr}\n` : ''}رابط الفاتورة:
 ${invoiceUrl}
 شكراً لتعاملكم معنا.`;
 
@@ -1269,8 +1306,12 @@ ${invoiceUrl}
                                         {viewMode === 'INVOICE' && (
                                             <th className="py-2 px-2 w-28 text-center border-x border-gray-300 print:py-1">مخزن الاستلام</th>
                                         )}
-                                        <th className="py-2 px-2 w-28 text-center border-x border-gray-300 print:py-1">سعر الوحدة</th>
-                                        <th className="py-2 px-3 w-32 text-left border-x border-gray-300 print:py-1">الإجمالي (ج.س)</th>
+                                        <th className="py-2 px-2 w-28 text-center border-x border-gray-300 print:py-1">
+                                            {isForeignCurrency ? `سعر الوحدة (${currencyCode})` : 'سعر الوحدة (ج.س)'}
+                                        </th>
+                                        <th className="py-2 px-3 w-36 text-left border-x border-gray-300 print:py-1">
+                                            {isForeignCurrency ? `الإجمالي (${currencyCode} / ج.س)` : 'الإجمالي (ج.س)'}
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody className="text-xs divide-y divide-gray-200 print:text-[10px]">
@@ -1309,19 +1350,35 @@ ${invoiceUrl}
                                                         </span>
                                                     </td>
                                                 )}
-                                                <td className="py-2 px-2 text-center font-mono font-semibold text-slate-800 tabular-nums border-x border-gray-200 print:py-1">
-                                                    <div>{item.price.toLocaleString('en-US')}</div>
-                                                    {isForeignCurrency && (
-                                                        <div className="text-[9.5px] text-slate-400">
-                                                            {itemUnitPriceCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol}
+                                                <td className="py-2 px-2 text-center font-mono tabular-nums border-x border-gray-200 print:py-1">
+                                                    {isForeignCurrency ? (
+                                                        <>
+                                                            <div dir="ltr" className="font-bold text-slate-900">
+                                                                {formatForeign(itemUnitPriceCurrency)}
+                                                            </div>
+                                                            <div className="text-[9.5px] text-slate-500 font-normal">
+                                                                {item.price.toLocaleString('en-US')} ج.س
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="font-semibold text-slate-800">
+                                                            {item.price.toLocaleString('en-US')}
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="py-2 px-3 text-left font-mono font-bold text-slate-950 tabular-nums border-x border-gray-200 print:py-1">
-                                                    <div>{(item.price * item.quantity).toLocaleString('en-US')}</div>
-                                                    {isForeignCurrency && (
-                                                        <div className="text-[9.5px] text-slate-400 font-normal">
-                                                            {itemTotalPriceCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shortCurrencySymbol}
+                                                <td className="py-2 px-3 text-left font-mono tabular-nums border-x border-gray-200 print:py-1">
+                                                    {isForeignCurrency ? (
+                                                        <>
+                                                            <div dir="ltr" className="font-bold text-slate-950">
+                                                                {formatForeign(itemTotalPriceCurrency)}
+                                                            </div>
+                                                            <div className="text-[9.5px] text-slate-500 font-normal">
+                                                                {(item.price * item.quantity).toLocaleString('en-US')} ج.س
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="font-bold text-slate-950">
+                                                            {(item.price * item.quantity).toLocaleString('en-US')}
                                                         </div>
                                                     )}
                                                 </td>
@@ -1393,18 +1450,13 @@ ${invoiceUrl}
                                     <div className="flex items-center justify-between border-b border-gray-200 pb-1.5">
                                         <span className="font-bold text-slate-700">طريقة السداد</span>
                                         <span className="font-bold text-slate-900">
-                                            {sale.paymentMethod === 'CASH' && 'نقداً (كاش)'}
-                                            {sale.paymentMethod === 'CUSTOMER_BALANCE' && 'خصم من رصيد العميل'}
-                                            {sale.paymentMethod === 'BANK' && 'تحويل بنكي (بنكك)'}
-                                            {sale.paymentMethod === 'CHEQUE' && 'شيك مصرفي'}
-                                            {sale.paymentMethod === 'CREDIT' && 'آجل'}
-                                            {sale.paymentMethod === 'MULTIPLE' && 'سداد مجزأ (نقدي + بنكي)'}
+                                            {formatPaymentMethodSummary()}
                                         </span>
                                     </div>
 
                                     {/* Concise 1-line-per-channel payment breakdown */}
                                     {paymentRows.length > 0 && (
-                                        <div className="space-y-1 text-[11px] print:text-[9.5px]">
+                                        <div className="space-y-1.5 text-[11px] print:text-[9.5px]">
                                             {paymentRows.map((row, idx) => (
                                                 <div key={idx} className="flex items-center justify-between gap-2 text-slate-700">
                                                     <span className="truncate">
@@ -1420,9 +1472,20 @@ ${invoiceUrl}
                                                             </span>
                                                         ) : null}
                                                     </span>
-                                                    <span className="font-mono font-bold text-slate-900 shrink-0 tabular-nums">
-                                                        {row.amount.toLocaleString('en-US')} ج.س
-                                                    </span>
+                                                    {isForeignCurrency ? (
+                                                        <div className="text-left shrink-0 leading-tight font-mono tabular-nums">
+                                                            <div dir="ltr" className="font-bold text-slate-900">
+                                                                {formatForeign(row.amount / currencyRate)}
+                                                            </div>
+                                                            <div className="text-[9.5px] text-slate-500">
+                                                                {row.amount.toLocaleString('en-US')} ج.س
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="font-mono font-bold text-slate-900 shrink-0 tabular-nums">
+                                                            {row.amount.toLocaleString('en-US')} ج.س
+                                                        </span>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>
@@ -1486,40 +1549,81 @@ ${invoiceUrl}
                                     {(sale.discount > 0 || settings?.vatRate > 0) && (
                                         <div className="px-3.5 py-2 flex items-center justify-between print:py-1">
                                             <span className="text-slate-600">المجموع الفرعي</span>
-                                            <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                                                {subtotalSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-semibold text-slate-900">
+                                                        {formatForeign(subtotalCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        {subtotalSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                                                    {subtotalSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
                                     {sale.discount > 0 && (
                                         <div className="px-3.5 py-2 flex items-center justify-between text-rose-700 print:py-1">
                                             <span>الخصم</span>
-                                            <span className="font-mono font-semibold tabular-nums">
-                                                -{discountSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-semibold">
+                                                        -{formatForeign(discountCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] opacity-75">
+                                                        -{discountSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-semibold tabular-nums">
+                                                    -{discountSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
                                     {settings?.vatRate > 0 && (
                                         <div className="px-3.5 py-2 flex items-center justify-between text-slate-600 print:py-1">
                                             <span>الضريبة ({settings.vatRate}%)</span>
-                                            <span className="font-mono font-semibold tabular-nums">
-                                                +{vatAmountSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-semibold">
+                                                        +{formatForeign(vatAmountCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        +{vatAmountSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-semibold tabular-nums">
+                                                    +{vatAmountSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
                                     <div className="px-3.5 py-2.5 bg-blue-50/70 border-y border-blue-200 flex items-center justify-between print:py-1.5">
                                         <span className="font-bold text-slate-900">الإجمالي المطلوب</span>
                                         <div className="text-left">
-                                            <div className="font-mono font-bold text-base text-blue-800 tabular-nums print:text-sm">
-                                                {finalTotalSDG.toLocaleString('en-US')}{' '}
-                                                <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
-                                            </div>
-                                            {isForeignCurrency && (
-                                                <div className="text-[10px] font-mono text-slate-600" dir="ltr">
-                                                    {finalTotalCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencyCode}
+                                            {isForeignCurrency ? (
+                                                <>
+                                                    <div className="font-mono font-bold text-base text-blue-800 tabular-nums print:text-sm" dir="ltr">
+                                                        {formatForeign(finalTotalCurrency)}{' '}
+                                                        <span className="text-[10px] font-semibold text-blue-700/80">{currencyCode}</span>
+                                                    </div>
+                                                    <div className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums mt-0.5">
+                                                        {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                        <span className="text-[9.5px] font-sans">ج.س</span>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="font-mono font-bold text-base text-blue-800 tabular-nums print:text-sm">
+                                                    {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                    <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
                                                 </div>
                                             )}
                                         </div>
@@ -1527,26 +1631,59 @@ ${invoiceUrl}
 
                                     <div className="px-3.5 py-2 flex items-center justify-between print:py-1">
                                         <span className="text-slate-600 font-semibold">المدفوع</span>
-                                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                                            {paidSDG.toLocaleString('en-US')} ج.س
-                                        </span>
+                                        {isForeignCurrency ? (
+                                            <div className="text-left font-mono tabular-nums leading-tight">
+                                                <div dir="ltr" className="font-bold text-emerald-700">
+                                                    {formatForeign(paidCurrency)}
+                                                </div>
+                                                <div className="text-[10px] text-slate-500">
+                                                    {paidSDG.toLocaleString('en-US')} ج.س
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                                                {paidSDG.toLocaleString('en-US')} ج.س
+                                            </span>
+                                        )}
                                     </div>
 
                                     {remainingSDG > 0 && (
                                         <div className="px-3.5 py-2 bg-rose-50/70 flex items-center justify-between print:py-1">
                                             <span className="font-bold text-rose-800">المتبقي (آجل)</span>
-                                            <span className="font-mono font-bold text-rose-700 tabular-nums">
-                                                {remainingSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-bold text-rose-700">
+                                                        {formatForeign(remainingCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] text-rose-700/80">
+                                                        {remainingSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-bold text-rose-700 tabular-nums">
+                                                    {remainingSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
                                     {overpaidSDG > 0 && (
                                         <div className="px-3.5 py-2 bg-blue-50/50 flex items-center justify-between print:py-1">
                                             <span className="font-semibold text-blue-800">فائض لرصيد العميل</span>
-                                            <span className="font-mono font-bold text-blue-700 tabular-nums">
-                                                +{overpaidSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-bold text-blue-700">
+                                                        +{formatForeign(overpaidCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] text-blue-700/80">
+                                                        +{overpaidSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-bold text-blue-700 tabular-nums">
+                                                    +{overpaidSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -1576,29 +1713,59 @@ ${invoiceUrl}
                                     {(sale.discount > 0 || settings?.vatRate > 0) && (
                                         <div className="px-3.5 py-2 flex items-center justify-between">
                                             <span className="text-slate-600">المجموع الفرعي</span>
-                                            <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                                                {subtotalSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-semibold text-slate-900">
+                                                        {formatForeign(subtotalCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        {subtotalSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                                                    {subtotalSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
                                     {sale.discount > 0 && (
                                         <div className="px-3.5 py-2 flex items-center justify-between text-rose-700">
                                             <span>الخصم</span>
-                                            <span className="font-mono font-semibold tabular-nums">
-                                                -{discountSDG.toLocaleString('en-US')} ج.س
-                                            </span>
+                                            {isForeignCurrency ? (
+                                                <div className="text-left font-mono tabular-nums leading-tight">
+                                                    <div dir="ltr" className="font-semibold">
+                                                        -{formatForeign(discountCurrency)}
+                                                    </div>
+                                                    <div className="text-[10px] opacity-75">
+                                                        -{discountSDG.toLocaleString('en-US')} ج.س
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <span className="font-mono font-semibold tabular-nums">
+                                                    -{discountSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            )}
                                         </div>
                                     )}
                                     <div className="px-3.5 py-2.5 bg-slate-100 flex items-center justify-between">
                                         <span className="font-bold text-slate-900">إجمالي عرض السعر</span>
                                         <div className="text-left">
-                                            <div className="font-mono font-bold text-base text-slate-950 tabular-nums print:text-sm">
-                                                {finalTotalSDG.toLocaleString('en-US')}{' '}
-                                                <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
-                                            </div>
-                                            {isForeignCurrency && (
-                                                <div className="text-[10px] font-mono text-slate-600" dir="ltr">
-                                                    {finalTotalCurrency.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencyCode}
+                                            {isForeignCurrency ? (
+                                                <>
+                                                    <div className="font-mono font-bold text-base text-slate-950 tabular-nums print:text-sm" dir="ltr">
+                                                        {formatForeign(finalTotalCurrency)}{' '}
+                                                        <span className="text-[10px] font-semibold text-slate-600">{currencyCode}</span>
+                                                    </div>
+                                                    <div className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums mt-0.5">
+                                                        {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                        <span className="text-[9.5px] font-sans">ج.س</span>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="font-mono font-bold text-base text-slate-950 tabular-nums print:text-sm">
+                                                    {finalTotalSDG.toLocaleString('en-US')}{' '}
+                                                    <span className="text-[10px] font-sans font-semibold text-slate-500">ج.س</span>
                                                 </div>
                                             )}
                                         </div>

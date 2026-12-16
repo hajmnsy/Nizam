@@ -137,11 +137,12 @@ export async function GET(request: Request) {
                 else if (isFloatAed) addCurrency('AED', s.remainingAED || 0, 0)
                 else addCurrency('SDG', liveTotalSDG, 0)
 
-                // Direct payment at sale creation (excluding balance deduction to avoid double counting CustomerDeposit!)
-                const directSalePaid = Math.max(
+                // Direct payment at sale creation (excluding balance deduction AND auto-surplus deposited separately as SALE_SURPLUS!)
+                const directSalePaidGross = Math.max(
                     0,
                     Math.round((s.cashAmount || 0) + (s.bankAmount || 0) + (s.chequeAmount || 0))
                 )
+                const directSalePaid = Math.max(0, directSalePaidGross - Math.round(s.surplusAmount || 0))
                 // If paidAmount > balanceAmount + installments, capture immediate receipt
                 const installmentsSum = (s.payments || []).reduce((sum, p) => sum + (p.amount || 0), 0)
                 const immediateCashBank =

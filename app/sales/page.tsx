@@ -1045,15 +1045,24 @@ export default function SalesList() {
                                             </td>
 
                                             <td className="p-3.5 sm:p-4">
-                                                <div className="font-black text-slate-900 font-mono text-sm">
-                                                    {sale.total.toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-500">ج.س</span>
-                                                </div>
-                                                
-                                                {/* Currency Tag */}
-                                                {(sale as any).currency && (sale as any).currency !== 'SDG' && (
-                                                    <span className="text-[10px] font-mono font-bold text-emerald-700 block mt-0.5">
-                                                        {((sale.total / ((sale as any).currencyRate || 1))).toLocaleString(undefined, { maximumFractionDigits: 2 })} {(sale as any).currency}
-                                                    </span>
+                                                {(sale as any).currency && (sale as any).currency !== 'SDG' && Number((sale as any).currencyRate || 0) > 0 ? (
+                                                    <div className="leading-tight">
+                                                        <div dir="ltr" className="font-black text-blue-800 font-mono text-sm text-right">
+                                                            {(sale as any).currency === 'USD' ? '$' : ''}
+                                                            {(sale.total / Number((sale as any).currencyRate || 1)).toLocaleString('en-US', {
+                                                                minimumFractionDigits: 2,
+                                                                maximumFractionDigits: 2
+                                                            })}{' '}
+                                                            <span className="text-[11px] font-bold">{(sale as any).currency}</span>
+                                                        </div>
+                                                        <span className="text-[11px] font-mono font-semibold text-slate-500 block mt-0.5">
+                                                            {sale.total.toLocaleString()} ج.س
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    <div className="font-black text-slate-900 font-mono text-sm">
+                                                        {sale.total.toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-500">ج.س</span>
+                                                    </div>
                                                 )}
 
                                                 {/* Payment Method Details */}
@@ -1075,7 +1084,14 @@ export default function SalesList() {
                                                         </span>
                                                     ) : (sale as any).paymentMethod === 'MULTIPLE' ? (
                                                         <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
-                                                            دفع مجزأ
+                                                            {(() => {
+                                                                const ch: string[] = []
+                                                                if (Number((sale as any).balanceAmount || 0) > 0) ch.push('رصيد')
+                                                                if (Number((sale as any).cashAmount || 0) > 0) ch.push('نقدي')
+                                                                if (Number((sale as any).bankAmount || 0) > 0) ch.push('بنكي')
+                                                                if (Number((sale as any).chequeAmount || 0) > 0) ch.push('شيك')
+                                                                return ch.length > 0 ? `مجزأ (${ch.join(' + ')})` : 'دفع مجزأ'
+                                                            })()}
                                                         </span>
                                                     ) : (sale as any).paymentMethod === 'CREDIT' ? (
                                                         <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded font-bold border border-rose-200">

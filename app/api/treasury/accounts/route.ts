@@ -5,8 +5,11 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
+import { COMPANY_BANKS, matchCompanyBankKey } from '@/lib/companyBanks'
 
 function normalizeBankMatch(bankKey?: string | null, bankName?: string | null): string {
+    const companyKey = matchCompanyBankKey(bankKey) || matchCompanyBankKey(bankName)
+    if (companyKey) return companyKey
     const raw = `${bankKey || ''} ${bankName || ''}`.toLowerCase()
     if (raw.includes('bok') || raw.includes('بنكك') || raw.includes('الخرطوم')) return 'BOK'
     if (raw.includes('faisal') || raw.includes('فوري') || raw.includes('فيصل')) return 'FAISAL'
@@ -15,13 +18,15 @@ function normalizeBankMatch(bankKey?: string | null, bankName?: string | null): 
 }
 
 export async function ensureDefaultAccounts(branchId: number) {
-    const existingCount = await prisma.financialAccount.count()
-    const activeBranch = await prisma.branch.findUnique({ where: { id: branchId } })
-    const branchCash = await prisma.financialAccount.findFirst({
-        where: { type: 'CASH', branchId }
-    })
+    const [allBranches, existingAccounts] = await Promise.all([
+        prisma.branch.findMany({ orderBy: { id: 'asc' } }),
+        prisma.financialAccount.findMany({ select: { id: true, type: true, bankKey: true, branchId: true } })
+    ])
 
-    if (!branchCash && activeBranch) {
+    // 1. Ensure a CASH drawer account for the active branch
+    const activeBranch = allBranches.find(b => b.id === branchId)
+    const hasBranchCash = existingAccounts.some(a => a.type === 'CASH' && a.branchId === branchId)
+    if (!hasBranchCash && activeBranch) {
         await prisma.financialAccount.create({
             data: {
                 name: `خزنة الكاش — ${activeBranch.name}`,
@@ -33,27 +38,31 @@ export async function ensureDefaultAccounts(branchId: number) {
         })
     }
 
-    if (existingCount === 0) {
-        await prisma.financialAccount.createMany({
-            data: [
-                {
-                    name: 'بنك الخرطوم (بنكك)',
+    // 2. Ensure all 5 authoritative factory bank accounts exist (non-destructive, additive only!)
+    const existingKeys = new Set(existingAccounts.map(a => (a.bankKey || '').toUpperCase()))
+    const missingBanks = COMPANY_BANKS.filter(b => !existingKeys.has(b.key))
+    if (missingBanks.length > 0) {
+        for (const bank of missingBanks) {
+            const matchedBranch = bank.branchCode
+                ? allBranches.find(
+                      br =>
+                          br.code?.toLowerCase() === bank.branchCode ||
+                          (bank.branchMatchKeywords || []).some(k =>
+                              br.name.toLowerCase().includes(k.toLowerCase())
+                          )
+                  )
+                : null
+            await prisma.financialAccount.create({
+                data: {
+                    name: bank.name,
                     type: 'BANK',
-                    bankKey: 'BOK',
+                    bankKey: bank.key,
                     currency: 'SDG',
                     openingBalance: 0,
-                    branchId: null
-                },
-                {
-                    name: 'بنك فيصل الإسلامي (فوري)',
-                    type: 'BANK',
-                    bankKey: 'FAISAL',
-                    currency: 'SDG',
-                    openingBalance: 0,
-                    branchId: null
+                    branchId: matchedBranch ? matchedBranch.id : null
                 }
-            ]
-        })
+            })
+        }
     }
 }
 

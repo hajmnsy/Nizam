@@ -890,14 +890,42 @@ export async function POST(request: Request) {
             }
 
             if (surplusAmount > 0 && customerId && finalStatus !== 'QUOTATION') {
+                const invoiceCurr = String(json.currency || 'SDG').trim().toUpperCase()
+                const explicitCurrRate = parseFloat(json.currencyRate) || 0
+                const surplusDepositCurrency = invoiceCurr === 'USD' || invoiceCurr === 'AED' ? invoiceCurr : 'SDG'
+                const surplusDepositRate =
+                    surplusDepositCurrency === 'USD'
+                        ? explicitCurrRate > 0
+                            ? explicitCurrRate
+                            : activeRate > 0
+                            ? activeRate
+                            : 1
+                        : surplusDepositCurrency === 'AED'
+                        ? explicitCurrRate > 0
+                            ? explicitCurrRate
+                            : activeAedRate > 0
+                            ? activeAedRate
+                            : 1
+                        : 1
+                const surplusDepositAmount =
+                    surplusDepositCurrency === 'SDG'
+                        ? Math.round(surplusAmount)
+                        : Number((surplusAmount / surplusDepositRate).toFixed(4))
+                const fxNote =
+                    surplusDepositCurrency !== 'SDG'
+                        ? ` (${surplusDepositAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${surplusDepositCurrency} بسعر صرف ${surplusDepositRate.toLocaleString('en-US')} = ${Math.round(surplusAmount).toLocaleString()} ج.س)`
+                        : ''
+
                 await tx.customerDeposit.create({
                     data: {
                         customerId,
-                        amount: surplusAmount,
-                        currency: 'SDG',
-                        currencyRate: 1,
-                        paymentMethod,
-                        description: `فائض سداد دائن تلقائي من فاتورة رقم #${sale.invoiceNumber || sale.id}`,
+                        amount: surplusDepositAmount,
+                        currency: surplusDepositCurrency,
+                        currencyRate: surplusDepositRate,
+                        // Use SALE_SURPLUS so physical Cash Drawer does NOT double-count cash already recorded in sale.cashAmount!
+                        paymentMethod: 'SALE_SURPLUS',
+                        description: `فائض سداد دائن تلقائي من فاتورة رقم #${sale.invoiceNumber || sale.id}${fxNote} [SALE_ID:${sale.id}]`,
+                        date: sale.createdAt,
                         branchId
                     }
                 })
