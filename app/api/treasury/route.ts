@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
+import { COMPANY_BANKS, matchCompanyBankKey } from '@/lib/companyBanks'
 import { computeAccountBalances } from './accounts/route'
 
 export async function GET(request: Request) {
@@ -82,15 +83,71 @@ export async function GET(request: Request) {
             (sum, s) => sum + Math.max(0, (s.bankAmount || 0) - (s.supplierTransferAmount || 0)),
             0
         )
+        const todayCustomerBalanceDeductions = todaySales.reduce(
+            (sum, s) =>
+                sum +
+                (Number((s as any).balanceAmount || 0) > 0
+                    ? Number((s as any).balanceAmount || 0)
+                    : s.paymentMethod === 'CUSTOMER_BALANCE'
+                    ? Number(s.paidAmount || 0)
+                    : 0),
+            0
+        )
+        const todayCreditRemaining = todaySales
+            .filter(s => s.status === 'CREDIT')
+            .reduce((sum, s) => sum + Math.max(0, s.remainingAmount || 0), 0)
         const todayChequeSales = todaySales.reduce((sum, s) => sum + (s.chequeAmount || 0), 0)
         const todayCashDeposits = todayDeposits
             .filter(d => d.paymentMethod === 'CASH')
             .reduce((sum, d) => sum + getDepositAmountSDG(d), 0)
-        const todayTotalExpenses = todayExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
+        const todayAutoSurplus = todayDeposits
+            .filter(d => d.paymentMethod === 'SALE_SURPLUS')
+            .reduce((sum, d) => sum + getDepositAmountSDG(d), 0)
+        const todaySupplierDirectDeposits = todayDeposits
+            .filter(d => d.destinationType === 'SUPPLIER')
+            .reduce((sum, d) => sum + getDepositAmountSDG(d), 0)
+        const todayCashExpenses = todayExpenses
+            .filter(e => e.paymentMethod !== 'BANK')
+            .reduce((sum, e) => sum + (e.amount || 0), 0)
+        const todayBankExpenses = todayExpenses
+            .filter(e => e.paymentMethod === 'BANK')
+            .reduce((sum, e) => sum + (e.amount || 0), 0)
+        const todayTotalExpenses = todayCashExpenses + todayBankExpenses
         const accountsData = await computeAccountBalances(branchId, auth.role === 'ADMIN')
         const branchCashAccount = accountsData.accounts.find(a => a.type === 'CASH' && a.branchId === branchId)
         const todayCashTransfersNet = branchCashAccount?.todayTransfersNet || 0
-        const expectedDrawerCash = Math.round(todayCashSales + todayCashDeposits - todayTotalExpenses + todayCashTransfersNet)
+        // Physical cash drawer strictly subtracts CASH expenses (never BANK expenses or customer balance deductions!)
+        const expectedDrawerCash = Math.round(
+            todayCashSales + todayCashDeposits - todayCashExpenses + todayCashTransfersNet
+        )
+
+        // Build per-bank today reconciliation summary for all 5 authoritative factory company banks
+        const companyBanksToday = COMPANY_BANKS.map(bankDef => {
+            const matchedAcc = accountsData.accounts.find(
+                a => a.type === 'BANK' && (a.bankKey || '').toUpperCase() === bankDef.key
+            )
+            const todayReceipts = allBankReceipts.filter(r => {
+                if (r.destinationType === 'SUPPLIER') return false
+                if (r.createdAt < todayStart || r.createdAt > todayEnd) return false
+                const k = matchCompanyBankKey(r.bankKey) || matchCompanyBankKey(r.bankName)
+                return k === bankDef.key
+            })
+            const receiptsInToday = todayReceipts.reduce((sum, r) => sum + getReceiptAmountSDG(r), 0)
+            const bankExpToday = todayExpenses
+                .filter(e => e.paymentMethod === 'BANK' && matchCompanyBankKey(e.bankName) === bankDef.key)
+                .reduce((sum, e) => sum + (e.amount || 0), 0)
+            const todayInVal = matchedAcc ? Math.max(matchedAcc.todayIn || 0, receiptsInToday) : receiptsInToday
+            const todayOutVal = matchedAcc ? Math.max(matchedAcc.todayOut || 0, bankExpToday) : bankExpToday
+            return {
+                key: bankDef.key,
+                name: bankDef.name,
+                receiptsCount: todayReceipts.length,
+                todayIn: Math.round(todayInVal),
+                todayOut: Math.round(todayOutVal),
+                todayNet: Math.round(todayInVal - todayOutVal),
+                currentBalance: matchedAcc ? Math.round(matchedAcc.currentBalance || 0) : 0
+            }
+        })
 
         const bankAccountsMap = new Map<string, { bankKey: string; bankName: string; balance: number; todayAmount: number; count: number }>()
         const supplierDirectMap = new Map<string, { supplierId: number | null; supplierName: string; totalAmount: number; todayAmount: number; count: number }>()
@@ -138,14 +195,22 @@ export async function GET(request: Request) {
             today: {
                 date: todayStr,
                 salesCount: todaySales.length,
+                cashSales: Math.round(todayCashSales),
+                cashDeposits: Math.round(todayCashDeposits),
                 cashIn: Math.round(todayCashSales + todayCashDeposits),
                 bankIn: Math.round(todayBankSales),
-                supplierDirectTransfers: Math.round(todaySupplierDirectTransfers),
+                supplierDirectTransfers: Math.round(todaySupplierDirectTransfers + todaySupplierDirectDeposits),
+                customerBalanceDeductions: Math.round(todayCustomerBalanceDeductions),
+                autoSurplusTransferred: Math.round(todayAutoSurplus),
+                creditRemaining: Math.round(todayCreditRemaining),
                 chequeIn: Math.round(todayChequeSales),
+                cashExpensesOut: Math.round(todayCashExpenses),
+                bankExpensesOut: Math.round(todayBankExpenses),
                 expensesOut: Math.round(todayTotalExpenses),
                 todayCashTransfersNet,
                 expectedDrawerCash
             },
+            companyBanksToday,
             financialAccounts: accountsData.accounts,
             treasuryTransfers: accountsData.transfers,
             liquidityTotals: accountsData.totals,

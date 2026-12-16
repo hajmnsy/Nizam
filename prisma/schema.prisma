@@ -306,6 +306,7 @@ model Expense {
   exchangeRateUsed Float?
   payrollMonth     String?
   paymentMethod    String    @default("CASH")
+  bankName         String?
   category         String    @default("تشغيلية")
   date             DateTime  @default(now())
   employeeId       Int?

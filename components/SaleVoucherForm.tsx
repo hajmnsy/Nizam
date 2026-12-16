@@ -204,6 +204,12 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
     const customerDropdownRef = useRef<HTMLDivElement>(null)
     const [currency, setCurrency] = useState<'SDG' | 'USD' | 'AED'>('SDG')
     const [currencyRate, setCurrencyRate] = useState<string>('1')
+    const [inputInForeign, setInputInForeign] = useState<boolean>(false)
+    const [fxPriceStrings, setFxPriceStrings] = useState<Record<number, string>>({})
+    const [fxDiscountInput, setFxDiscountInput] = useState<string>('')
+    const [fxCashInput, setFxCashInput] = useState<string>('')
+    const [fxBalanceInput, setFxBalanceInput] = useState<string>('')
+    const [fxBankAmounts, setFxBankAmounts] = useState<Record<number, string>>({})
     const [invoiceNotes, setInvoiceNotes] = useState<string>('')
 
     // Inline Quick-Add Customer Modal
@@ -697,6 +703,42 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
     }, [currency, currencyRate, exchangeRate, aedExchangeRate])
 
     const isForeignCurrency = currency !== 'SDG' && effectiveCurrencyRateNum > 0
+    const useForeignInputs = isForeignCurrency && inputInForeign
+
+    const sdgToFxStr = useCallback(
+        (sdgVal: number, rateOverride?: number) => {
+            const r = rateOverride && rateOverride > 0 ? rateOverride : effectiveCurrencyRateNum
+            if (!r || r <= 0 || !sdgVal) return ''
+            return String(Number((sdgVal / r).toFixed(2)))
+        },
+        [effectiveCurrencyRateNum]
+    )
+
+    const syncForeignBuffersFromSDG = useCallback(
+        (rate: number) => {
+            if (!rate || rate <= 0) return
+            const nextPrices: Record<number, string> = {}
+            rows.forEach(row => {
+                if (row.productId && row.price > 0) {
+                    nextPrices[row.rowId] = String(Number((row.price / rate).toFixed(2)))
+                }
+            })
+            setFxPriceStrings(nextPrices)
+            const dVal = parseFloat(discount) || 0
+            setFxDiscountInput(dVal > 0 ? String(Number((dVal / rate).toFixed(2))) : '')
+            const cVal = parseFloat(cashInput) || 0
+            setFxCashInput(cVal > 0 ? String(Number((cVal / rate).toFixed(2))) : '')
+            const bVal = parseFloat(balanceDeductInput) || 0
+            setFxBalanceInput(bVal > 0 ? String(Number((bVal / rate).toFixed(2))) : '')
+            const nextBanks: Record<number, string> = {}
+            bankTransfers.forEach(tr => {
+                const amt = parseFloat(tr.amount) || 0
+                if (amt > 0) nextBanks[tr.id] = String(Number((amt / rate).toFixed(2)))
+            })
+            setFxBankAmounts(nextBanks)
+        },
+        [rows, discount, cashInput, balanceDeductInput, bankTransfers]
+    )
 
     const formatForeignAmount = useCallback(
         (sdgVal: number) => {
@@ -715,10 +757,67 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
         setCurrency(nextCur)
         if (nextCur === 'SDG') {
             setCurrencyRate('1')
+            setInputInForeign(false)
+            setFxPriceStrings({})
+            setFxDiscountInput('')
+            setFxCashInput('')
+            setFxBalanceInput('')
+            setFxBankAmounts({})
         } else if (nextCur === 'USD') {
-            setCurrencyRate(exchangeRate > 0 ? String(exchangeRate) : '')
+            const r = exchangeRate > 0 ? exchangeRate : 0
+            setCurrencyRate(r > 0 ? String(r) : '')
+            setInputInForeign(true)
+            if (r > 0) syncForeignBuffersFromSDG(r)
         } else if (nextCur === 'AED') {
-            setCurrencyRate(aedExchangeRate > 0 ? String(aedExchangeRate) : '')
+            const r = aedExchangeRate > 0 ? aedExchangeRate : 0
+            setCurrencyRate(r > 0 ? String(r) : '')
+            setInputInForeign(true)
+            if (r > 0) syncForeignBuffersFromSDG(r)
+        }
+    }
+
+    const toggleInputInForeign = () => {
+        if (!isForeignCurrency) return
+        if (!inputInForeign) {
+            syncForeignBuffersFromSDG(effectiveCurrencyRateNum)
+            setInputInForeign(true)
+        } else {
+            setInputInForeign(false)
+        }
+    }
+
+    const handleCurrencyRateChange = (val: string) => {
+        setCurrencyRate(val)
+        const nextRate = parseFloat(val)
+        if (inputInForeign && Number.isFinite(nextRate) && nextRate > 0) {
+            // Recompute SDG totals cleanly from any foreign-entered amounts
+            setRows(prev =>
+                prev.map(r => {
+                    const fxStr = fxPriceStrings[r.rowId]
+                    if (r.productId && fxStr !== undefined && fxStr !== '') {
+                        return { ...r, price: Math.max(0, Math.round((parseFloat(fxStr) || 0) * nextRate)) }
+                    }
+                    return r
+                })
+            )
+            if (fxDiscountInput !== '') {
+                setDiscount(String(Math.max(0, Math.round((parseFloat(fxDiscountInput) || 0) * nextRate))))
+            }
+            if (fxCashInput !== '') {
+                setCashInput(String(Math.max(0, Math.round((parseFloat(fxCashInput) || 0) * nextRate))))
+            }
+            if (fxBalanceInput !== '') {
+                setBalanceDeductInput(String(Math.max(0, Math.round((parseFloat(fxBalanceInput) || 0) * nextRate))))
+            }
+            setBankTransfers(prev =>
+                prev.map(tr => {
+                    const fxAmt = fxBankAmounts[tr.id]
+                    if (fxAmt !== undefined && fxAmt !== '') {
+                        return { ...tr, amount: String(Math.max(0, Math.round((parseFloat(fxAmt) || 0) * nextRate))) }
+                    }
+                    return tr
+                })
+            )
         }
     }
 
@@ -793,6 +892,12 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
         }
 
         const autoPrice = getAutoPriceForProduct(product)
+        if (useForeignInputs && effectiveCurrencyRateNum > 0) {
+            setFxPriceStrings(prev => ({
+                ...prev,
+                [rowId]: String(Number((autoPrice / effectiveCurrencyRateNum).toFixed(2)))
+            }))
+        }
 
         setRows(prev => {
             const updated = prev.map(r =>
@@ -1033,16 +1138,23 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
         setServerDuplicateError(null)
         if (preset === 'CASH') {
             setCashInput(finalTotal > 0 ? String(finalTotal) : '')
+            setFxCashInput(useForeignInputs ? sdgToFxStr(finalTotal) : '')
             setBalanceDeductInput('')
+            setFxBalanceInput('')
             setBankTransfers([createEmptyBankRow(defaultBranchBank, 1)])
+            setFxBankAmounts({})
         } else if (preset === 'BANK') {
             setCashInput('')
+            setFxCashInput('')
             setBalanceDeductInput('')
+            setFxBalanceInput('')
+            const newRowId = bankTransfers[0]?.id ?? Date.now() + 1
             setBankTransfers(prev => {
                 if (prev.length === 0) {
                     return [
                         {
                             ...createEmptyBankRow(defaultBranchBank, 1),
+                            id: newRowId,
                             amount: finalTotal > 0 ? String(finalTotal) : ''
                         }
                     ]
@@ -1050,24 +1162,34 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                 const first = prev[0]
                 return [{ ...first, amount: finalTotal > 0 ? String(finalTotal) : '' }]
             })
+            setFxBankAmounts(
+                useForeignInputs && finalTotal > 0 ? { [newRowId]: sdgToFxStr(finalTotal) } : {}
+            )
         } else if (preset === 'CREDIT') {
             setCashInput('')
+            setFxCashInput('')
             setBalanceDeductInput('')
+            setFxBalanceInput('')
             setBankTransfers([createEmptyBankRow(defaultBranchBank, 1)])
+            setFxBankAmounts({})
         } else if (preset === 'BALANCE' && availableCustomerBalance > 0) {
             const deduct = Math.min(finalTotal, availableCustomerBalance)
             setBalanceDeductInput(deduct > 0 ? String(deduct) : '')
+            setFxBalanceInput(useForeignInputs ? sdgToFxStr(deduct) : '')
             setCashInput('')
+            setFxCashInput('')
             setBankTransfers([createEmptyBankRow(defaultBranchBank, 1)])
+            setFxBankAmounts({})
         }
     }
 
     const addBankRow = () => {
         const prefill = remainingAmount > 0 ? String(remainingAmount) : ''
-        setBankTransfers(prev => [
-            ...prev,
-            { ...createEmptyBankRow(defaultBranchBank, prev.length + 1), amount: prefill }
-        ])
+        const fresh = { ...createEmptyBankRow(defaultBranchBank, bankTransfers.length + 1), amount: prefill }
+        setBankTransfers(prev => [...prev, fresh])
+        if (useForeignInputs && remainingAmount > 0) {
+            setFxBankAmounts(prev => ({ ...prev, [fresh.id]: sdgToFxStr(remainingAmount) }))
+        }
     }
 
     const removeBankRow = (id: number) => {
@@ -1164,6 +1286,12 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
         setSelectedCustomerId('')
         setCurrency('SDG')
         setCurrencyRate('1')
+        setInputInForeign(false)
+        setFxPriceStrings({})
+        setFxDiscountInput('')
+        setFxCashInput('')
+        setFxBalanceInput('')
+        setFxBankAmounts({})
         setInvoiceNotes('')
         setRows([
             createEmptyRow(activeBranchId, 1),
@@ -1681,13 +1809,27 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                     title="سعر الصرف"
                                     value={currency === 'SDG' ? '1.00' : currencyRate}
                                     readOnly={currency === 'SDG'}
-                                    onChange={e => setCurrencyRate(e.target.value)}
+                                    onChange={e => handleCurrencyRateChange(e.target.value)}
                                     className={`w-20 h-8 px-2 rounded-lg border text-[11px] font-mono font-bold text-center tabular-nums outline-none ${
                                         currency === 'SDG'
                                             ? 'bg-slate-50 border-gray-200 text-slate-500'
                                             : 'bg-white border-gray-300 text-slate-900 focus:border-blue-600'
                                     }`}
                                 />
+                                {isForeignCurrency && (
+                                    <button
+                                        type="button"
+                                        onClick={toggleInputInForeign}
+                                        title="تبديل لغة إدخال الأسعار والدفعات بين العملة الأجنبية والجنيه"
+                                        className={`h-8 px-2 rounded-lg border text-[10.5px] font-bold shrink-0 transition-colors ${
+                                            useForeignInputs
+                                                ? 'bg-blue-700 text-white border-blue-700'
+                                                : 'bg-slate-50 text-slate-700 border-gray-300 hover:bg-blue-50 hover:text-blue-700'
+                                        }`}
+                                    >
+                                        {useForeignInputs ? `إدخال بـ ${currency}` : 'إدخال بـ ج.س'}
+                                    </button>
+                                )}
                                 {isOnline ? (
                                     <span
                                         title="متصل بالنظام"
@@ -1753,7 +1895,9 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                         <th className="py-1.5 px-2">الصنف (بحث تدريجي ذكي)</th>
                                         <th className="py-1.5 px-2 text-center w-24">المتاح</th>
                                         <th className="py-1.5 px-2 text-center w-20">الكمية</th>
-                                        <th className="py-1.5 px-2 text-center w-32">السعر (ج.س)</th>
+                                        <th className="py-1.5 px-2 text-center w-32">
+                                            {useForeignInputs ? `السعر (${currency})` : 'السعر (ج.س)'}
+                                        </th>
                                         <th className="py-1.5 px-3 text-left w-36">
                                             {isForeignCurrency ? `الإجمالي (${currency} / ج.س)` : 'الإجمالي (ج.س)'}
                                         </th>
@@ -1937,14 +2081,36 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                             }}
                                                             type="number"
                                                             min="0"
+                                                            step={useForeignInputs ? 'any' : '1'}
                                                             dir="ltr"
                                                             disabled={!row.productId}
-                                                            value={row.productId ? row.price : ''}
-                                                            onChange={e =>
-                                                                updateRowField(row.rowId, {
-                                                                    price: Math.max(0, parseFloat(e.target.value) || 0)
-                                                                })
+                                                            value={
+                                                                !row.productId
+                                                                    ? ''
+                                                                    : useForeignInputs
+                                                                    ? fxPriceStrings[row.rowId] ??
+                                                                      sdgToFxStr(row.price)
+                                                                    : row.price
                                                             }
+                                                            onChange={e => {
+                                                                const raw = e.target.value
+                                                                if (useForeignInputs) {
+                                                                    setFxPriceStrings(prev => ({
+                                                                        ...prev,
+                                                                        [row.rowId]: raw
+                                                                    }))
+                                                                    const fxVal = Math.max(0, parseFloat(raw) || 0)
+                                                                    updateRowField(row.rowId, {
+                                                                        price: Math.round(
+                                                                            fxVal * effectiveCurrencyRateNum
+                                                                        )
+                                                                    })
+                                                                } else {
+                                                                    updateRowField(row.rowId, {
+                                                                        price: Math.max(0, parseFloat(raw) || 0)
+                                                                    })
+                                                                }
+                                                            }}
                                                             onKeyDown={e => {
                                                                 if (e.key === 'Enter') {
                                                                     e.preventDefault()
@@ -1964,6 +2130,11 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                                     : 'border-gray-300 bg-white text-blue-800 focus:border-blue-600'
                                                             }`}
                                                         />
+                                                        {useForeignInputs && row.productId && row.price > 0 && !floorWarn && (
+                                                            <span className="text-[9.5px] font-mono text-slate-400 mt-0.5 leading-none">
+                                                                {row.price.toLocaleString('en-US')} ج.س
+                                                            </span>
+                                                        )}
                                                         {floorWarn && (
                                                             <span
                                                                 title={
@@ -2130,18 +2301,34 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                         <input
                                             type="number"
                                             min="0"
+                                            step={useForeignInputs ? 'any' : '1'}
                                             dir="ltr"
-                                            value={cashInput}
-                                            onChange={e => setCashInput(e.target.value)}
-                                            placeholder="المبلغ النقدي"
+                                            value={useForeignInputs ? fxCashInput : cashInput}
+                                            onChange={e => {
+                                                const raw = e.target.value
+                                                if (useForeignInputs) {
+                                                    setFxCashInput(raw)
+                                                    const fxVal = Math.max(0, parseFloat(raw) || 0)
+                                                    setCashInput(
+                                                        raw === ''
+                                                            ? ''
+                                                            : String(Math.round(fxVal * effectiveCurrencyRateNum))
+                                                    )
+                                                } else {
+                                                    setCashInput(raw)
+                                                }
+                                            }}
+                                            placeholder={useForeignInputs ? `نقداً (${currency})` : 'المبلغ النقدي'}
                                             className="w-32 h-7 px-2 rounded-md border border-gray-300 bg-white text-xs font-mono font-bold text-emerald-700 tabular-nums outline-none focus:border-emerald-600"
                                         />
                                         {remainingAmount > 0 && (
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    setCashInput(String(cashAmountNum + remainingAmount))
-                                                }
+                                                onClick={() => {
+                                                    const nextSdg = cashAmountNum + remainingAmount
+                                                    setCashInput(String(nextSdg))
+                                                    if (useForeignInputs) setFxCashInput(sdgToFxStr(nextSdg))
+                                                }}
                                                 className="h-7 px-2 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-[10.5px] font-semibold shrink-0 transition-colors"
                                             >
                                                 المتبقي
@@ -2150,7 +2337,10 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                         {cashAmountNum > 0 && (
                                             <button
                                                 type="button"
-                                                onClick={() => setCashInput('')}
+                                                onClick={() => {
+                                                    setCashInput('')
+                                                    setFxCashInput('')
+                                                }}
                                                 className="text-slate-400 hover:text-rose-600 p-0.5"
                                                 title="تصفير النقد"
                                             >
@@ -2167,25 +2357,48 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                             <input
                                                 type="number"
                                                 min="0"
-                                                max={availableCustomerBalance}
+                                                step={useForeignInputs ? 'any' : '1'}
+                                                max={
+                                                    useForeignInputs
+                                                        ? Number(
+                                                              (availableCustomerBalance / effectiveCurrencyRateNum).toFixed(2)
+                                                          )
+                                                        : availableCustomerBalance
+                                                }
                                                 dir="ltr"
-                                                value={balanceDeductInput}
-                                                onChange={e => setBalanceDeductInput(e.target.value)}
-                                                placeholder="0"
+                                                value={useForeignInputs ? fxBalanceInput : balanceDeductInput}
+                                                onChange={e => {
+                                                    const raw = e.target.value
+                                                    if (useForeignInputs) {
+                                                        setFxBalanceInput(raw)
+                                                        const fxVal = Math.max(0, parseFloat(raw) || 0)
+                                                        setBalanceDeductInput(
+                                                            raw === ''
+                                                                ? ''
+                                                                : String(
+                                                                      Math.min(
+                                                                          availableCustomerBalance,
+                                                                          Math.round(fxVal * effectiveCurrencyRateNum)
+                                                                      )
+                                                                  )
+                                                        )
+                                                    } else {
+                                                        setBalanceDeductInput(raw)
+                                                    }
+                                                }}
+                                                placeholder={useForeignInputs ? `0 (${currency})` : '0'}
                                                 className="flex-1 min-w-[70px] h-7 px-2 rounded-md border border-teal-300 bg-white text-xs font-mono font-bold text-teal-800 tabular-nums outline-none"
                                             />
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    setBalanceDeductInput(
-                                                        String(
-                                                            Math.min(
-                                                                availableCustomerBalance,
-                                                                balanceAmountNum + remainingAmount
-                                                            )
-                                                        )
+                                                onClick={() => {
+                                                    const nextBal = Math.min(
+                                                        availableCustomerBalance,
+                                                        balanceAmountNum + remainingAmount
                                                     )
-                                                }
+                                                    setBalanceDeductInput(String(nextBal))
+                                                    if (useForeignInputs) setFxBalanceInput(sdgToFxStr(nextBal))
+                                                }}
                                                 className="h-7 px-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white text-[10.5px] font-semibold shrink-0"
                                             >
                                                 خصم
@@ -2226,7 +2439,9 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                 <th className="py-1 px-1.5 w-36">رقم الإشعار</th>
                                                 <th className="py-1 px-1.5">الحساب المستلم / البنك</th>
                                                 <th className="py-1 px-1.5 w-32">المُرسِل</th>
-                                                <th className="py-1 px-1.5 w-32 text-center">المبلغ (ج.س)</th>
+                                                <th className="py-1 px-1.5 w-32 text-center">
+                                                    {useForeignInputs ? `المبلغ (${currency})` : 'المبلغ (ج.س)'}
+                                                </th>
                                                 <th className="py-1 px-1 w-8"></th>
                                             </tr>
                                         </thead>
@@ -2359,11 +2574,37 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                             <input
                                                                 type="number"
                                                                 min="0"
+                                                                step={useForeignInputs ? 'any' : '1'}
                                                                 dir="ltr"
-                                                                value={tr.amount}
-                                                                onChange={e =>
-                                                                    updateBankRow(tr.id, { amount: e.target.value })
+                                                                value={
+                                                                    useForeignInputs
+                                                                        ? fxBankAmounts[tr.id] ??
+                                                                          sdgToFxStr(parseFloat(tr.amount) || 0)
+                                                                        : tr.amount
                                                                 }
+                                                                onChange={e => {
+                                                                    const raw = e.target.value
+                                                                    if (useForeignInputs) {
+                                                                        setFxBankAmounts(prev => ({
+                                                                            ...prev,
+                                                                            [tr.id]: raw
+                                                                        }))
+                                                                        const fxVal = Math.max(0, parseFloat(raw) || 0)
+                                                                        updateBankRow(tr.id, {
+                                                                            amount:
+                                                                                raw === ''
+                                                                                    ? ''
+                                                                                    : String(
+                                                                                          Math.round(
+                                                                                              fxVal *
+                                                                                                  effectiveCurrencyRateNum
+                                                                                          )
+                                                                                      )
+                                                                        })
+                                                                    } else {
+                                                                        updateBankRow(tr.id, { amount: raw })
+                                                                    }
+                                                                }}
                                                                 placeholder="0"
                                                                 className="w-full h-7 px-2 rounded-md border border-gray-300 bg-white text-center font-mono font-bold text-xs text-blue-800 tabular-nums outline-none focus:border-blue-600"
                                                             />
@@ -2412,13 +2653,29 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                 </div>
 
                                 <div className="flex items-center justify-between gap-2">
-                                    <label className="text-slate-500 font-semibold">الخصم (ج.س)</label>
+                                    <label className="text-slate-500 font-semibold">
+                                        {useForeignInputs ? `الخصم (${currency})` : 'الخصم (ج.س)'}
+                                    </label>
                                     <input
                                         type="number"
                                         min="0"
+                                        step={useForeignInputs ? 'any' : '1'}
                                         dir="ltr"
-                                        value={discount}
-                                        onChange={e => setDiscount(e.target.value)}
+                                        value={useForeignInputs ? fxDiscountInput : discount}
+                                        onChange={e => {
+                                            const raw = e.target.value
+                                            if (useForeignInputs) {
+                                                setFxDiscountInput(raw)
+                                                const fxVal = Math.max(0, parseFloat(raw) || 0)
+                                                setDiscount(
+                                                    raw === ''
+                                                        ? ''
+                                                        : String(Math.round(fxVal * effectiveCurrencyRateNum))
+                                                )
+                                            } else {
+                                                setDiscount(raw)
+                                            }
+                                        }}
                                         placeholder="0"
                                         className="w-28 h-7 px-2 rounded-md border border-gray-300 bg-white text-left font-mono font-bold text-xs text-slate-900 tabular-nums outline-none focus:border-blue-600"
                                     />

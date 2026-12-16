@@ -34,6 +34,11 @@ import {
 import { getDepositAmountSDG, getSaleBalanceDeductedSDG } from '@/lib/customerBalance'
 import { buildWhatsAppUrl, formatStatementWhatsAppText } from '@/lib/whatsapp'
 import { downloadExcelCsv } from '@/lib/csvExport'
+import {
+    COMPANY_BANKS,
+    SUPPLIER_TRANSFER_VALUE,
+    getDefaultCompanyBankFromCookie
+} from '@/lib/companyBanks'
 
 interface Customer {
     id: number
@@ -84,28 +89,7 @@ interface ReceiptCheckState {
     error?: string
 }
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك العمال الوطني',
-    'بنك البركة السوداني',
-    'بنك دبي الإسلامي (DIB)',
-    'مصرف أبوظبي الإسلامي (ADIB)',
-    'بنك الإمارات دبي الوطني (ENBD)',
-    'مصرف الشارقة الإسلامي',
-    'أخرى (تحديد يدوي)'
-]
-
-const BANK_RECEIVING_ACCOUNTS = [
-    'حساب المصنع - بنك الخرطوم (بنكك)',
-    'حساب المصنع - بنك فيصل الإسلامي (فوري)',
-    'حساب المصنع - بنك أم درمان الوطني (أوكاش)',
-    'حساب المصنع - بنك النيل',
-    'حساب خارجي (دولار USD / درهم AED)'
-]
+const BANK_RECEIVING_ACCOUNTS = COMPANY_BANKS.map(b => b.name)
 
 const CASH_RECEIVING_ACCOUNTS = [
     'خزينة فرع السوق',
@@ -140,16 +124,16 @@ function normalizeClientRef(val: string): string {
     return alnum.length >= 5 ? alnum.slice(-5) : alnum
 }
 
-function createTransferRow(defaultDate: string): DepositTransferRow {
+function createTransferRow(defaultDate: string, defaultBankName = 'بنك السوق'): DepositTransferRow {
     return {
         id: Date.now() + Math.floor(Math.random() * 10000),
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: defaultBankName,
         customBankName: '',
         bankRef: '',
         amount: '',
         date: defaultDate,
         sender: '',
-        recipient: '',
+        recipient: defaultBankName,
         destinationType: 'COMPANY',
         supplierId: ''
     }
@@ -158,6 +142,7 @@ function createTransferRow(defaultDate: string): DepositTransferRow {
 export default function CustomersPage() {
     const [customers, setCustomers] = useState<Customer[]>([])
     const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
+    const [defaultBranchBank, setDefaultBranchBank] = useState<string>('بنك السوق')
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
     const [liveUsdRate, setLiveUsdRate] = useState<number>(0)
@@ -252,6 +237,19 @@ export default function CustomersPage() {
             .then(data => {
                 if (data?.rate > 0) setLiveUsdRate(Number(data.rate))
                 if (data?.aedRate > 0) setLiveAedRate(Number(data.aedRate))
+            })
+            .catch(() => {})
+        fetch('/api/branches', { cache: 'no-store' })
+            .then(res => res.json())
+            .then(brs => {
+                const resolved = getDefaultCompanyBankFromCookie(Array.isArray(brs) ? brs : [])
+                setDefaultBranchBank(resolved)
+                setInitTransfers(prev =>
+                    prev.map(r => (r.bankRef || r.amount ? r : { ...r, bankName: resolved, recipient: resolved }))
+                )
+                setDepositTransfers(prev =>
+                    prev.map(r => (r.bankRef || r.amount ? r : { ...r, bankName: resolved, recipient: resolved }))
+                )
             })
             .catch(() => {})
         fetch('/api/suppliers', { cache: 'no-store' })
@@ -481,7 +479,7 @@ export default function CustomersPage() {
             if (res.ok) {
                 setShowAddModal(false)
                 setFormData(createEmptyAddForm())
-                setInitTransfers([createTransferRow(getTodaySudanStr())])
+                setInitTransfers([createTransferRow(getTodaySudanStr(), defaultBranchBank)])
                 setInitChecks({})
                 fetchCustomers()
             } else {
@@ -557,7 +555,7 @@ export default function CustomersPage() {
         const today = getTodaySudanStr()
         setDepositModalCustomer(customer)
         setDepositData(createEmptyDepositForm())
-        setDepositTransfers([createTransferRow(today)])
+        setDepositTransfers([createTransferRow(today, defaultBranchBank)])
         setDepositChecks({})
     }
 
@@ -630,7 +628,7 @@ export default function CustomersPage() {
                 setDepositModalCustomer(null)
                 setDepositChecks({})
                 setDepositData(createEmptyDepositForm())
-                setDepositTransfers([createTransferRow(getTodaySudanStr())])
+                setDepositTransfers([createTransferRow(getTodaySudanStr(), defaultBranchBank)])
                 fetchCustomers()
                 if (selectedCustomer && selectedCustomer.id === targetCustomer.id) {
                     openStatementModal(targetCustomer)
@@ -780,7 +778,7 @@ export default function CustomersPage() {
         }
 
         const addRow = () => {
-            setRows(prev => [...prev, createTransferRow(defaultDate)])
+            setRows(prev => [...prev, createTransferRow(defaultDate, defaultBranchBank)])
         }
 
         const removeRow = (id: number) => {
@@ -835,107 +833,70 @@ export default function CustomersPage() {
                                         : 'bg-white border-blue-200'
                                 }`}
                             >
-                                {/* Row Header: Destination Selector (Company vs Direct-to-Supplier) + Delete */}
-                                <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-slate-200/80">
-                                    <span className="text-[10px] font-black text-slate-600">إشعار #{idx + 1} — وجهة التحويل:</span>
-                                    <div className="flex items-center gap-1.5">
-                                        <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-1">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    updateRow(row.id, 'destinationType', 'COMPANY')
-                                                    updateRow(row.id, 'supplierId', '')
-                                                }}
-                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
-                                                    row.destinationType !== 'SUPPLIER'
-                                                        ? 'bg-blue-600 text-white shadow-2xs'
-                                                        : 'text-slate-600 hover:bg-white'
-                                                }`}
-                                            >
-                                                حساب الشركة
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => updateRow(row.id, 'destinationType', 'SUPPLIER')}
-                                                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${
-                                                    row.destinationType === 'SUPPLIER'
-                                                        ? 'bg-purple-600 text-white shadow-2xs'
-                                                        : 'text-purple-800 hover:bg-purple-100'
-                                                }`}
-                                            >
-                                                حساب مورد لنا
-                                            </button>
-                                        </div>
-                                        {rows.length > 1 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => removeRow(row.id)}
-                                                className="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50"
-                                                title="حذف هذا الإشعار"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
-                                        )}
-                                    </div>
+                                {/* Unified 5 Company Banks + Branch Default + Supplier Direct Transfer */}
+                                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
+                                    <span className="text-[10.5px] font-bold text-slate-600">إشعار #{idx + 1}</span>
+                                    {rows.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => removeRow(row.id)}
+                                            className="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50"
+                                            title="حذف هذا الإشعار"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    )}
                                 </div>
 
-                                {/* Destination Details: Supplier Dropdown OR Company Receiving Account */}
-                                {row.destinationType === 'SUPPLIER' ? (
-                                    <div className="bg-purple-100/70 border border-purple-300 rounded-lg p-2 space-y-1">
-                                        <div className="flex flex-wrap items-center justify-between gap-1">
-                                            <label className="text-[10px] font-black text-purple-950">
-                                                المورد المستفيد من التحويل المباشر *:
-                                            </label>
-                                            <span className="text-[9.5px] font-bold text-purple-800">
-                                                يُضاف لرصيد العميل ويُقيد تلقائياً بحساب المورد ولا يدخل بنك الشركة
-                                            </span>
-                                        </div>
-                                        <select
-                                            value={row.supplierId}
-                                            onChange={(e) => updateRow(row.id, 'supplierId', e.target.value)}
-                                            className="w-full h-9 text-xs font-black px-2 bg-white border-2 border-purple-300 focus:border-purple-600 rounded-lg outline-none text-purple-950"
-                                        >
-                                            <option value="">-- اختر المورد / المصنع المحوَّل لحسابه --</option>
-                                            {suppliers.map(sup => (
-                                                <option key={sup.id} value={sup.id}>
-                                                    {sup.name}{sup.company ? ` (${sup.company})` : ''}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        {suppliers.length === 0 && (
-                                            <p className="text-[10px] text-rose-700 font-bold">
-                                                لا يوجد موردون مسجلون بعد — أضف المورد أولاً من صفحة «الموردين».
-                                            </p>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                                            الحساب المستلم (حساب الشركة):
-                                        </label>
-                                        <input
-                                            type="text"
-                                            list={datalistId}
-                                            value={row.recipient}
-                                            onChange={(e) => updateRow(row.id, 'recipient', e.target.value)}
-                                            placeholder="مثال: حساب المصنع - بنك الخرطوم (بنكك)..."
-                                            className="w-full h-8 border border-slate-300 rounded-lg px-2.5 bg-slate-50 focus:bg-white text-xs font-bold outline-none focus:border-blue-500"
-                                        />
-                                    </div>
-                                )}
-
-                                {/* Bank, Ref + Check Button, Amount, Date */}
+                                {/* Bank / Supplier, Amount, Date */}
                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                                     <div className="sm:col-span-5">
-                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">البنك / التطبيق</label>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                            الحساب المستلم / البنك
+                                        </label>
                                         <select
-                                            value={row.bankName}
-                                            onChange={(e) => updateRow(row.id, 'bankName', e.target.value)}
-                                            className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-bold outline-none"
+                                            value={row.destinationType === 'SUPPLIER' ? SUPPLIER_TRANSFER_VALUE : row.bankName}
+                                            onChange={(e) => {
+                                                const val = e.target.value
+                                                if (val === SUPPLIER_TRANSFER_VALUE) {
+                                                    setRows(prev =>
+                                                        prev.map(r =>
+                                                            r.id === row.id
+                                                                ? { ...r, destinationType: 'SUPPLIER', recipient: '' }
+                                                                : r
+                                                        )
+                                                    )
+                                                } else {
+                                                    setRows(prev =>
+                                                        prev.map(r =>
+                                                            r.id === row.id
+                                                                ? {
+                                                                      ...r,
+                                                                      destinationType: 'COMPANY',
+                                                                      supplierId: '',
+                                                                      bankName: val,
+                                                                      recipient: val
+                                                                  }
+                                                                : r
+                                                        )
+                                                    )
+                                                }
+                                            }}
+                                            className={`w-full h-9 border rounded-lg px-2 text-xs font-bold outline-none ${
+                                                row.destinationType === 'SUPPLIER'
+                                                    ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                                                    : 'bg-white border-slate-300 text-slate-800 focus:border-blue-600'
+                                            }`}
                                         >
-                                            {POPULAR_BANKS.map(b => (
-                                                <option key={b} value={b}>{b}</option>
+                                            {COMPANY_BANKS.map(b => (
+                                                <option key={b.key} value={b.name}>
+                                                    {b.name}
+                                                    {b.name === defaultBranchBank ? ' (بنك الفرع)' : ''}
+                                                </option>
                                             ))}
+                                            <option value={SUPPLIER_TRANSFER_VALUE}>
+                                                حساب مورد (تحويل مباشر)
+                                            </option>
                                         </select>
                                     </div>
                                     <div className="sm:col-span-4">
@@ -943,10 +904,11 @@ export default function CustomersPage() {
                                         <input
                                             type="number"
                                             step="any"
+                                            dir="ltr"
                                             value={row.amount}
                                             onChange={(e) => updateRow(row.id, 'amount', e.target.value)}
                                             placeholder={rows.length === 1 && mainAmount ? mainAmount : '0'}
-                                            className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-black font-mono outline-none focus:border-blue-500"
+                                            className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-white text-xs font-bold font-mono outline-none focus:border-blue-600"
                                         />
                                     </div>
                                     <div className="sm:col-span-3">
@@ -955,18 +917,34 @@ export default function CustomersPage() {
                                             type="date"
                                             value={row.date}
                                             onChange={(e) => updateRow(row.id, 'date', e.target.value)}
-                                            className="w-full h-9 border border-slate-300 rounded-lg px-1.5 bg-slate-50 focus:bg-white text-[11px] font-bold font-mono outline-none"
+                                            className="w-full h-9 border border-slate-300 rounded-lg px-1.5 bg-white text-[11px] font-bold font-mono outline-none"
                                         />
                                     </div>
                                 </div>
 
-                                {row.bankName === 'أخرى (تحديد يدوي)' && (
-                                    <Input
-                                        value={row.customBankName}
-                                        onChange={(e) => updateRow(row.id, 'customBankName', e.target.value)}
-                                        placeholder="اكتب اسم البنك يدوياً..."
-                                        className="h-8 text-xs font-bold bg-white"
-                                    />
+                                {row.destinationType === 'SUPPLIER' && (
+                                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-2 space-y-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-1">
+                                            <label className="text-[10px] font-bold text-indigo-950">
+                                                المورد المستفيد من التحويل المباشر *:
+                                            </label>
+                                            <span className="text-[9.5px] font-semibold text-indigo-700">
+                                                يُضاف لرصيد العميل ويُقيد تلقائياً بحساب المورد
+                                            </span>
+                                        </div>
+                                        <select
+                                            value={row.supplierId}
+                                            onChange={(e) => updateRow(row.id, 'supplierId', e.target.value)}
+                                            className="w-full h-9 text-xs font-bold px-2 bg-white border border-indigo-300 focus:border-indigo-600 rounded-lg outline-none text-indigo-950"
+                                        >
+                                            <option value="">-- اختر المورد / المصنع المحوَّل لحسابه --</option>
+                                            {suppliers.map(sup => (
+                                                <option key={sup.id} value={sup.id}>
+                                                    {sup.name}{sup.company ? ` (${sup.company})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
                                 )}
 
                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
@@ -1091,7 +1069,7 @@ export default function CustomersPage() {
                             onClick={() => {
                                 const today = getTodaySudanStr()
                                 setFormData(createEmptyAddForm())
-                                setInitTransfers([createTransferRow(today)])
+                                setInitTransfers([createTransferRow(today, defaultBranchBank)])
                                 setInitChecks({})
                                 setShowAddModal(true)
                             }}

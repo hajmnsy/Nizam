@@ -264,7 +264,7 @@ export default function TreasuryAndAuditPage() {
                             <span className="text-xs font-sans font-normal text-slate-400">ج.س</span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1.5">
-                            وارد كاش ({(data?.today?.cashIn || 0).toLocaleString('en-US')}) - منصرفات ({(data?.today?.expensesOut || 0).toLocaleString('en-US')})
+                            وارد كاش ({(data?.today?.cashIn || 0).toLocaleString('en-US')}) - منصرف كاش ({(data?.today?.cashExpensesOut ?? data?.today?.expensesOut ?? 0).toLocaleString('en-US')})
                             {data?.today?.todayCashTransfersNet ? ` • تحويلات (${data.today.todayCashTransfersNet > 0 ? '+' : ''}${data.today.todayCashTransfersNet.toLocaleString('en-US')})` : ''}
                         </p>
                     </Card>
@@ -533,9 +533,140 @@ export default function TreasuryAndAuditPage() {
                     </div>
                 )}
 
-                {/* TAB 2: SHIFT CLOSE */}
+                {/* TAB 2: SHIFT CLOSE + 30-SECOND 5-BANK RECONCILIATION */}
                 {activeTab === 'SHIFT' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="space-y-5">
+                        {/* Fast 30-Second All-Channels & 5-Company-Banks Daily Reconciliation Summary */}
+                        <Card className="p-0 overflow-hidden border-t-2 border-t-blue-700">
+                            <div className="px-5 py-3.5 border-b border-gray-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Landmark size={16} className="text-blue-700" />
+                                    <div>
+                                        <h2 className="text-sm font-bold text-slate-900">
+                                            ملخص مطابقة اليومية السريع — البنوك الخمسة وكافة القنوات
+                                        </h2>
+                                        <p className="text-[11px] text-slate-500">
+                                            تاريخ اليوم ({data?.today?.date || '—'}) · مراجعة فورية قبل اعتماد تقفيل الوردية
+                                        </p>
+                                    </div>
+                                </div>
+                                <Button variant="secondary" size="sm" onClick={loadData}>
+                                    <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                                    <span>تحديث الأرقام</span>
+                                </Button>
+                            </div>
+
+                            {/* Channel Summary Strip (Cash | Company Banks | Customer Balance | Supplier Direct) */}
+                            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 border-b border-gray-100">
+                                <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                                    <span className="text-[11px] font-semibold text-emerald-900 block">
+                                        صافي الكاش المتوقع بالدرج
+                                    </span>
+                                    <div className="font-mono font-bold text-lg text-emerald-800 tabular-nums mt-0.5">
+                                        {expectedCash.toLocaleString('en-US')}{' '}
+                                        <span className="text-[10px] font-sans font-normal">ج.س</span>
+                                    </div>
+                                    <span className="text-[10px] text-emerald-800/80 block mt-0.5">
+                                        مبيعات ({(data?.today?.cashSales || 0).toLocaleString('en-US')}) + إيداعات ({(data?.today?.cashDeposits || 0).toLocaleString('en-US')}) − منصرف كاش ({(data?.today?.cashExpensesOut || 0).toLocaleString('en-US')})
+                                    </span>
+                                </div>
+
+                                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200">
+                                    <span className="text-[11px] font-semibold text-blue-900 block">
+                                        تحصيلات البنوك الخمسة اليوم
+                                    </span>
+                                    <div className="font-mono font-bold text-lg text-blue-800 tabular-nums mt-0.5">
+                                        {(data?.today?.bankIn || 0).toLocaleString('en-US')}{' '}
+                                        <span className="text-[10px] font-sans font-normal">ج.س</span>
+                                    </div>
+                                    <span className="text-[10px] text-blue-800/80 block mt-0.5">
+                                        منصرفات بنكية اليوم: {(data?.today?.bankExpensesOut || 0).toLocaleString('en-US')} ج.س
+                                    </span>
+                                </div>
+
+                                <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-200">
+                                    <span className="text-[11px] font-semibold text-teal-900 block">
+                                        خصم من أرصدة العملاء اليوم
+                                    </span>
+                                    <div className="font-mono font-bold text-lg text-teal-800 tabular-nums mt-0.5">
+                                        {(data?.today?.customerBalanceDeductions || 0).toLocaleString('en-US')}{' '}
+                                        <span className="text-[10px] font-sans font-normal">ج.س</span>
+                                    </div>
+                                    <span className="text-[10px] text-teal-800/80 block mt-0.5">
+                                        قيد غير نقدي (لا يدخل درج الخزينة){(data?.today?.autoSurplusTransferred || 0) > 0 ? ` · فائض مرحّل +${data.today.autoSurplusTransferred.toLocaleString('en-US')}` : ''}
+                                    </span>
+                                </div>
+
+                                <div className="p-3 rounded-lg bg-indigo-50/70 border border-indigo-200">
+                                    <span className="text-[11px] font-semibold text-indigo-900 block">
+                                        تحويلات مباشرة لموردين اليوم
+                                    </span>
+                                    <div className="font-mono font-bold text-lg text-indigo-800 tabular-nums mt-0.5">
+                                        {(data?.today?.supplierDirectTransfers || 0).toLocaleString('en-US')}{' '}
+                                        <span className="text-[10px] font-sans font-normal">ج.س</span>
+                                    </div>
+                                    <span className="text-[10px] text-indigo-800/80 block mt-0.5">
+                                        تُقيّد بحساب المورد مباشرة (لا تدخل بنوك الشركة)
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* 5 Company Banks Breakdown Table */}
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-right border-collapse text-xs">
+                                    <thead className="bg-slate-50 border-b border-gray-200 text-[11px] font-semibold text-slate-600">
+                                        <tr>
+                                            <th className="py-2 px-4">الحساب البنكي (بنوك الشركة الخمسة)</th>
+                                            <th className="py-2 px-3 text-center">إشعارات اليوم</th>
+                                            <th className="py-2 px-3 text-center">وارد اليوم (+)</th>
+                                            <th className="py-2 px-3 text-center">صادر / منصرف اليوم (−)</th>
+                                            <th className="py-2 px-3 text-center">صافي اليوم</th>
+                                            <th className="py-2 px-4 text-left">الرصيد الإجمالي الحالي</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {(data?.companyBanksToday || []).map((bank: any) => (
+                                            <tr key={bank.key} className="hover:bg-slate-50/60">
+                                                <td className="py-2.5 px-4 font-bold text-slate-900 flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+                                                    <span>{bank.name}</span>
+                                                </td>
+                                                <td className="py-2.5 px-3 text-center font-mono text-slate-600 tabular-nums">
+                                                    {bank.receiptsCount}
+                                                </td>
+                                                <td className="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700 tabular-nums">
+                                                    +{Number(bank.todayIn || 0).toLocaleString('en-US')}
+                                                </td>
+                                                <td className="py-2.5 px-3 text-center font-mono font-semibold text-rose-700 tabular-nums">
+                                                    -{Number(bank.todayOut || 0).toLocaleString('en-US')}
+                                                </td>
+                                                <td className="py-2.5 px-3 text-center font-mono font-bold tabular-nums">
+                                                    <span
+                                                        dir="ltr"
+                                                        className={
+                                                            bank.todayNet > 0
+                                                                ? 'text-emerald-700'
+                                                                : bank.todayNet < 0
+                                                                ? 'text-rose-700'
+                                                                : 'text-slate-400'
+                                                        }
+                                                    >
+                                                        {bank.todayNet > 0 ? '+' : ''}
+                                                        {Number(bank.todayNet || 0).toLocaleString('en-US')}
+                                                    </span>
+                                                </td>
+                                                <td className="py-2.5 px-4 text-left font-mono font-bold text-slate-900 tabular-nums">
+                                                    {Number(bank.currentBalance || 0).toLocaleString('en-US')}{' '}
+                                                    <span className="text-[10px] font-sans font-normal text-slate-400">ج.س</span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </Card>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <Card className="p-6 space-y-4">
                             <div className="flex items-center gap-2.5 border-b border-gray-100 pb-3">
                                 <div className="p-2 rounded-lg bg-blue-50 text-blue-700">
@@ -651,6 +782,7 @@ export default function TreasuryAndAuditPage() {
                                 </div>
                             </Card>
                         </div>
+                        </div>
                     </div>
                 )}
 
@@ -758,9 +890,14 @@ export default function TreasuryAndAuditPage() {
                                                 onChange={e => setAccForm(p => ({ ...p, bankKey: e.target.value }))}
                                                 className="w-full border border-gray-200 rounded-lg px-3 py-2 outline-none focus:border-blue-600 bg-white"
                                             >
-                                                <option value="BOK">بنك الخرطوم (بنكك)</option>
-                                                <option value="FAISAL">بنك فيصل (فوري)</option>
-                                                <option value="OMDURMAN">أم درمان (أوكاش)</option>
+                                                <option value="BANK_SOUQ">بنك السوق</option>
+                                                <option value="BANK_GHABAT">بنك الغابات</option>
+                                                <option value="BANK_MANTIGA">بنك المنطقة</option>
+                                                <option value="BANK_MANAGER">بنك المدير</option>
+                                                <option value="BANK_RESERVE">بنك احتياطي</option>
+                                                <option value="BOK">بنك الخرطوم (سابق)</option>
+                                                <option value="FAISAL">بنك فيصل (سابق)</option>
+                                                <option value="OMDURMAN">أم درمان (سابق)</option>
                                                 <option value="OTHER">بنك آخر</option>
                                             </select>
                                         </div>

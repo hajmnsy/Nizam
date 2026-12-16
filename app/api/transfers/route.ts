@@ -189,6 +189,7 @@ export async function POST(request: Request) {
                         description: `أجرة ترحيل وعتالة تحويل مخزني TR-#${transferNumber} (${fromBranch.name} ⬅️ ${toBranch.name})${driverLabel}${vehicleLabel}${refLabel}`,
                         amount: transportCost,
                         paymentMethod,
+                        bankName: paymentMethod === 'BANK' ? bankName : null,
                         category: 'عتالة وترحيل',
                         date: transferDate,
                         createdById: auth?.userId ?? null,

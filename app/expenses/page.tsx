@@ -1,11 +1,23 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
-import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
-import { Trash2, Plus, Wallet, Receipt, Calendar as CalendarIcon, Filter, Tag, Package, ChevronRight, ChevronLeft, Pencil } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import {
+    Trash2,
+    Plus,
+    Receipt,
+    Calendar as CalendarIcon,
+    ChevronRight,
+    ChevronLeft,
+    Pencil,
+    Banknote,
+    Landmark,
+    X,
+    Loader2
+} from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
+import { COMPANY_BANKS, getDefaultCompanyBankFromCookie } from '@/lib/companyBanks'
 
 interface Expense {
     id: number
@@ -14,14 +26,11 @@ interface Expense {
     date: string
     category: string
     paymentMethod?: string | null
+    bankName?: string | null
     employeeId?: number | null
-    employee?: {
-        name: string
-    }
+    employee?: { name: string }
     supplierId?: number | null
-    supplier?: {
-        name: string
-    }
+    supplier?: { name: string }
 }
 
 interface Employee {
@@ -38,47 +47,35 @@ interface Supplier {
 }
 
 const CATEGORIES = [
-    { id: 'سداد موردين', label: 'سداد موردين', color: 'bg-indigo-100 text-indigo-800 font-bold border border-indigo-200' },
-    { id: 'توريدات', label: 'توريدات', color: 'bg-emerald-100 text-emerald-700' },
-    { id: 'مشتريات', label: 'مشتريات', color: 'bg-teal-100 text-teal-700' },
-    { id: 'عتالة وترحيل', label: 'عتالة وترحيل', color: 'bg-blue-100 text-blue-700' },
-    { id: 'النثريات', label: 'النثريات', color: 'bg-amber-100 text-amber-800 font-bold border border-amber-200' },
-    { id: 'عام', label: 'عام', color: 'bg-indigo-100 text-indigo-600' },
-    { id: 'الفطور', label: 'الفطور', color: 'bg-rose-100 text-rose-700' },
-    { id: 'صدقة', label: 'صدقة', color: 'bg-purple-100 text-purple-700' },
-    { id: 'الرواتب', label: 'الرواتب', color: 'bg-indigo-100 text-indigo-700' },
-    { id: 'سعر الصرف', label: 'سعر الصرف', color: 'bg-amber-100 text-amber-700' },
+    { id: 'سداد موردين', label: 'سداد موردين', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+    { id: 'توريدات', label: 'توريدات', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { id: 'مشتريات', label: 'مشتريات', color: 'bg-teal-50 text-teal-700 border-teal-200' },
+    { id: 'عتالة وترحيل', label: 'عتالة وترحيل', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+    { id: 'النثريات', label: 'النثريات', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+    { id: 'عام', label: 'عام', color: 'bg-slate-100 text-slate-700 border-slate-200' },
+    { id: 'الفطور', label: 'الفطور', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+    { id: 'صدقة', label: 'صدقة', color: 'bg-purple-50 text-purple-700 border-purple-200' },
+    { id: 'الرواتب', label: 'الرواتب', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
 ]
 
-export default function ExpensesPage() {
-    const getTodayLocal = () => {
-        const d = new Date()
-        const offset = d.getTimezoneOffset()
-        const local = new Date(d.getTime() - (offset * 60 * 1000))
-        return local.toISOString().split('T')[0]
-    }
+function getTodaySudanStr() {
+    return new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
+}
 
-    const [date, setDate] = useState(getTodayLocal())
+export default function ExpensesPage() {
+    const [date, setDate] = useState(getTodaySudanStr())
     const [expenses, setExpenses] = useState<Expense[]>([])
     const [loading, setLoading] = useState(true)
+    const [defaultBranchBank, setDefaultBranchBank] = useState<string>('بنك السوق')
 
-    const changeDateByDays = (days: number) => {
-        if (!date) {
-            setDate(getTodayLocal());
-            return;
-        }
-        const currentDate = new Date(date);
-        currentDate.setDate(currentDate.getDate() + days);
-        const newDateStr = currentDate.toISOString().split('T')[0];
-        setDate(newDateStr);
-    }
     const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null)
     const [newExpense, setNewExpense] = useState({
         description: '',
         amount: '',
-        date: getTodayLocal(),
+        date: getTodaySudanStr(),
         category: 'سداد موردين',
-        paymentMethod: 'CASH',
+        paymentMethod: 'CASH' as 'CASH' | 'BANK',
+        bankName: 'بنك السوق',
         employeeId: '',
         supplierId: ''
     })
@@ -87,41 +84,38 @@ export default function ExpensesPage() {
     const [employees, setEmployees] = useState<Employee[]>([])
     const [suppliers, setSuppliers] = useState<Supplier[]>([])
 
+    const changeDateByDays = (days: number) => {
+        const base = date ? new Date(date) : new Date()
+        base.setDate(base.getDate() + days)
+        setDate(base.toISOString().split('T')[0])
+    }
+
     const startEdit = (expense: Expense) => {
         setEditingExpenseId(expense.id)
         setNewExpense({
             description: expense.description,
-            amount: expense.amount.toString(),
+            amount: String(expense.amount),
             date: new Date(expense.date).toISOString().split('T')[0],
             category: expense.category,
             paymentMethod: expense.paymentMethod === 'BANK' ? 'BANK' : 'CASH',
-            employeeId: expense.employeeId ? expense.employeeId.toString() : '',
-            supplierId: expense.supplierId ? expense.supplierId.toString() : ''
+            bankName: expense.bankName || defaultBranchBank,
+            employeeId: expense.employeeId ? String(expense.employeeId) : '',
+            supplierId: expense.supplierId ? String(expense.supplierId) : ''
         })
     }
 
-    useEffect(() => {
-        fetchExpenses(date)
-        fetchEmployees()
-        fetchSuppliers()
-    }, [date])
-
-    const fetchEmployees = () => {
-        fetch('/api/employees', { cache: 'no-store' })
-            .then(res => res.json())
-            .then(data => {
-                setEmployees(Array.isArray(data) ? data : [])
-            })
-            .catch(console.error)
-    }
-
-    const fetchSuppliers = () => {
-        fetch('/api/suppliers', { cache: 'no-store' })
-            .then(res => res.json())
-            .then(data => {
-                setSuppliers(Array.isArray(data) ? data : [])
-            })
-            .catch(console.error)
+    const resetForm = (targetDate = date) => {
+        setEditingExpenseId(null)
+        setNewExpense({
+            description: '',
+            amount: '',
+            date: targetDate,
+            category: 'سداد موردين',
+            paymentMethod: 'CASH',
+            bankName: defaultBranchBank,
+            employeeId: '',
+            supplierId: ''
+        })
     }
 
     const fetchExpenses = (selectedDate: string) => {
@@ -132,15 +126,30 @@ export default function ExpensesPage() {
                 setExpenses(Array.isArray(data) ? data : [])
                 setLoading(false)
             })
-            .catch(err => {
-                console.error(err)
-                setLoading(false)
-            })
+            .catch(() => setLoading(false))
     }
+
+    useEffect(() => {
+        Promise.all([
+            fetch('/api/employees', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
+            fetch('/api/suppliers', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
+            fetch('/api/branches', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
+        ]).then(([empData, supData, brData]) => {
+            if (Array.isArray(empData)) setEmployees(empData)
+            if (Array.isArray(supData)) setSuppliers(supData)
+            const resolved = getDefaultCompanyBankFromCookie(Array.isArray(brData) ? brData : [])
+            setDefaultBranchBank(resolved)
+            setNewExpense(prev => ({ ...prev, bankName: resolved }))
+        })
+    }, [])
+
+    useEffect(() => {
+        fetchExpenses(date)
+    }, [date])
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (!newExpense.description || !newExpense.amount) return
+        if (!newExpense.description.trim() || !newExpense.amount) return
 
         setSubmitting(true)
         try {
@@ -150,11 +159,12 @@ export default function ExpensesPage() {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    description: newExpense.description,
+                    description: newExpense.description.trim(),
                     amount: newExpense.amount,
                     date: newExpense.date,
                     category: newExpense.category,
                     paymentMethod: newExpense.paymentMethod,
+                    bankName: newExpense.paymentMethod === 'BANK' ? newExpense.bankName : null,
                     employeeId: newExpense.employeeId || null,
                     supplierId: newExpense.supplierId || null
                 })
@@ -163,26 +173,17 @@ export default function ExpensesPage() {
             if (res.ok) {
                 const savedExpense = await res.json()
                 if (editingExpenseId) {
-                    setExpenses(prev => prev.map(e => e.id === editingExpenseId ? savedExpense : e))
-                    setEditingExpenseId(null)
-                } else {
-                    if (newExpense.date === date) {
-                        setExpenses(prev => [...prev, savedExpense])
-                    }
+                    setExpenses(prev => prev.map(ex => (ex.id === editingExpenseId ? savedExpense : ex)))
+                } else if (newExpense.date === date) {
+                    setExpenses(prev => [...prev, savedExpense])
                 }
-                setNewExpense({
-                    description: '',
-                    amount: '',
-                    date: getTodayLocal(),
-                    category: 'سداد موردين',
-                    paymentMethod: 'CASH',
-                    employeeId: '',
-                    supplierId: ''
-                })
-                fetchSuppliers()
+                resetForm(date)
+            } else {
+                const err = await res.json().catch(() => ({}))
+                alert(err.error || 'تعذر حفظ المنصرف')
             }
-        } catch (error) {
-            console.error(error)
+        } catch {
+            alert('تعذر الاتصال بالخادم')
         } finally {
             setSubmitting(false)
         }
@@ -191,378 +192,524 @@ export default function ExpensesPage() {
     const handleDelete = async (id: number) => {
         if (!confirm('هل أنت متأكد من حذف هذا المصروف؟')) return
         try {
-            await fetch(`/api/expenses/${id}`, { method: 'DELETE' })
-            setExpenses(prev => prev.filter(e => e.id !== id))
+            const res = await fetch(`/api/expenses/${id}`, { method: 'DELETE' })
+            if (res.ok) setExpenses(prev => prev.filter(e => e.id !== id))
         } catch (error) {
             console.error(error)
         }
     }
 
-    const filteredExpenses = selectedCategory === 'all'
-        ? expenses
-        : expenses.filter(e => e.category === selectedCategory)
+    const filteredExpenses = useMemo(
+        () =>
+            selectedCategory === 'all'
+                ? expenses
+                : expenses.filter(e => e.category === selectedCategory),
+        [expenses, selectedCategory]
+    )
 
-    // Exclude Exchange Rate from total expenses sum so it doesn't inflate the budget
-    const totalExpenses = filteredExpenses
-        .filter(e => e.category !== 'سعر الصرف')
-        .reduce((sum, e) => sum + e.amount, 0)
+    const { totalExpenses, cashExpenses, bankExpenses } = useMemo(() => {
+        const clean = filteredExpenses.filter(e => e.category !== 'سعر الصرف')
+        const cash = clean
+            .filter(e => e.paymentMethod !== 'BANK')
+            .reduce((s, e) => s + Number(e.amount || 0), 0)
+        const bank = clean
+            .filter(e => e.paymentMethod === 'BANK')
+            .reduce((s, e) => s + Number(e.amount || 0), 0)
+        return { totalExpenses: cash + bank, cashExpenses: cash, bankExpenses: bank }
+    }, [filteredExpenses])
 
-    const getCategoryColor = (cat: string) => {
-        return CATEGORIES.find(c => c.id === cat)?.color || 'bg-gray-100 text-gray-600'
-    }
-
-    if (loading) return <div className="p-8 text-center text-gray-500">جاري التحميل...</div>
+    const getCategoryStyle = (cat: string) =>
+        CATEGORIES.find(c => c.id === cat)?.color || 'bg-slate-100 text-slate-700 border-slate-200'
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
+        <main className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f6f8fa] flex flex-col">
             <Navbar />
-            <div className="container mx-auto p-4 max-w-6xl animate-fade-in-up">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-                    <div>
-                        <h1 className="text-3xl font-black text-slate-800 flex items-center gap-2">
-                            <Wallet className="text-red-500" />
-                            إدارة المصروفات
-                        </h1>
-                        <p className="text-gray-500 mt-1">تتبع النفقات حسب التاريخ والتصنيف لمراقبة الميزانية</p>
+
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2.5 sm:px-4 py-2.5 gap-2.5">
+                {/* 1. ULTRA-SLIM TOP HEADER BAR */}
+                <section className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3">
+                        <div>
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                                المنصرفات اليومية
+                            </h1>
+                            <p className="text-[11px] text-slate-500">
+                                تسجيل مباشر ومرتبط بالخزينة والبنوك الخمسة
+                            </p>
+                        </div>
+
+                        {/* Compact Live Totals Strip */}
+                        <div className="hidden md:flex items-center gap-2 pr-3 border-r border-gray-200 text-xs">
+                            <div className="px-2.5 py-1 rounded-lg bg-slate-50 border border-gray-200">
+                                <span className="text-[10px] text-slate-500 ml-1">الإجمالي:</span>
+                                <span className="font-mono font-bold text-slate-900 tabular-nums">
+                                    {totalExpenses.toLocaleString('en-US')} ج.س
+                                </span>
+                            </div>
+                            <div className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200">
+                                <span className="text-[10px] text-emerald-800 ml-1">كاش:</span>
+                                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                                    {cashExpenses.toLocaleString('en-US')}
+                                </span>
+                            </div>
+                            <div className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200">
+                                <span className="text-[10px] text-blue-800 ml-1">بنوك:</span>
+                                <span className="font-mono font-bold text-blue-700 tabular-nums">
+                                    {bankExpenses.toLocaleString('en-US')}
+                                </span>
+                            </div>
+                        </div>
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-3 items-end sm:items-center">
-                        <div className="flex items-center bg-white rounded-lg border shadow-sm overflow-hidden">
+
+                    <div className="flex items-center gap-2">
+                        <div className="flex items-center bg-white rounded-lg border border-gray-300 overflow-hidden h-8">
                             <button
+                                type="button"
                                 onClick={() => changeDateByDays(1)}
-                                className="p-2 text-gray-500 hover:bg-gray-100 transition-colors border-l"
-                                title="اليوم التالى"
+                                className="px-2 h-full text-slate-500 hover:bg-slate-100 border-l border-gray-200 transition-colors"
+                                title="اليوم التالي"
                             >
-                                <ChevronRight size={18} />
+                                <ChevronRight size={15} />
                             </button>
-                            
-                            <div className="flex items-center gap-2 px-3 py-2">
-                                <CalendarIcon size={18} className="text-gray-400" />
+                            <div className="flex items-center gap-1.5 px-2.5">
+                                <CalendarIcon size={13} className="text-slate-400" />
                                 <input
                                     type="date"
                                     value={date}
-                                    onChange={(e) => setDate(e.target.value)}
-                                    className="bg-transparent border-none outline-none font-bold text-slate-700 w-32"
+                                    onChange={e => setDate(e.target.value)}
+                                    className="bg-transparent border-none outline-none font-mono font-bold text-xs text-slate-800 w-28"
                                 />
                             </div>
-
                             <button
+                                type="button"
                                 onClick={() => changeDateByDays(-1)}
-                                className="p-2 text-gray-500 hover:bg-gray-100 transition-colors border-r"
+                                className="px-2 h-full text-slate-500 hover:bg-slate-100 border-r border-gray-200 transition-colors"
                                 title="اليوم السابق"
                             >
-                                <ChevronLeft size={18} />
+                                <ChevronLeft size={15} />
                             </button>
                         </div>
-                        <Link href="/expenses/report">
-                            <Button className="bg-slate-800 hover:bg-slate-900 text-white flex items-center gap-2 h-full py-2">
-                                <Receipt size={18} />
-                                استخراج تقرير مفصل
-                            </Button>
+
+                        <Link
+                            href="/expenses/report"
+                            className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                        >
+                            <Receipt size={13} />
+                            <span>تقرير مفصل</span>
                         </Link>
                     </div>
-                </div>
+                </section>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Add Form */}
-                    <Card className="lg:col-span-1 h-fit sticky top-4">
-                        <h2 className="font-bold mb-4 flex items-center gap-2">
-                            <Plus className="text-blue-500" size={20} />
-                            {editingExpenseId ? 'تعديل المصروف' : 'تسجيل مصروف جديد'}
-                        </h2>
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            <div>
-                                <label className="text-sm font-bold text-gray-700 block mb-1">الوصف</label>
-                                <input
-                                    type="text"
-                                    className="w-full border p-2 rounded-lg"
-                                    placeholder="مثال: فاتورة كهرباء"
-                                    value={newExpense.description}
-                                    onChange={e => setNewExpense({ ...newExpense, description: e.target.value })}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <label className="text-sm font-bold text-gray-700 block mb-1">المبلغ</label>
-                                <input
-                                    type="number"
-                                    className="w-full border p-2 rounded-lg"
-                                    placeholder="0.00"
-                                    value={newExpense.amount}
-                                    onChange={e => setNewExpense({ ...newExpense, amount: e.target.value })}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <label className="text-sm font-bold text-gray-700 block mb-1">التصنيف</label>
-                                <select
-                                    className="w-full border p-2 rounded-lg bg-white"
-                                    value={newExpense.category}
-                                    onChange={e => {
-                                        const nextCat = e.target.value
-                                        setNewExpense({ 
-                                            ...newExpense, 
-                                            category: nextCat,
-                                            employeeId: (nextCat !== 'الرواتب' && nextCat !== 'النثريات') ? '' : newExpense.employeeId,
-                                            supplierId: nextCat !== 'سداد موردين' ? '' : newExpense.supplierId
-                                        })
-                                    }}
+                {/* 2. MAIN WORKSPACE: Compact Entry Voucher (Right) + Clean Accounting Table (Left) */}
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                    {/* Entry Form Card (4 cols) */}
+                    <section className="lg:col-span-4 bg-white border border-gray-200 rounded-xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col overflow-y-auto">
+                        <div className="flex items-center justify-between pb-2 mb-3 border-b border-gray-100">
+                            <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <Plus size={14} className="text-blue-700" />
+                                <span>{editingExpenseId ? 'تعديل منصرف' : 'قيد منصرف جديد'}</span>
+                            </h2>
+                            {editingExpenseId && (
+                                <button
+                                    type="button"
+                                    onClick={() => resetForm(date)}
+                                    className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 flex items-center gap-0.5"
                                 >
-                                    {CATEGORIES.map(cat => (
-                                        <option key={cat.id} value={cat.id}>{cat.label}</option>
-                                    ))}
-                                </select>
-                            </div>
+                                    <X size={13} />
+                                    <span>إلغاء التعديل</span>
+                                </button>
+                            )}
+                        </div>
 
-                            {newExpense.category === 'النثريات' && (
-                                <div className="animate-fade-in-up bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5">
-                                    <div className="text-[11px] font-bold text-amber-900">
-                                        نثريات سائقي العربات أو أوفرتايم وحوافز الموظفين (لا تُخصم من الراتب الشهري):
-                                    </div>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {[
-                                            { label: 'أوفرتايم موظف', prefix: 'أوفرتايم (عمل إضافي)' },
-                                            { label: 'حافز / مكافأة موظف', prefix: 'حافز / مكافأة' },
-                                            { label: 'نثرية سائق عربة', prefix: 'نثرية سائق عربة' }
-                                        ].map(preset => (
-                                            <button
-                                                key={preset.prefix}
-                                                type="button"
-                                                onClick={() => {
-                                                    const emp = employees.find(em => em.id.toString() === newExpense.employeeId)
-                                                    const isDriver = preset.prefix.includes('سائق')
-                                                    setNewExpense(prev => ({
-                                                        ...prev,
-                                                        employeeId: isDriver ? '' : prev.employeeId,
-                                                        description: !isDriver && emp ? `${preset.prefix} — ${emp.name}` : preset.prefix
-                                                    }))
-                                                }}
-                                                className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-[11px] font-bold transition-colors"
-                                            >
-                                                {preset.label}
-                                            </button>
-                                        ))}
-                                    </div>
+                        <form onSubmit={handleSubmit} className="space-y-2.5 text-xs flex-1 flex flex-col justify-between">
+                            <div className="space-y-2.5">
+                                <div className="grid grid-cols-2 gap-2">
                                     <div>
-                                        <label className="text-xs font-bold text-amber-900 block mb-1">
-                                            ربط بموظف (اختياري — للأوفرتايم والحوافز)
+                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                            التصنيف
                                         </label>
                                         <select
-                                            className="w-full border border-amber-300 p-2 rounded-lg bg-white focus:border-amber-500 outline-none font-bold text-xs"
-                                            value={newExpense.employeeId}
+                                            className="w-full h-8 px-2 rounded-lg border border-gray-300 bg-white font-semibold text-slate-800 outline-none focus:border-blue-600"
+                                            value={newExpense.category}
                                             onChange={e => {
-                                                const empId = e.target.value
-                                                const emp = employees.find(em => em.id.toString() === empId)
-                                                setNewExpense(prev => ({
-                                                    ...prev,
-                                                    employeeId: empId,
-                                                    description: emp && (!prev.description.trim() || prev.description.startsWith('أوفرتايم') || prev.description.startsWith('حافز'))
-                                                        ? `${prev.description.split(' — ')[0] || 'أوفرتايم / حافز'} — ${emp.name}`
-                                                        : prev.description
-                                                }))
+                                                const nextCat = e.target.value
+                                                setNewExpense({
+                                                    ...newExpense,
+                                                    category: nextCat,
+                                                    employeeId:
+                                                        nextCat !== 'الرواتب' && nextCat !== 'النثريات'
+                                                            ? ''
+                                                            : newExpense.employeeId,
+                                                    supplierId:
+                                                        nextCat !== 'سداد موردين' ? '' : newExpense.supplierId
+                                                })
                                             }}
                                         >
-                                            <option value="">-- بدون موظف (مثال: نثرية سائق عربة) --</option>
-                                            {employees.map(emp => (
-                                                <option key={emp.id} value={emp.id}>{emp.name}</option>
+                                            {CATEGORIES.map(cat => (
+                                                <option key={cat.id} value={cat.id}>
+                                                    {cat.label}
+                                                </option>
                                             ))}
                                         </select>
                                     </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                            التاريخ
+                                        </label>
+                                        <input
+                                            type="date"
+                                            className="w-full h-8 px-2 rounded-lg border border-gray-300 bg-white font-mono text-[11px] font-semibold outline-none focus:border-blue-600"
+                                            value={newExpense.date}
+                                            onChange={e => setNewExpense({ ...newExpense, date: e.target.value })}
+                                            required
+                                        />
+                                    </div>
                                 </div>
-                            )}
 
-                            {newExpense.category === 'الرواتب' && (
-                                <div className="animate-fade-in-up">
-                                    <label className="text-sm font-bold text-indigo-700 block mb-1">صرف للموظف (سلفة/راتب)</label>
-                                    <select
-                                        className="w-full border-2 border-indigo-200 p-2 rounded-lg bg-indigo-50 focus:border-indigo-500 outline-none font-bold text-xs"
-                                        value={newExpense.employeeId}
-                                        onChange={e => setNewExpense({ ...newExpense, employeeId: e.target.value })}
-                                        required
-                                    >
-                                        <option value="">-- اختر الموظف --</option>
-                                        {employees.map(emp => (
-                                            <option key={emp.id} value={emp.id}>{emp.name}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
-
-                            {newExpense.category === 'سداد موردين' && (
-                                <div className="animate-fade-in-up">
-                                    <label className="text-sm font-bold text-indigo-700 block mb-1">اختر المورد (خصم وتصفية حساب)</label>
-                                    <select
-                                        className="w-full border-2 border-indigo-200 p-2 rounded-lg bg-indigo-50 focus:border-indigo-500 outline-none font-bold text-xs"
-                                        value={newExpense.supplierId}
-                                        onChange={e => {
-                                            const id = e.target.value;
-                                            const found = suppliers.find(s => s.id.toString() === id);
-                                            setNewExpense({
-                                                ...newExpense,
-                                                supplierId: id,
-                                                description: found ? `دفعة سداد حساب المورد: ${found.name}` : newExpense.description
-                                            });
-                                        }}
-                                        required
-                                    >
-                                        <option value="">-- اختر المورد --</option>
-                                        {suppliers.map(sup => (
-                                            <option key={sup.id} value={sup.id}>
-                                                {sup.name} {sup.company ? `(${sup.company})` : ''} - مستحق: {sup.remainingBalance?.toLocaleString()} ج.س
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
-                            <div>
-                                <label className="text-sm font-bold text-gray-700 block mb-1">وسيلة الصرف</label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'CASH' })}
-                                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'CASH' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
-                                    >
-                                        نقداً (كاش)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewExpense({ ...newExpense, paymentMethod: 'BANK' })}
-                                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${newExpense.paymentMethod === 'BANK' ? 'bg-blue-600 text-white border-blue-700' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
-                                    >
-                                        تحويل بنكي (بنكك)
-                                    </button>
-                                </div>
-                            </div>
-                            <div>
-                                <label className="text-sm font-bold text-gray-700 block mb-1">التاريخ</label>
-                                <input
-                                    type="date"
-                                    className="w-full border p-2 rounded-lg"
-                                    value={newExpense.date}
-                                    onChange={e => setNewExpense({ ...newExpense, date: e.target.value })}
-                                    required
-                                />
-                            </div>
-                            <div className="flex gap-2">
-                                <Button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800" disabled={submitting}>
-                                    {submitting ? 'جاري الحفظ...' : (editingExpenseId ? 'تحديث المصروف' : 'حفظ المصروف')}
-                                </Button>
-                                {editingExpenseId && (
-                                    <Button 
-                                        type="button" 
-                                        onClick={() => {
-                                            setEditingExpenseId(null)
-                                            setNewExpense({
-                                                description: '',
-                                                amount: '',
-                                                date: date,
-                                                category: 'سداد موردين',
-                                                paymentMethod: 'CASH',
-                                                employeeId: '',
-                                                supplierId: ''
-                                            })
-                                        }} 
-                                        className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4"
-                                    >
-                                        إلغاء
-                                    </Button>
+                                {newExpense.category === 'النثريات' && (
+                                    <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2 space-y-1.5">
+                                        <div className="flex flex-wrap gap-1">
+                                            {[
+                                                { label: 'أوفرتايم موظف', prefix: 'أوفرتايم (عمل إضافي)' },
+                                                { label: 'حافز موظف', prefix: 'حافز / مكافأة' },
+                                                { label: 'نثرية سائق', prefix: 'نثرية سائق عربة' }
+                                            ].map(preset => (
+                                                <button
+                                                    key={preset.prefix}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const emp = employees.find(
+                                                            em => String(em.id) === newExpense.employeeId
+                                                        )
+                                                        const isDriver = preset.prefix.includes('سائق')
+                                                        setNewExpense(prev => ({
+                                                            ...prev,
+                                                            employeeId: isDriver ? '' : prev.employeeId,
+                                                            description:
+                                                                !isDriver && emp
+                                                                    ? `${preset.prefix} — ${emp.name}`
+                                                                    : preset.prefix
+                                                        }))
+                                                    }}
+                                                    className="px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-[10.5px] font-semibold"
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <select
+                                            className="w-full h-8 px-2 rounded-md border border-amber-300 bg-white text-[11px] font-semibold outline-none"
+                                            value={newExpense.employeeId}
+                                            onChange={e => {
+                                                const empId = e.target.value
+                                                const emp = employees.find(em => String(em.id) === empId)
+                                                setNewExpense(prev => ({
+                                                    ...prev,
+                                                    employeeId: empId,
+                                                    description:
+                                                        emp &&
+                                                        (!prev.description.trim() ||
+                                                            prev.description.startsWith('أوفرتايم') ||
+                                                            prev.description.startsWith('حافز'))
+                                                            ? `${prev.description.split(' — ')[0] || 'أوفرتايم / حافز'} — ${emp.name}`
+                                                            : prev.description
+                                                }))
+                                            }}
+                                        >
+                                            <option value="">-- ربط بموظف (اختياري) --</option>
+                                            {employees.map(emp => (
+                                                <option key={emp.id} value={emp.id}>
+                                                    {emp.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
                                 )}
+
+                                {newExpense.category === 'الرواتب' && (
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-indigo-800 mb-1">
+                                            الموظف (سلفة / راتب)
+                                        </label>
+                                        <select
+                                            className="w-full h-8 px-2 rounded-lg border border-indigo-300 bg-indigo-50/40 font-semibold text-xs outline-none"
+                                            value={newExpense.employeeId}
+                                            onChange={e =>
+                                                setNewExpense({ ...newExpense, employeeId: e.target.value })
+                                            }
+                                            required
+                                        >
+                                            <option value="">-- اختر الموظف --</option>
+                                            {employees.map(emp => (
+                                                <option key={emp.id} value={emp.id}>
+                                                    {emp.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                {newExpense.category === 'سداد موردين' && (
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-indigo-800 mb-1">
+                                            المورد المستفيد
+                                        </label>
+                                        <select
+                                            className="w-full h-8 px-2 rounded-lg border border-indigo-300 bg-indigo-50/40 font-semibold text-xs outline-none"
+                                            value={newExpense.supplierId}
+                                            onChange={e => {
+                                                const id = e.target.value
+                                                const found = suppliers.find(s => String(s.id) === id)
+                                                setNewExpense({
+                                                    ...newExpense,
+                                                    supplierId: id,
+                                                    description: found
+                                                        ? `دفعة سداد حساب المورد: ${found.name}`
+                                                        : newExpense.description
+                                                })
+                                            }}
+                                            required
+                                        >
+                                            <option value="">-- اختر المورد --</option>
+                                            {suppliers.map(sup => (
+                                                <option key={sup.id} value={sup.id}>
+                                                    {sup.name} {sup.company ? `(${sup.company})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        البيان / الوصف
+                                    </label>
+                                    <input
+                                        type="text"
+                                        className="w-full h-8 px-2.5 rounded-lg border border-gray-300 bg-white outline-none focus:border-blue-600"
+                                        placeholder="مثال: عتالة، كهرباء، سداد مورد..."
+                                        value={newExpense.description}
+                                        onChange={e =>
+                                            setNewExpense({ ...newExpense, description: e.target.value })
+                                        }
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        المبلغ (ج.س)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        dir="ltr"
+                                        className="w-full h-9 px-3 rounded-lg border border-gray-300 bg-white font-mono font-bold text-sm text-right text-slate-900 tabular-nums outline-none focus:border-blue-600"
+                                        placeholder="0"
+                                        value={newExpense.amount}
+                                        onChange={e => setNewExpense({ ...newExpense, amount: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                {/* Payment Channel + 5 Company Banks Selector */}
+                                <div className="space-y-2 pt-1 border-t border-gray-100">
+                                    <label className="block text-[11px] font-semibold text-slate-600">
+                                        وسيلة الصرف
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setNewExpense({ ...newExpense, paymentMethod: 'CASH' })
+                                            }
+                                            className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors ${
+                                                newExpense.paymentMethod === 'CASH'
+                                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                                    : 'bg-white text-slate-700 border-gray-200 hover:bg-emerald-50'
+                                            }`}
+                                        >
+                                            <Banknote size={13} />
+                                            <span>نقداً (كاش)</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setNewExpense({
+                                                    ...newExpense,
+                                                    paymentMethod: 'BANK',
+                                                    bankName: newExpense.bankName || defaultBranchBank
+                                                })
+                                            }
+                                            className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors ${
+                                                newExpense.paymentMethod === 'BANK'
+                                                    ? 'bg-blue-700 text-white border-blue-700'
+                                                    : 'bg-white text-slate-700 border-gray-200 hover:bg-blue-50'
+                                            }`}
+                                        >
+                                            <Landmark size={13} />
+                                            <span>تحويل بنكي</span>
+                                        </button>
+                                    </div>
+
+                                    {newExpense.paymentMethod === 'BANK' && (
+                                        <div>
+                                            <label className="block text-[10.5px] font-semibold text-blue-900 mb-1">
+                                                البنك المصروف منه (بنوك الشركة الخمسة)
+                                            </label>
+                                            <select
+                                                value={newExpense.bankName}
+                                                onChange={e =>
+                                                    setNewExpense({ ...newExpense, bankName: e.target.value })
+                                                }
+                                                className="w-full h-8 px-2 rounded-lg border border-blue-300 bg-blue-50/40 text-xs font-semibold text-slate-900 outline-none focus:border-blue-600"
+                                            >
+                                                {COMPANY_BANKS.map(b => (
+                                                    <option key={b.key} value={b.name}>
+                                                        {b.name}
+                                                        {b.name === defaultBranchBank ? ' (بنك الفرع)' : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="pt-2">
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    disabled={submitting}
+                                    className="w-full h-9 text-xs font-bold flex items-center justify-center gap-1.5"
+                                >
+                                    {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
+                                    <span>{editingExpenseId ? 'حفظ تعديل المصروف' : 'اعتماد وحفظ المصروف'}</span>
+                                </Button>
                             </div>
                         </form>
-                    </Card>
+                    </section>
 
-                    {/* List & Filters */}
-                    <div className="lg:col-span-2 space-y-6">
-                        {/* Summary & Filter */}
-                        <div className="flex flex-wrap gap-4 items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center gap-2">
-                                <div className="bg-red-50 p-2 rounded-lg text-red-600">
-                                    <Receipt size={24} />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-gray-500 font-bold">إجمالي المصروفات</p>
-                                    <p className="text-xl font-black text-slate-800">{totalExpenses.toLocaleString()} ج.س</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <Filter size={16} className="text-gray-400 shrink-0" />
-                                <div className="flex flex-wrap gap-1">
-                                    <button
-                                        onClick={() => setSelectedCategory('all')}
-                                        className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${selectedCategory === 'all' ? 'bg-slate-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-                                    >
-                                        الكل
-                                    </button>
-                                    {CATEGORIES.map(cat => (
-                                        <button
-                                            key={cat.id}
-                                            onClick={() => setSelectedCategory(cat.id)}
-                                            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${selectedCategory === cat.id ? 'bg-slate-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-                                        >
-                                            {cat.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                    {/* Clean Architectural Expenses Table (8 cols) */}
+                    <section className="lg:col-span-8 bg-white border border-gray-200 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
+                        {/* Category Filter Bar */}
+                        <div className="shrink-0 px-3 py-2 border-b border-gray-100 bg-slate-50/40 flex items-center gap-1.5 overflow-x-auto">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedCategory('all')}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 border transition-colors ${
+                                    selectedCategory === 'all'
+                                        ? 'bg-blue-700 text-white border-blue-700'
+                                        : 'bg-white text-slate-600 border-gray-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                الكل ({expenses.length})
+                            </button>
+                            {CATEGORIES.map(cat => (
+                                <button
+                                    key={cat.id}
+                                    type="button"
+                                    onClick={() => setSelectedCategory(cat.id)}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 border transition-colors ${
+                                        selectedCategory === cat.id
+                                            ? 'bg-blue-700 text-white border-blue-700'
+                                            : 'bg-white text-slate-600 border-gray-200 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    {cat.label}
+                                </button>
+                            ))}
                         </div>
 
-                        {/* List */}
-                        {loading ? (
-                            <div className="p-12 text-center text-gray-500 font-bold">جاري تحميل مصروفات اليوم...</div>
-                        ) : (
-                            <div className="space-y-3">
-                                {filteredExpenses.map(expense => (
-                                    <div key={expense.id} className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow flex justify-between items-center group">
-                                        <div className="flex items-center gap-4">
-                                            <div className={`p-3 rounded-full ${getCategoryColor(expense.category)}`}>
-                                                <Tag size={18} />
-                                            </div>
-                                            <div>
-                                                <h3 className="font-bold text-slate-800">{expense.description}</h3>
-                                                <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
-                                                    <span>{CATEGORIES.find(c => c.id === expense.category)?.label || expense.category}</span>
-                                                    {expense.employee && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span className="font-bold text-indigo-600">الموظف: {expense.employee.name}</span>
-                                                        </>
+                        {/* Table */}
+                        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
+                            {loading ? (
+                                <div className="h-full flex items-center justify-center p-10 text-slate-400 text-xs gap-2">
+                                    <Loader2 size={16} className="animate-spin text-blue-600" />
+                                    <span>جاري تحميل منصرفات اليوم...</span>
+                                </div>
+                            ) : filteredExpenses.length === 0 ? (
+                                <div className="h-full flex flex-col items-center justify-center p-10 text-slate-400 text-xs gap-2">
+                                    <Receipt size={32} className="opacity-40" />
+                                    <span className="font-semibold">لا توجد مصروفات مسجلة في تاريخ {date}</span>
+                                </div>
+                            ) : (
+                                <table className="w-full text-right border-collapse min-w-[600px] text-xs">
+                                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-gray-200 text-[11px] font-semibold text-slate-600">
+                                        <tr>
+                                            <th className="py-2 px-3">البيان / الوصف</th>
+                                            <th className="py-2 px-2.5 w-28">التصنيف</th>
+                                            <th className="py-2 px-2.5 w-36">وسيلة الصرف</th>
+                                            <th className="py-2 px-3 text-left w-32">المبلغ (ج.س)</th>
+                                            <th className="py-2 px-2 text-center w-20">إجراء</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {filteredExpenses.map(expense => (
+                                            <tr key={expense.id} className="hover:bg-slate-50/70">
+                                                <td className="py-2 px-3">
+                                                    <div className="font-semibold text-slate-900">
+                                                        {expense.description}
+                                                    </div>
+                                                    {(expense.employee || expense.supplier) && (
+                                                        <div className="text-[10.5px] text-slate-500 mt-0.5">
+                                                            {expense.employee ? `الموظف: ${expense.employee.name}` : ''}
+                                                            {expense.supplier ? `المورد: ${expense.supplier.name}` : ''}
+                                                        </div>
                                                     )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-4">
-                                            <span className="font-bold text-lg text-slate-800">
-                                                {expense.amount.toLocaleString()}
-                                            </span>
-                                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <button
-                                                    onClick={() => startEdit(expense)}
-                                                    className="text-gray-400 hover:text-blue-500 transition-colors"
-                                                    title="تعديل"
-                                                >
-                                                    <Pencil size={18} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(expense.id)}
-                                                    className="text-gray-400 hover:text-red-500 transition-colors"
-                                                    title="حذف"
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                                {filteredExpenses.length === 0 && (
-                                    <div className="text-center py-12 text-gray-400 bg-white rounded-xl border border-dashed border-gray-300">
-                                        <Package size={48} className="mx-auto mb-2 opacity-50" />
-                                        <p className="font-bold">لا توجد مصروفات مسجلة في هذا اليوم</p>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
+                                                </td>
+                                                <td className="py-2 px-2.5">
+                                                    <span
+                                                        className={`inline-block px-2 py-0.5 rounded border text-[10.5px] font-semibold ${getCategoryStyle(
+                                                            expense.category
+                                                        )}`}
+                                                    >
+                                                        {expense.category}
+                                                    </span>
+                                                </td>
+                                                <td className="py-2 px-2.5">
+                                                    {expense.paymentMethod === 'BANK' ? (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10.5px] font-semibold">
+                                                            <Landmark size={11} />
+                                                            <span>{expense.bankName || 'تحويل بنكي'}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-semibold">
+                                                            <Banknote size={11} />
+                                                            <span>نقداً (كاش)</span>
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="py-2 px-3 text-left font-mono font-bold text-slate-900 tabular-nums">
+                                                    {Number(expense.amount || 0).toLocaleString('en-US')}
+                                                </td>
+                                                <td className="py-2 px-2 text-center">
+                                                    <div className="inline-flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => startEdit(expense)}
+                                                            className="p-1.5 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                                                            title="تعديل"
+                                                        >
+                                                            <Pencil size={13} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDelete(expense.id)}
+                                                            className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                                            title="حذف"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                    </section>
                 </div>
             </div>
         </main>

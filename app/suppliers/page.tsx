@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { downloadExcelCsv } from '@/lib/csvExport'
+import { COMPANY_BANKS, getDefaultCompanyBankFromCookie } from '@/lib/companyBanks'
 import {
     Users,
     Plus,
@@ -52,20 +53,7 @@ interface Supplier {
     deposits?: any[]
 }
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك العمال الوطني',
-    'بنك البركة السوداني',
-    'بنك دبي الإسلامي (DIB)',
-    'مصرف أبوظبي الإسلامي (ADIB)',
-    'بنك الإمارات دبي الوطني (ENBD)',
-    'مصرف الشارقة الإسلامي',
-    'أخرى (تحديد يدوي)'
-]
+const POPULAR_BANKS = COMPANY_BANKS.map(b => b.name)
 
 export default function SuppliersPage() {
     const [suppliers, setSuppliers] = useState<Supplier[]>([])
@@ -93,7 +81,7 @@ export default function SuppliersPage() {
         currency: 'USD',
         currencyRate: '1',
         paymentMethod: 'BANK',
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: 'بنك السوق',
         customBankName: '',
         bankRef: '',
         chequeNumber: '',
@@ -220,7 +208,7 @@ export default function SuppliersPage() {
             currency: 'USD',
             currencyRate: '1',
             paymentMethod: 'BANK',
-            bankName: 'بنك الخرطوم (بنكك)',
+            bankName: getDefaultCompanyBankFromCookie(),
             customBankName: '',
             bankRef: '',
             chequeNumber: '',

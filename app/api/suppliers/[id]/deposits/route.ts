@@ -62,6 +62,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
                     amountUSD: normalizedCurrency === 'USD' ? depositVal : null,
                     exchangeRateUsed: normalizedCurrency !== 'SDG' ? rate : null,
                     paymentMethod: normalizedMethod,
+                    bankName: normalizedMethod === 'BANK' ? (bankName?.trim() || null) : null,
                     category: 'سداد موردين',
                     date: depositDate,
                     supplierId,

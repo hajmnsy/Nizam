@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { COMPANY_BANKS, getDefaultCompanyBankFromCookie } from '@/lib/companyBanks'
 import {
     ArrowLeftRight,
     Plus,
@@ -25,13 +26,7 @@ import {
     Banknote
 } from 'lucide-react'
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيلين',
-    'أخرى'
-]
+const POPULAR_BANKS = COMPANY_BANKS.map(b => b.name)
 
 interface TransferFormRow {
     key: number
@@ -122,7 +117,7 @@ export default function StockTransfersPage() {
             setDriverName('')
             setTransportCost('')
             setPaymentMethod('CASH')
-            setBankName(POPULAR_BANKS[0])
+            setBankName(getDefaultCompanyBankFromCookie(branches))
             setBankRef('')
             setRecordAsExpense(true)
             setNotes('تحويل ذكي لتعويض نقص المخزون')
@@ -143,7 +138,7 @@ export default function StockTransfersPage() {
         setDriverName('')
         setTransportCost('')
         setPaymentMethod('CASH')
-        setBankName(POPULAR_BANKS[0])
+        setBankName(getDefaultCompanyBankFromCookie(branches))
         setBankRef('')
         setRecordAsExpense(true)
         setNotes('')
@@ -328,85 +323,88 @@ export default function StockTransfersPage() {
             </div>
 
             <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                {/* Clean Compact Header */}
+                <div className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 flex items-center gap-2.5">
-                            <ArrowLeftRight className="text-indigo-600" size={32} />
-                            التحويل الداخلي بين المخازن
+                        <h1 className="text-base md:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <ArrowLeftRight className="text-blue-700" size={19} />
+                            <span>التحويل الداخلي بين المخازن</span>
                         </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            نقل البضاعة بين مخازن الفروع (فرع السوق، فرع الإشلاق، فرع الغابات) مع ضبط الأرصدة آلياً وطباعة إذن التحويل.
+                        <p className="text-slate-500 text-xs mt-0.5">
+                            نقل البضاعة بين مخازن الفروع مع ضبط الأرصدة وطباعة إذن التحويل وأجرة الترحيل
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link href="/goods-receipts">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <ClipboardCheck size={15} className="text-emerald-600" />
-                                <span>الوارد المستلم</span>
-                            </Button>
+                        <Link
+                            href="/goods-receipts"
+                            className="h-8 px-3 rounded-lg border border-gray-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                        >
+                            <ClipboardCheck size={14} className="text-emerald-600" />
+                            <span>الوارد المستلم</span>
                         </Link>
                         <Button
                             onClick={openNewModal}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            variant="primary"
+                            size="sm"
+                            className="h-8 text-xs font-bold flex items-center gap-1.5"
                         >
-                            <Plus size={17} />
+                            <Plus size={14} />
                             <span>إذن تحويل مخزني جديد</span>
                         </Button>
                     </div>
                 </div>
 
-                {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                    <Card className="p-4 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-slate-500">إجمالي أذونات التحويل</span>
-                            <ArrowLeftRight size={18} className="text-indigo-600" />
+                {/* Compact KPI Strip */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <Card className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                        <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] font-semibold text-slate-500">إجمالي الأذونات</span>
+                            <ArrowLeftRight size={15} className="text-blue-700" />
                         </div>
-                        <div className="text-2xl font-black font-mono text-slate-900">
-                            {(summary.totalTransfers || 0).toLocaleString()}
-                        </div>
-                    </Card>
-
-                    <Card className="p-4 bg-white border border-amber-200 bg-amber-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-amber-800">قيد الطريق (بانتظار الاستلام)</span>
-                            <Clock size={18} className="text-amber-600" />
-                        </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {(summary.inTransitCount || 0).toLocaleString()}
+                        <div className="text-xl font-bold font-mono text-slate-900 tabular-nums">
+                            {(summary.totalTransfers || 0).toLocaleString('en-US')}
                         </div>
                     </Card>
 
-                    <Card className="p-4 bg-white border border-emerald-200 bg-emerald-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-emerald-800">تحويلات مكتملة بالمخازن</span>
-                            <CheckCircle2 size={18} className="text-emerald-600" />
+                    <Card className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                        <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] font-semibold text-slate-500">قيد الطريق</span>
+                            <Clock size={15} className="text-amber-600" />
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary.completedCount || 0).toLocaleString()}
-                        </div>
-                    </Card>
-
-                    <Card className="p-4 bg-white border border-blue-200 bg-blue-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-blue-800">إجمالي القطع المنقولة</span>
-                            <Truck size={18} className="text-blue-600" />
-                        </div>
-                        <div className="text-2xl font-black font-mono text-blue-800">
-                            {(summary.totalUnitsMoved || 0).toLocaleString()}
+                        <div className="text-xl font-bold font-mono text-amber-700 tabular-nums">
+                            {(summary.inTransitCount || 0).toLocaleString('en-US')}
                         </div>
                     </Card>
 
-                    <Card className="p-4 bg-white border border-indigo-200 bg-indigo-50/30 rounded-2xl col-span-2 md:col-span-1">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-indigo-900">أجور الترحيل والعتالة</span>
-                            <Banknote size={18} className="text-indigo-600" />
+                    <Card className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                        <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] font-semibold text-slate-500">مكتملة بالمخازن</span>
+                            <CheckCircle2 size={15} className="text-emerald-600" />
                         </div>
-                        <div className="text-xl font-black font-mono text-indigo-900">
-                            {(summary.totalTransportCostSDG || 0).toLocaleString()}{' '}
-                            <span className="text-[11px] font-sans text-indigo-600">ج.س</span>
+                        <div className="text-xl font-bold font-mono text-emerald-700 tabular-nums">
+                            {(summary.completedCount || 0).toLocaleString('en-US')}
+                        </div>
+                    </Card>
+
+                    <Card className="p-3.5 bg-white border border-gray-200 rounded-xl">
+                        <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] font-semibold text-slate-500">القطع المنقولة</span>
+                            <Truck size={15} className="text-blue-600" />
+                        </div>
+                        <div className="text-xl font-bold font-mono text-blue-700 tabular-nums">
+                            {(summary.totalUnitsMoved || 0).toLocaleString('en-US')}
+                        </div>
+                    </Card>
+
+                    <Card className="p-3.5 bg-white border border-gray-200 rounded-xl col-span-2 md:col-span-1">
+                        <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] font-semibold text-slate-500">أجور الترحيل</span>
+                            <Banknote size={15} className="text-slate-600" />
+                        </div>
+                        <div className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                            {(summary.totalTransportCostSDG || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-[10px] font-sans font-normal text-slate-400">ج.س</span>
                         </div>
                     </Card>
                 </div>

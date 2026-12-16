@@ -246,6 +246,7 @@ export async function POST(request: Request) {
                             description: `عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${p.notes ? ` (${p.notes})` : ''}`,
                             amount: amt,
                             paymentMethod: method,
+                            bankName,
                             category: expenseCategory,
                             date: paidAt,
                             createdById: auth?.userId ?? null,

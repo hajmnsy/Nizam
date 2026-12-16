@@ -38,17 +38,11 @@ import {
     type TruckPaymentCategory,
     type TruckTripStatus
 } from '@/lib/logistics'
+import { COMPANY_BANKS, getDefaultCompanyBankFromCookie } from '@/lib/companyBanks'
 
 const TRUCK_TYPES = ['تريلة (شاحنة كبيرة)', 'دفار', 'قلاب', 'لوري', 'بوكس / دبل كابينة', 'أخرى']
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'أخرى'
-]
+const POPULAR_BANKS = COMPANY_BANKS.map(b => b.name)
 
 interface TruckPayment {
     id: number
@@ -161,7 +155,7 @@ export default function LogisticsPage() {
         initialPaymentAmount: '',
         initialPaymentCategory: 'FREIGHT' as TruckPaymentCategory,
         initialPaymentMethod: 'CASH' as 'CASH' | 'BANK',
-        initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+        initialPaymentBankName: 'بنك السوق',
         initialPaymentBankRef: '',
         initialPaymentPaidAt: toLocalDateTimeInput(),
         initialPaymentNotes: '',
@@ -175,7 +169,7 @@ export default function LogisticsPage() {
         category: 'FREIGHT' as TruckPaymentCategory,
         amount: '',
         paymentMethod: 'CASH' as 'CASH' | 'BANK',
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: 'بنك السوق',
         bankRef: '',
         recipientName: '',
         paidAt: toLocalDateTimeInput(),
@@ -284,7 +278,7 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+            initialPaymentBankName: 'بنك السوق',
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -314,7 +308,7 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+            initialPaymentBankName: 'بنك السوق',
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -425,7 +419,7 @@ export default function LogisticsPage() {
             category: defaultCat,
             amount: '',
             paymentMethod: 'CASH',
-            bankName: 'بنك الخرطوم (بنكك)',
+            bankName: 'بنك السوق',
             bankRef: '',
             recipientName: trip.driverName,
             paidAt: toLocalDateTimeInput(),

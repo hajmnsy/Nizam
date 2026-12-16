@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Navbar from '@/components/Navbar'
+import { getDefaultCompanyBankFromCookie } from '@/lib/companyBanks'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import {
@@ -30,7 +31,7 @@ export default function ScrapInventoryPage() {
         weightTons: '',
         totalAmount: '',
         paymentMethod: 'CASH',
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: 'بنك السوق',
         bankRef: '',
         buyerName: '',
         supplierId: '',
@@ -62,7 +63,7 @@ export default function ScrapInventoryPage() {
             weightTons: prefill?.availableTons ? String(Math.max(0, prefill.availableTons)) : '',
             totalAmount: '',
             paymentMethod: 'CASH',
-            bankName: 'بنك الخرطوم (بنكك)',
+            bankName: getDefaultCompanyBankFromCookie(),
             bankRef: '',
             buyerName: '',
             supplierId: '',

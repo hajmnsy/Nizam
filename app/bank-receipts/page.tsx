@@ -326,10 +326,14 @@ export default function BankReceiptsCenter() {
                                     className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
                                 >
                                     <option value="ALL">كل البنوك</option>
-                                    <option value="BOK">بنك الخرطوم (بنكك)</option>
-                                    <option value="FAISAL">بنك فيصل (فوري)</option>
-                                    <option value="OMDURMAN">أم درمان الوطني (أوكاش)</option>
-                                    <option value="NILE">بنك النيل</option>
+                                    <option value="BANK_SOUQ">بنك السوق</option>
+                                    <option value="BANK_GHABAT">بنك الغابات</option>
+                                    <option value="BANK_MANTIGA">بنك المنطقة</option>
+                                    <option value="BANK_MANAGER">بنك المدير</option>
+                                    <option value="BANK_RESERVE">بنك احتياطي</option>
+                                    <option value="BOK">بنك الخرطوم (سابق)</option>
+                                    <option value="FAISAL">بنك فيصل (سابق)</option>
+                                    <option value="OMDURMAN">أم درمان الوطني (سابق)</option>
                                 </select>
                                 <Button
                                     onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)}

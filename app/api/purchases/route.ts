@@ -43,6 +43,7 @@ export async function POST(request: Request) {
                         amountUSD: currency === 'USD' && currencyRate > 0 ? Number((total / currencyRate).toFixed(2)) : null,
                         exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
                         paymentMethod,
+                        bankName: paymentMethod === 'BANK' ? (json.bankName?.trim() || null) : null,
                         category: 'مشتريات',
                         date: purchaseDate,
                         supplierId,

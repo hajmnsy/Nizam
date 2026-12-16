@@ -68,6 +68,7 @@ export async function POST(
                         amountUSD: currency === 'USD' ? amount : null,
                         exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
                         paymentMethod,
+                        bankName,
                         category: expenseCategory,
                         date: paidAt,
                         createdById: auth?.userId ?? null,

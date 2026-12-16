@@ -110,10 +110,10 @@ export async function computeAccountBalances(activeBranchId: number, includeAllB
         }),
         prisma.expense.findMany({
             where: { category: { not: 'سعر الصرف' } },
-            select: { branchId: true, amount: true, paymentMethod: true, date: true }
+            select: { id: true, branchId: true, amount: true, paymentMethod: true, bankName: true, date: true }
         }),
         prisma.purchase.findMany({
-            select: { branchId: true, total: true, depositDeducted: true, paymentMethod: true, bankName: true, createdAt: true }
+            select: { branchId: true, total: true, depositDeducted: true, paymentMethod: true, bankName: true, expenseId: true, createdAt: true }
         }),
         prisma.bankReceiptRegistry.findMany({
             where: { destinationType: { not: 'SUPPLIER' } },
@@ -128,6 +128,11 @@ export async function computeAccountBalances(activeBranchId: number, includeAllB
     const allTransfersFull = await prisma.treasuryTransfer.findMany({
         select: { fromAccountId: true, toAccountId: true, amount: true, transferDate: true }
     })
+
+    // Avoid double-subtracting expenses that were auto-created by direct-paid Purchases (already tracked via allPurchases)
+    const linkedPurchaseExpenseIds = new Set(
+        allPurchases.map(p => p.expenseId).filter((eid): eid is number => Boolean(eid))
+    )
 
     const enriched = accounts.map(acc => {
         let operationalIn = 0
@@ -172,6 +177,7 @@ export async function computeAccountBalances(activeBranchId: number, includeAllB
                 if (sc.date >= todayStart && sc.date <= todayEnd) todayIn += sc.totalAmount || 0
             }
             for (const e of allExpenses) {
+                if (linkedPurchaseExpenseIds.has(e.id)) continue
                 if (e.paymentMethod !== 'CASH') continue
                 if (targetBranch && e.branchId !== targetBranch) continue
                 operationalOut += e.amount || 0
@@ -208,14 +214,15 @@ export async function computeAccountBalances(activeBranchId: number, includeAllB
                 operationalOut += netPaid
                 if (p.createdAt >= todayStart && p.createdAt <= todayEnd) todayOut += netPaid
             }
-            // Bank expenses without specific bankName attribute to primary BOK account when bankKey === 'BOK'
-            if (accKey === 'BOK') {
-                for (const e of allExpenses) {
-                    if (e.paymentMethod !== 'BANK') continue
-                    if (acc.branchId && e.branchId !== acc.branchId) continue
-                    operationalOut += e.amount || 0
-                    if (e.date >= todayStart && e.date <= todayEnd) todayOut += e.amount || 0
-                }
+            // Route each BANK expense to its exact company bank (legacy expenses without bankName attribute to BOK)
+            for (const e of allExpenses) {
+                if (linkedPurchaseExpenseIds.has(e.id)) continue
+                if (e.paymentMethod !== 'BANK') continue
+                if (acc.branchId && e.branchId !== acc.branchId) continue
+                const expBankKey = e.bankName ? normalizeBankMatch(null, e.bankName) : 'BOK'
+                if (expBankKey !== accKey) continue
+                operationalOut += e.amount || 0
+                if (e.date >= todayStart && e.date <= todayEnd) todayOut += e.amount || 0
             }
         }
 

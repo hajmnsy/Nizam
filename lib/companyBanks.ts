@@ -71,6 +71,23 @@ export function getDefaultCompanyBankForBranch(
     return 'بنك السوق'
 }
 
+export function getDefaultCompanyBankFromCookie(
+    branches?: Array<{ id: number; name?: string | null; code?: string | null }> | null
+): string {
+    if (typeof document === 'undefined') return 'بنك السوق'
+    const parts = `; ${document.cookie}`.split('; active_branch_id=')
+    const rawId = parts.length === 2 ? parts.pop()?.split(';').shift() : null
+    const parsedId = rawId ? parseInt(rawId, 10) : NaN
+    if (!isNaN(parsedId)) {
+        const found = (branches || []).find(b => b.id === parsedId)
+        return getDefaultCompanyBankForBranch(found || { id: parsedId })
+    }
+    if (branches && branches.length > 0) {
+        return getDefaultCompanyBankForBranch(branches[0])
+    }
+    return 'بنك السوق'
+}
+
 export function matchCompanyBankKey(raw?: string | null): string | null {
     if (!raw) return null
     const s = raw.trim().toLowerCase()

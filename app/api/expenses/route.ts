@@ -60,7 +60,8 @@ export async function POST(request: Request) {
             payrollMonth,
             amountUSD,
             exchangeRateUsed,
-            paymentMethod
+            paymentMethod,
+            bankName
         } = json
 
         if (!description || !amount) {
@@ -78,6 +79,7 @@ export async function POST(request: Request) {
                         : null,
                 payrollMonth: payrollMonth ? String(payrollMonth).slice(0, 7) : null,
                 paymentMethod: paymentMethod === 'BANK' ? 'BANK' : 'CASH',
+                bankName: paymentMethod === 'BANK' ? (bankName?.trim() || null) : null,
                 category: category || 'تشغيلية',
                 date: date ? new Date(date) : new Date(),
                 employeeId: employeeId ? parseInt(employeeId) : null,
