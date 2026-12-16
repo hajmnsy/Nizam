@@ -1628,7 +1628,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                             </div>
 
                             {/* Customer Autocomplete + Quick Add */}
-                            <div className="lg:col-span-5 flex items-center gap-1.5" ref={customerDropdownRef}>
+                            <div className="lg:col-span-4 flex items-center gap-1.5" ref={customerDropdownRef}>
                                 {isEditMode && (
                                     <span className="h-8 px-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center shrink-0">
                                         {editMeta?.originalStatus === 'QUOTATION'
@@ -1790,13 +1790,13 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                 )}
                             </div>
 
-                            {/* Currency + Rate + Online Indicator */}
-                            <div className="lg:col-span-3 flex items-center gap-1.5">
+                            {/* Currency + Rate + FX Input Toggle + Online Indicator */}
+                            <div className="lg:col-span-4 flex items-center gap-1.5">
                                 <select
                                     value={currency}
                                     onChange={e => handleCurrencyChange(e.target.value as any)}
                                     title="العملة"
-                                    className="flex-1 h-8 px-2 rounded-lg border border-gray-300 bg-white text-[11px] font-semibold text-slate-800 outline-none focus:border-blue-600"
+                                    className="flex-1 min-w-[96px] h-8 px-2 rounded-lg border border-gray-300 bg-white text-[11px] font-semibold text-slate-800 outline-none focus:border-blue-600"
                                 >
                                     <option value="SDG">جنيه (SDG)</option>
                                     <option value="USD">دولار (USD)</option>
@@ -1810,7 +1810,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                     value={currency === 'SDG' ? '1.00' : currencyRate}
                                     readOnly={currency === 'SDG'}
                                     onChange={e => handleCurrencyRateChange(e.target.value)}
-                                    className={`w-20 h-8 px-2 rounded-lg border text-[11px] font-mono font-bold text-center tabular-nums outline-none ${
+                                    className={`w-[72px] shrink-0 h-8 px-1.5 rounded-lg border text-[11px] font-mono font-bold text-center tabular-nums outline-none ${
                                         currency === 'SDG'
                                             ? 'bg-slate-50 border-gray-200 text-slate-500'
                                             : 'bg-white border-gray-300 text-slate-900 focus:border-blue-600'
@@ -1821,7 +1821,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                         type="button"
                                         onClick={toggleInputInForeign}
                                         title="تبديل لغة إدخال الأسعار والدفعات بين العملة الأجنبية والجنيه"
-                                        className={`h-8 px-2 rounded-lg border text-[10.5px] font-bold shrink-0 transition-colors ${
+                                        className={`h-8 px-2.5 rounded-lg border text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                                             useForeignInputs
                                                 ? 'bg-blue-700 text-white border-blue-700'
                                                 : 'bg-slate-50 text-slate-700 border-gray-300 hover:bg-blue-50 hover:text-blue-700'
