@@ -2175,7 +2175,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                     <button
                                                         type="button"
                                                         onClick={() => removeRow(row.rowId)}
-                                                        className="p-1 rounded text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                                         title="حذف السطر"
                                                     >
                                                         <Trash2 size={13} />
@@ -2614,7 +2614,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                                             <button
                                                                 type="button"
                                                                 onClick={() => removeBankRow(tr.id)}
-                                                                className="p-1 rounded text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                                                 title="حذف الإشعار"
                                                             >
                                                                 <Trash2 size={12} />

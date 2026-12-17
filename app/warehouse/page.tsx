@@ -284,134 +284,105 @@ export default function WarehouseDashboard() {
     return (
         <main className="min-h-screen bg-[#f6f8fa] text-slate-900 pb-12">
             <Navbar />
-            <div className="container mx-auto p-3 sm:p-6 max-w-7xl">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3">
+                {/* Unified Compact Header Bar */}
+                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2.5">
-                            <Package className="text-blue-600" size={28} />
-                            إدارة وعمليات المخزن (الأرصدة والتسليمات)
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                            <Package className="text-blue-700" size={18} />
+                            <span>عمليات المخزن والتسليم</span>
+                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold">
+                                تسليمات اليوم: {kpi.deliveredTodayCount}
+                            </span>
                         </h1>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                            تتبع البضاعة الموجودة فعلياً بأرضية المخزن، البضاعة المباعة بانتظار استلام أصحابها، والرصيد المتاح للبيع.
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                            متابعة البضاعة بأرضية المخزن، الفواتير بانتظار الاستلام، والرصيد المتاح للبيع
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             onClick={() => setScannerOpen(true)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-black text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-md"
+                            variant="primary"
+                            size="sm"
+                            className="h-8 text-xs font-bold"
                         >
-                            <QrCode size={16} />
-                            <span>مسح باركود الفاتورة (كاميرا / صورة)</span>
+                            <QrCode size={14} />
+                            <span>مسح باركود الفاتورة</span>
                         </Button>
 
                         <Link
                             href="/goods-receipts"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                            className="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
                         >
-                            <ClipboardCheck size={15} />
+                            <ClipboardCheck size={14} />
                             <span>الوارد المستلم</span>
                         </Link>
 
                         <Link
                             href="/transfers"
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-gray-300 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
                         >
-                            <ArrowLeftRight size={15} />
-                            <span>تحويل بين المخازن</span>
+                            <ArrowLeftRight size={14} />
+                            <span>تحويل مخزني</span>
                         </Link>
 
                         <Button
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={fetchData}
                             disabled={refreshing}
-                            className="text-xs font-bold flex items-center gap-1.5"
+                            className="h-8 text-xs font-semibold"
                         >
-                            <RefreshCw size={14} className={refreshing ? 'animate-spin text-blue-600' : ''} />
-                            <span>تحديث البيانات</span>
+                            <RefreshCw size={13} className={refreshing ? 'animate-spin text-blue-700' : ''} />
+                            <span>تحديث</span>
                         </Button>
-
-                        <div className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-3.5 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 shadow-xs">
-                            <CheckCircle size={15} className="text-emerald-700" />
-                            <span>تسليمات اليوم: {kpi.deliveredTodayCount}</span>
-                        </div>
                     </div>
-                </div>
+                </section>
 
                 {scanNotice && (
-                    <div className="mb-4 bg-blue-50 border border-blue-300 text-blue-950 px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-between gap-2">
+                    <div className="bg-blue-50 border border-blue-200 text-blue-900 px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
                         <span>{scanNotice}</span>
-                        <button type="button" onClick={() => setScanNotice(null)} className="text-blue-600 hover:text-blue-900 font-black"></button>
+                        <button type="button" onClick={() => setScanNotice(null)} className="text-blue-700 hover:text-blue-950 font-bold">✕</button>
                     </div>
                 )}
 
-                {/* 4 Core Warehouse KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
-                    {/* 1. Physical Stock on Floor */}
-                    <div className="bg-white p-4 rounded-2xl border-2 border-emerald-500/30 shadow-sm relative overflow-hidden bg-gradient-to-br from-emerald-50/50 to-white">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-emerald-800">الكمية الموجودة فعلياً بالمخزن</span>
-                            <div className="p-2 bg-emerald-100 text-emerald-800 rounded-xl">
-                                <Package size={18} />
-                            </div>
+                {/* Compact 4-Card KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="bg-white p-3 rounded-xl border border-gray-200">
+                        <span className="text-[11px] font-semibold text-slate-500 block">الموجود فعلياً بالمخزن</span>
+                        <div className="text-lg font-bold text-emerald-700 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalPhysical.toLocaleString('en-US')}{' '}
+                            <span className="text-[10px] font-normal font-sans text-slate-400">قطعة</span>
                         </div>
-                        <div className="text-2xl sm:text-3xl font-black text-emerald-800 mt-2 font-mono">
-                            {kpi.totalPhysical.toLocaleString()} <span className="text-xs font-bold font-sans text-emerald-600">قطعة</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-700/80 mt-1 block">
-                            المتواجدة حالياً على أرض الواقع
-                        </span>
                     </div>
 
-                    {/* 2. Sold but Pending Pickup */}
-                    <div className="bg-white p-4 rounded-2xl border-2 border-amber-500/30 shadow-sm relative overflow-hidden bg-gradient-to-br from-amber-50/50 to-white">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-amber-900">المباعة ولكن لم تُستلم بعد</span>
-                            <div className="p-2 bg-amber-100 text-amber-900 rounded-xl">
-                                <Clock size={18} className="animate-pulse" />
-                            </div>
+                    <div className="bg-white p-3 rounded-xl border border-gray-200">
+                        <span className="text-[11px] font-semibold text-slate-500 block">مباع بانتظار الاستلام</span>
+                        <div className="text-lg font-bold text-amber-700 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalPending.toLocaleString('en-US')}{' '}
+                            <span className="text-[10px] font-normal font-sans text-slate-400">قطعة</span>
                         </div>
-                        <div className="text-2xl sm:text-3xl font-black text-amber-800 mt-2 font-mono">
-                            {kpi.totalPending.toLocaleString()} <span className="text-xs font-bold font-sans text-amber-600">قطعة</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-amber-700/80 mt-1 block">
-                            فواتير صادرة بانتظار حضور أصحابها
-                        </span>
                     </div>
 
-                    {/* 3. Available to Sell */}
-                    <div className="bg-white p-4 rounded-2xl border-2 border-blue-500/30 shadow-sm relative overflow-hidden bg-gradient-to-br from-blue-50/50 to-white">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-blue-900">الكمية المتاحة للبيع الجديد</span>
-                            <div className="p-2 bg-blue-100 text-blue-800 rounded-xl">
-                                <Check size={18} />
-                            </div>
+                    <div className="bg-white p-3 rounded-xl border border-gray-200">
+                        <span className="text-[11px] font-semibold text-slate-500 block">المتاح للبيع الجديد</span>
+                        <div className="text-lg font-bold text-blue-700 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalAvailable.toLocaleString('en-US')}{' '}
+                            <span className="text-[10px] font-normal font-sans text-slate-400">قطعة</span>
                         </div>
-                        <div className="text-2xl sm:text-3xl font-black text-blue-900 mt-2 font-mono">
-                            {kpi.totalAvailable.toLocaleString()} <span className="text-xs font-bold font-sans text-blue-600">قطعة</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-blue-700/80 mt-1 block">
-                            الرصيد الحر المتاح للبيع في النظام
-                        </span>
                     </div>
 
-                    {/* 4. Orders Pending Pickup */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-500">طلبات الصرف المعلقة</span>
-                            <div className="p-2 bg-purple-50 text-purple-700 rounded-xl">
-                                <Layers size={18} />
-                            </div>
-                        </div>
-                        <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-2 font-mono">
-                            {kpi.pendingOrdersCount + kpi.partialOrdersCount} <span className="text-xs font-bold font-sans text-slate-400">طلب</span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-[11px] font-bold">
-                            <span className="text-amber-700">{kpi.pendingOrdersCount} بانتظار كلي</span>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-blue-700">{kpi.partialOrdersCount} استلام جزئي</span>
+                    <div className="bg-white p-3 rounded-xl border border-gray-200">
+                        <span className="text-[11px] font-semibold text-slate-500 block">طلبات الصرف المعلقة</span>
+                        <div className="flex items-baseline justify-between mt-0.5">
+                            <span className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                                {kpi.pendingOrdersCount + kpi.partialOrdersCount}{' '}
+                                <span className="text-[10px] font-normal font-sans text-slate-400">طلب</span>
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                                {kpi.pendingOrdersCount} كلي · {kpi.partialOrdersCount} جزئي
+                            </span>
                         </div>
                     </div>
                 </div>

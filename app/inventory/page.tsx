@@ -237,39 +237,56 @@ export default function Inventory() {
     return (
         <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
-            <div className="container mx-auto p-4 max-w-7xl">
-                <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 print:hidden">
-                    <div className="flex items-center gap-2">
-                        <Link href="/" className="text-gray-500 hover:text-blue-600">
-                            <ArrowLeft />
+            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3">
+                {/* Unified Compact Header Bar */}
+                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+                    <div className="flex items-center gap-2.5">
+                        <Link
+                            href="/"
+                            className="w-8 h-8 rounded-lg border border-gray-200 text-slate-600 hover:text-blue-700 hover:bg-blue-50 flex items-center justify-center shrink-0 transition-colors"
+                            title="الرئيسية"
+                        >
+                            <ArrowLeft size={15} />
                         </Link>
-                        <h1 className="text-2xl font-bold text-slate-800">إدارة المخزون</h1>
-                        <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-bold">
-                            {products.length} منتج
-                        </span>
+                        <div>
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                                <span>أرصدة المخزون والأصناف</span>
+                                <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold">
+                                    {products.length} صنف
+                                </span>
+                            </h1>
+                        </div>
                     </div>
-                    <div className="flex gap-2 w-full md:w-auto">
-                        <Button onClick={handlePrint} className="flex items-center gap-2 bg-slate-800 hover:bg-slate-900">
-                            <Printer size={20} />
-                            طباعة
-                        </Button>
-                        <div className="relative flex-1 md:w-64">
-                            <Search className="absolute right-3 top-2.5 text-gray-400" size={20} />
-                            <Input
-                                placeholder="بحث..."
-                                className="pr-10"
+
+                    <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
+                        <div className="relative flex-1 sm:w-64">
+                            <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                            <input
+                                type="text"
+                                placeholder="بحث عن صنف..."
+                                className="w-full h-8 pr-8 pl-2.5 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-blue-600"
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
                             />
                         </div>
-                        <Link href="/inventory/add">
-                            <Button className="flex items-center gap-2">
-                                <Plus size={20} />
-                                منتج جديد
-                            </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={handlePrint}
+                            className="h-8 text-xs font-semibold"
+                        >
+                            <Printer size={14} />
+                            <span>طباعة</span>
+                        </Button>
+                        <Link
+                            href="/inventory/add"
+                            className="h-8 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                            <Plus size={14} />
+                            <span>صنف جديد</span>
                         </Link>
                     </div>
-                </div>
+                </section>
 
                 <div className="hidden print:block text-center mb-6">
                     <h1 className="text-2xl font-bold text-slate-800 mb-1">

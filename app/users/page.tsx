@@ -186,16 +186,20 @@ export default function UsersManagement() {
         <main className="min-h-screen bg-[#f6f8fa] pb-12">
             <Navbar />
 
-            <div className="container mx-auto p-4 max-w-6xl space-y-8 animate-fade-in-up">
-                <div className="flex flex-wrap justify-between items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                            <Users className="text-indigo-600" />
-                            إدارة حسابات الموظفين والفروع (كاشير ومخازن)
-                        </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm font-bold mt-1">
-                            توزيع حسابات موظفي الكاشير وموظفي المخزن عبر فروع (السوق، الإشلاق، الغابات) ومتابعة كافة التعديلات التي يجريها كل موظف
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-6xl space-y-3 animate-fade-in-up">
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                            <Users className="text-blue-700" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                إدارة حسابات الموظفين والفروع
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                توزيع صلاحيات الكاشير والمخازن عبر الفروع ومتابعة حركات كل مستخدم
+                            </p>
+                        </div>
                     </div>
                     <button
                         onClick={() => {
@@ -210,15 +214,15 @@ export default function UsersManagement() {
                             setEditingUserId(null)
                             setIsFormOpen(true)
                         }}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md"
+                        className="h-8 bg-blue-700 hover:bg-blue-800 text-white px-3.5 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs"
                     >
-                        <UserPlus size={18} />
-                        إضافة موظف (كاشير / أمين مخزن)
+                        <UserPlus size={14} />
+                        إضافة موظف جديد
                     </button>
                 </div>
 
                 {isFormOpen && (
-                    <Card className="p-6 border-t-4 border-indigo-500 bg-white rounded-2xl">
+                    <Card className="p-4 border-t-2 border-t-blue-700 bg-white rounded-xl shadow-2xs">
                         <h2 className="text-lg font-black mb-4 text-slate-900">
                             {editingUserId ? 'تعديل حساب وصلاحية الموظف' : 'إضافة حساب موظف جديد'}
                         </h2>

@@ -102,24 +102,28 @@ export default function AgingReportPage() {
     return (
         <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <Clock className="text-rose-600" size={32} />
-                            تقرير أعمار الديون والحد الائتماني والتحصيل
-                        </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            متابعة الفواتير الآجلة المتأخرة مع إعادة التقييم اليومي التلقائي بسعر الدولار ({(data?.exchangeRates?.usd || 0).toLocaleString()} ج.س) والدرهم ({(data?.exchangeRates?.aed || 0).toLocaleString()} ج.س) وتذكير العملاء عبر واتساب.
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl space-y-3 animate-fade-in">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                            <Clock className="text-rose-600" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                تقرير أعمار الديون والتحصيل
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                الفواتير الآجلة بإعادة التقييم اليومي — دولار <span className="font-mono font-bold text-slate-700">{(data?.exchangeRates?.usd || 0).toLocaleString()}</span> · درهم <span className="font-mono font-bold text-slate-700">{(data?.exchangeRates?.aed || 0).toLocaleString()}</span> ج.س
+                            </p>
+                        </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {(data?.branches?.length || 0) > 1 && (
                             <select
                                 value={branchFilter}
                                 onChange={(e) => setBranchFilter(e.target.value)}
-                                className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-black outline-none"
+                                className="h-8 border border-slate-300 rounded-lg px-2.5 bg-white text-xs font-bold outline-none"
                             >
                                 <option value="ALL">كل الفروع</option>
                                 {(data?.branches || []).map((b: any) => (
@@ -130,29 +134,31 @@ export default function AgingReportPage() {
                         <Button
                             onClick={handleExportExcel}
                             variant="outline"
-                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-bold text-xs flex items-center gap-1.5"
                         >
-                            <Download size={15} />
+                            <Download size={14} />
                             <span>تصدير Excel</span>
                         </Button>
                         <Button
                             onClick={() => loadData(branchFilter)}
-                            variant="outline"
-                            className="bg-white text-slate-700 font-black text-xs px-3 py-2 rounded-xl"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 px-2.5 rounded-lg text-xs font-bold"
                         >
                             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                         </Button>
                     </div>
                 </div>
 
-                {/* Aging Buckets KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border-2 border-indigo-200 bg-white">
-                        <span className="text-xs font-bold text-indigo-700 block">إجمالي الديون الحالية (بسعر اليوم)</span>
-                        <span className="text-2xl font-black font-mono text-indigo-950 mt-1 block">
-                            {(summary.totalLiveSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                {/* Compact Aging Buckets Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 rounded-xl border border-blue-200 bg-white shadow-2xs">
+                        <span className="text-[11px] font-bold text-blue-700 block">إجمالي الديون (بسعر اليوم)</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-slate-900 mt-0.5 block">
+                            {(summary.totalLiveSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
-                        <span className="text-[11px] font-bold text-slate-500 mt-1 block">
+                        <span className="text-[11px] font-semibold text-slate-500 block">
                             {summary.totalOpenInvoices || 0} فاتورة مفتوحة
                             {summary.totalRevaluationDiffSDG > 0 && (
                                 <span className="text-amber-700 mr-1"> (+{summary.totalRevaluationDiffSDG.toLocaleString()} فرق صرف)</span>
@@ -163,56 +169,56 @@ export default function AgingReportPage() {
                     <button
                         type="button"
                         onClick={() => setBucketFilter(bucketFilter === '0_7' ? 'ALL' : '0_7')}
-                        className={`text-right p-4 rounded-2xl border-2 transition-all ${
-                            bucketFilter === '0_7' ? 'border-emerald-500 bg-emerald-50' : 'border-emerald-200 bg-white hover:bg-emerald-50/40'
+                        className={`text-right p-3 rounded-xl border transition-all shadow-2xs ${
+                            bucketFilter === '0_7' ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500' : 'border-emerald-200 bg-white hover:bg-emerald-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-emerald-800 block">حديثة (0 – 7 أيام)</span>
-                        <span className="text-2xl font-black font-mono text-emerald-950 mt-1 block">
-                            {(buckets.d0_7.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <span className="text-[11px] font-bold text-emerald-800 block">حديثة (0 – 7 أيام)</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-950 mt-0.5 block">
+                            {(buckets.d0_7.amountSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
-                        <span className="text-[11px] font-bold text-emerald-700">{buckets.d0_7.count} فاتورة</span>
+                        <span className="text-[11px] font-semibold text-emerald-700">{buckets.d0_7.count} فاتورة</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => setBucketFilter(bucketFilter === '8_30' ? 'ALL' : '8_30')}
-                        className={`text-right p-4 rounded-2xl border-2 transition-all ${
-                            bucketFilter === '8_30' ? 'border-amber-500 bg-amber-50' : 'border-amber-200 bg-white hover:bg-amber-50/40'
+                        className={`text-right p-3 rounded-xl border transition-all shadow-2xs ${
+                            bucketFilter === '8_30' ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-500' : 'border-amber-200 bg-white hover:bg-amber-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-amber-800 block">متوسطة (8 – 30 يوماً)</span>
-                        <span className="text-2xl font-black font-mono text-amber-950 mt-1 block">
-                            {(buckets.d8_30.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <span className="text-[11px] font-bold text-amber-800 block">متوسطة (8 – 30 يوماً)</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-950 mt-0.5 block">
+                            {(buckets.d8_30.amountSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
-                        <span className="text-[11px] font-bold text-amber-700">{buckets.d8_30.count} فاتورة</span>
+                        <span className="text-[11px] font-semibold text-amber-700">{buckets.d8_30.count} فاتورة</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => setBucketFilter(bucketFilter === '31_PLUS' ? 'ALL' : '31_PLUS')}
-                        className={`text-right p-4 rounded-2xl border-2 transition-all ${
-                            bucketFilter === '31_PLUS' ? 'border-rose-500 bg-rose-50' : 'border-rose-200 bg-white hover:bg-rose-50/40'
+                        className={`text-right p-3 rounded-xl border transition-all shadow-2xs ${
+                            bucketFilter === '31_PLUS' ? 'border-rose-500 bg-rose-50 ring-1 ring-rose-500' : 'border-rose-200 bg-white hover:bg-rose-50/40'
                         }`}
                     >
-                        <span className="text-xs font-black text-rose-800 block">متأخرة (+30 يوماً)</span>
-                        <span className="text-2xl font-black font-mono text-rose-950 mt-1 block">
-                            {(buckets.d31_plus.amountSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <span className="text-[11px] font-bold text-rose-800 block">متأخرة (+30 يوماً)</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-950 mt-0.5 block">
+                            {(buckets.d31_plus.amountSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
-                        <span className="text-[11px] font-bold text-rose-700">
-                            {buckets.d31_plus.count} فاتورة | تجاوز سقف: {summary.overLimitCustomersCount || 0} عميل
+                        <span className="text-[11px] font-semibold text-rose-700">
+                            {buckets.d31_plus.count} فاتورة · تجاوز سقف: {summary.overLimitCustomersCount || 0}
                         </span>
                     </button>
                 </div>
 
                 {/* Controls Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => setActiveTab('INVOICES')}
-                            className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
-                                activeTab === 'INVOICES' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'
+                            className={`h-8 px-3.5 rounded-lg text-xs font-bold transition-all ${
+                                activeTab === 'INVOICES' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                             }`}
                         >
                             الفواتير الآجلة المفتوحة ({filteredSales.length})

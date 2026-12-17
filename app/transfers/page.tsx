@@ -926,8 +926,9 @@ export default function StockTransfersPage() {
                             <div className="flex justify-end gap-2.5 pt-2">
                                 <Button
                                     type="button"
+                                    variant="secondary"
                                     onClick={() => setShowNewModal(false)}
-                                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                    className="px-5 py-2 text-xs font-semibold"
                                 >
                                     إلغاء
                                 </Button>

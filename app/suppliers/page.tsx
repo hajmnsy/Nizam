@@ -304,134 +304,114 @@ export default function SuppliersPage() {
         <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
             <Navbar />
 
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Page Title & Actions */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3">
+                {/* Unified Compact Header Bar */}
+                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-3xl font-black text-slate-800 flex items-center gap-3">
-                            <Users className="text-indigo-600" size={32} />
-                            إدارة حسابات الموردين والمصانع
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                            <Users className="text-blue-700" size={18} />
+                            <span>الموردون والمصانع</span>
                         </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            متابعة ودائع المصانع المسبقة بالعملات (دولار/درهم/جنيه)، تسعير الشحنات، وكشوفات الحساب.
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                            متابعة ودائع المصانع المسبقة بالعملات، المشتريات، وكشوفات الحساب
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             onClick={() => openDepositModal()}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+                            size="sm"
+                            className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 text-xs font-bold"
                         >
-                            <Wallet size={20} />
-                            <span>+ إيداع دفعة للمصنع</span>
+                            <Wallet size={14} />
+                            <span>إيداع دفعة للمصنع</span>
                         </Button>
                         <Button
                             onClick={() => setShowAddModal(true)}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-indigo-500/20"
+                            variant="primary"
+                            size="sm"
+                            className="h-8 text-xs font-bold"
                         >
-                            <Plus size={20} />
+                            <Plus size={14} />
                             <span>إضافة مورد جديد</span>
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* Overall KPI Metrics Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">عدد الموردين والمصانع</span>
-                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                                <Users size={20} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                            {suppliers.length} <span className="text-xs text-slate-400 font-sans font-bold">مورد</span>
+                {/* Compact KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">عدد الموردين والمصانع</span>
+                        <div className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                            {suppliers.length} <span className="text-[10px] text-slate-400 font-sans font-normal">مورد</span>
                         </div>
                     </Card>
 
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">إجمالي المشتريات المسجلة</span>
-                            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                                <TrendingUp size={20} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-blue-700 font-mono">
-                            {grandTotalPurchases.toLocaleString()} <span className="text-xs text-slate-400 font-sans font-bold">ج.س</span>
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">إجمالي المشتريات</span>
+                        <div className="text-lg font-bold text-blue-700 font-mono tabular-nums mt-0.5">
+                            {grandTotalPurchases.toLocaleString('en-US')} <span className="text-[10px] text-slate-400 font-sans font-normal">ج.س</span>
                         </div>
                     </Card>
 
-                    <Card className="p-5 bg-white border border-emerald-200 bg-emerald-50/20 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-emerald-800">أرصدتنا المودعة مقدماً بالمصانع</span>
-                            <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
-                                <Wallet size={20} />
-                            </div>
-                        </div>
-                        <div className="space-y-1">
-                            <div className="text-lg font-black text-emerald-800 font-mono">
-                                ${grandAdvanceUSD.toLocaleString()} <span className="text-xs font-sans text-emerald-600 font-bold">USD</span>
-                            </div>
-                            <div className="text-xs font-bold text-slate-600 font-mono flex gap-2">
-                                <span>د.إ {grandAdvanceAED.toLocaleString()} AED</span>
-                                <span>•</span>
-                                <span>{grandAdvanceSDG.toLocaleString()} ج.س</span>
-                            </div>
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">أرصدتنا المودعة مقدماً</span>
+                        <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                            <span dir="ltr" className="text-base font-bold text-emerald-700 font-mono tabular-nums">
+                                ${grandAdvanceUSD.toLocaleString('en-US')} USD
+                            </span>
+                            <span className="text-[10.5px] font-mono text-slate-500">
+                                · {grandAdvanceAED.toLocaleString('en-US')} د.إ · {grandAdvanceSDG.toLocaleString('en-US')} ج.س
+                            </span>
                         </div>
                     </Card>
 
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl border-r-4 border-r-amber-500">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">صافي المستحق للموردين</span>
-                            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                                <AlertCircle size={20} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-amber-700 font-mono">
-                            {grandRemainingBalance.toLocaleString()} <span className="text-xs text-slate-400 font-sans font-bold">ج.س</span>
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">صافي المستحق للموردين</span>
+                        <div className="text-lg font-bold text-amber-700 font-mono tabular-nums mt-0.5">
+                            {grandRemainingBalance.toLocaleString('en-US')} <span className="text-[10px] text-slate-400 font-sans font-normal">ج.س</span>
                         </div>
                     </Card>
                 </div>
 
-                {/* Filter & Search Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-                    <Search className="text-slate-400" size={20} />
-                    <input
-                        type="text"
-                        placeholder="ابحث عن مورد أو مصنع بالاسم، اسم الشركة، أو رقم الهاتف..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full text-sm font-bold bg-transparent outline-none text-slate-800 placeholder-slate-400"
-                    />
-                </div>
+                {/* Compact Search + Table Card */}
+                <Card className="bg-white border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] rounded-xl overflow-hidden p-0">
+                    <div className="px-3.5 py-2 border-b border-gray-100 bg-slate-50/40 flex items-center gap-2">
+                        <Search className="text-slate-400 shrink-0" size={15} />
+                        <input
+                            type="text"
+                            placeholder="ابحث عن مورد أو مصنع بالاسم، الشركة، أو رقم الهاتف..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full h-7 text-xs font-semibold bg-transparent outline-none text-slate-800 placeholder-slate-400"
+                        />
+                    </div>
 
-                {/* Suppliers List Table */}
-                <Card className="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden p-0">
                     {loading ? (
-                        <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                            <Loader2 className="animate-spin text-indigo-600" size={40} />
-                            <span>جاري تحميل قائمة الموردين والمصانع...</span>
+                        <div className="py-14 text-center text-slate-400 text-xs font-semibold flex flex-col items-center gap-2">
+                            <Loader2 className="animate-spin text-blue-700" size={24} />
+                            <span>جاري تحميل قائمة الموردين...</span>
                         </div>
                     ) : filteredSuppliers.length === 0 ? (
-                        <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                            <Users size={48} className="text-slate-300" />
-                            <span>لا يوجد موردين مسجلين حالياً. اضغط زر "إضافة مورد جديد" بالأعلى.</span>
+                        <div className="py-14 text-center text-slate-400 text-xs font-semibold flex flex-col items-center gap-2">
+                            <Users size={32} className="text-slate-300" />
+                            <span>لا يوجد موردون مسجلون حالياً.</span>
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-right border-collapse">
+                            <table className="w-full text-right border-collapse text-xs">
                                 <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-black">
-                                        <th className="p-4">اسم المورد / المصنع</th>
-                                        <th className="p-4">الشركة</th>
-                                        <th className="p-4">الهاتف</th>
-                                        <th className="p-4 text-center">إجمالي المشتريات</th>
-                                        <th className="p-4 text-center">رصيدنا المودع لديهم مقدماً</th>
-                                        <th className="p-4 text-center">الرصيد المستحق (له)</th>
-                                        <th className="p-4 text-center">إجراءات</th>
+                                    <tr className="bg-slate-50 border-b border-gray-200 text-slate-600 text-[11px] font-semibold">
+                                        <th className="py-2.5 px-3">اسم المورد / المصنع</th>
+                                        <th className="py-2.5 px-3">الشركة</th>
+                                        <th className="py-2.5 px-3">الهاتف</th>
+                                        <th className="py-2.5 px-3 text-center">إجمالي المشتريات</th>
+                                        <th className="py-2.5 px-3 text-center">رصيدنا المودع مقدماً</th>
+                                        <th className="py-2.5 px-3 text-center">الرصيد المستحق</th>
+                                        <th className="py-2.5 px-3 text-center">إجراءات</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 text-sm font-bold text-slate-800">
+                                <tbody className="divide-y divide-gray-100 text-slate-800">
                                     {filteredSuppliers.map((supplier) => {
                                         const advUSD = supplier.advanceBalanceByCurrency?.USD || 0
                                         const advAED = supplier.advanceBalanceByCurrency?.AED || 0
@@ -439,90 +419,92 @@ export default function SuppliersPage() {
                                         const hasAdvance = advUSD > 0 || advAED > 0 || advSDG > 0
 
                                         return (
-                                            <tr key={supplier.id} className="hover:bg-slate-50/80 transition-colors">
-                                                <td className="p-4">
-                                                    <div className="font-black text-slate-900">{supplier.name}</div>
+                                            <tr key={supplier.id} className="hover:bg-slate-50/70 transition-colors">
+                                                <td className="py-2.5 px-3">
+                                                    <div className="font-bold text-slate-900">{supplier.name}</div>
                                                     {supplier.address && (
-                                                        <div className="text-xs text-slate-400 font-medium flex items-center gap-1 mt-0.5">
-                                                            <MapPin size={12} />
+                                                        <div className="text-[10.5px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                                            <MapPin size={11} />
                                                             <span>{supplier.address}</span>
                                                         </div>
                                                     )}
                                                     {(supplier.directCustomerTransfersSDG || 0) > 0 && (
-                                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200 font-mono">
-                                                            حوالات عملاء مباشرة: {(supplier.directCustomerTransfersSDG || 0).toLocaleString()} ج.س ({supplier.directTransfersCount || 0})
+                                                        <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono">
+                                                            حوالات عملاء مباشرة: {(supplier.directCustomerTransfersSDG || 0).toLocaleString('en-US')} ج.س ({supplier.directTransfersCount || 0})
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="p-4 text-slate-600 font-bold">
-                                                    {supplier.company || '-'}
+                                                <td className="py-2.5 px-3 text-slate-600 font-medium">
+                                                    {supplier.company || '—'}
                                                 </td>
-                                                <td className="p-4 text-slate-600 font-mono font-bold" dir="ltr">
-                                                    {supplier.phone || '-'}
+                                                <td className="py-2.5 px-3 text-slate-600 font-mono" dir="ltr">
+                                                    {supplier.phone || '—'}
                                                 </td>
-                                                <td className="p-4 text-center font-mono font-black text-blue-700">
-                                                    {supplier.totalPurchases.toLocaleString()} ج.س
+                                                <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700 tabular-nums">
+                                                    {supplier.totalPurchases.toLocaleString('en-US')} ج.س
                                                 </td>
-                                                <td className="p-4 text-center">
+                                                <td className="py-2.5 px-3 text-center">
                                                     {hasAdvance ? (
-                                                        <div className="flex flex-col items-center gap-1">
+                                                        <div className="flex flex-wrap items-center justify-center gap-1">
                                                             {advUSD > 0 && (
-                                                                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                                                    ${advUSD.toLocaleString()} USD
+                                                                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                                                    ${advUSD.toLocaleString('en-US')} USD
                                                                 </span>
                                                             )}
                                                             {advAED > 0 && (
-                                                                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-black bg-purple-100 text-purple-800 border border-purple-300">
-                                                                    {advAED.toLocaleString()} د.إ AED
+                                                                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                                                    {advAED.toLocaleString('en-US')} د.إ
                                                                 </span>
                                                             )}
                                                             {advSDG > 0 && (
-                                                                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                                                    {advSDG.toLocaleString()} ج.س
+                                                                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                                                    {advSDG.toLocaleString('en-US')} ج.س
                                                                 </span>
                                                             )}
                                                         </div>
                                                     ) : (
-                                                        <span className="text-xs text-slate-400 font-normal">لا توجد ودائع مسبقة</span>
+                                                        <span className="text-[11px] text-slate-400">لا توجد ودائع</span>
                                                     )}
                                                 </td>
-                                                <td className="p-4 text-center">
-                                                    <span className={`px-3 py-1 rounded-full text-xs font-black font-mono ${
+                                                <td className="py-2.5 px-3 text-center">
+                                                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold font-mono tabular-nums border ${
                                                         supplier.remainingBalance > 0
-                                                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                            ? 'bg-amber-50 text-amber-800 border-amber-200'
                                                             : supplier.remainingBalance < 0
-                                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                                            : 'bg-slate-100 text-slate-600'
+                                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                            : 'bg-slate-50 text-slate-600 border-gray-200'
                                                     }`}>
                                                         {supplier.remainingBalance < 0
-                                                            ? `لنا عنده: ${Math.abs(supplier.remainingBalance).toLocaleString()} ج.س`
+                                                            ? `لنا: ${Math.abs(supplier.remainingBalance).toLocaleString('en-US')} ج.س`
                                                             : supplier.remainingBalance > 0
-                                                            ? `له: ${supplier.remainingBalance.toLocaleString()} ج.س`
+                                                            ? `له: ${supplier.remainingBalance.toLocaleString('en-US')} ج.س`
                                                             : '0 ج.س (خالص)'}
                                                     </span>
                                                 </td>
-                                                <td className="p-4 text-center">
+                                                <td className="py-2.5 px-3 text-center">
                                                     <div className="flex items-center justify-center gap-1.5">
                                                         <Button
+                                                            variant="outline"
                                                             onClick={() => openDepositModal(supplier)}
                                                             size="sm"
-                                                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-emerald-200/60 shadow-sm flex items-center gap-1"
+                                                            className="h-7 bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border-emerald-300 font-bold text-[11px] px-2.5"
                                                             title="تسجيل إيداع دفعة تحت حساب المصنع"
                                                         >
-                                                            <Wallet size={14} />
-                                                            <span>+ إيداع</span>
+                                                            <Wallet size={12} />
+                                                            <span>إيداع</span>
                                                         </Button>
                                                         <Button
+                                                            variant="outline"
                                                             onClick={() => openStatementModal(supplier)}
                                                             size="sm"
-                                                            className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-indigo-200/60 shadow-sm flex items-center gap-1"
+                                                            className="h-7 bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300 font-bold text-[11px] px-2.5"
                                                         >
-                                                            <FileText size={14} />
+                                                            <FileText size={12} />
                                                             <span>كشف الحساب</span>
                                                         </Button>
                                                         <Link
                                                             href={`/statements?type=SUPPLIER&id=${supplier.id}`}
-                                                            className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs px-2.5 py-1.5 rounded-lg border border-blue-200/80 flex items-center gap-1"
+                                                            className="h-7 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] px-2.5 rounded-lg border border-gray-300 inline-flex items-center gap-1 transition-colors"
                                                             title="كشف حساب A4 + واتساب"
                                                         >
                                                             <span>A4 / واتساب</span>
@@ -530,16 +512,16 @@ export default function SuppliersPage() {
                                                         <button
                                                             onClick={() => openEditModal(supplier)}
                                                             title="تعديل المورد"
-                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors border border-transparent hover:border-blue-200"
+                                                            className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
                                                         >
-                                                            <Edit2 size={16} />
+                                                            <Edit2 size={14} />
                                                         </button>
                                                         <button
                                                             onClick={() => handleDeleteSupplier(supplier)}
                                                             title="حذف المورد"
-                                                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors border border-transparent hover:border-rose-200"
+                                                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                                                         >
-                                                            <Trash2 size={16} />
+                                                            <Trash2 size={14} />
                                                         </button>
                                                     </div>
                                                 </td>
@@ -741,8 +723,9 @@ export default function SuppliersPage() {
                                 <div className="flex justify-end gap-3 pt-3">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setShowDepositModal(false)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 py-2 text-xs font-semibold"
                                     >
                                         إلغاء
                                     </Button>
@@ -829,8 +812,9 @@ export default function SuppliersPage() {
                                 <div className="flex justify-end gap-3 pt-3">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setShowAddModal(false)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 py-2 text-xs font-semibold"
                                     >
                                         إلغاء
                                     </Button>
@@ -917,8 +901,9 @@ export default function SuppliersPage() {
                                 <div className="flex justify-end gap-3 pt-3">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setEditingSupplier(null)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 py-2 text-xs font-semibold"
                                     >
                                         إلغاء
                                     </Button>

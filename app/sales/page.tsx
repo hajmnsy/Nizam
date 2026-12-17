@@ -464,41 +464,45 @@ export default function SalesList() {
     return (
         <main className="min-h-screen bg-[#f6f8fa]">
             <Navbar />
-            <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-6">
-                
-                {/* Flat Architectural Page Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            {tab === 'ALL' ? <FileText className="text-blue-700" size={22} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={22} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={22} /> : <FileText className="text-blue-600" size={22} />}
-                            <span>{tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}</span>
-                        </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                            متابعة حركة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl animate-fade-in-up space-y-3">
+
+                {/* Unified Slim Page Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                            {tab === 'ALL' ? <FileText className="text-blue-700" size={17} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={17} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={17} /> : <FileText className="text-blue-600" size={17} />}
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                {tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                متابعة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             onClick={exportToExcel}
-                            variant="secondary"
+                            variant="outline"
                             size="sm"
-                            className="flex-1 sm:flex-none"
+                            className="h-8 px-3 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
                             title="تصدير إلى ملف إكسل"
                         >
-                            <Download size={14} className="text-emerald-600" />
+                            <Download size={14} />
                             <span>تصدير إكسل</span>
                         </Button>
 
-                        <Link href="/sales/daily" className="flex-1 sm:flex-none">
-                            <Button variant="secondary" size="sm" className="w-full">
+                        <Link href="/sales/daily">
+                            <Button variant="secondary" size="sm" className="h-8 px-3 rounded-lg text-xs font-bold">
                                 <FileText size={14} className="text-blue-700" />
                                 <span>تقرير اليومية</span>
                             </Button>
                         </Link>
 
-                        <Link href="/sales/new" className="flex-1 sm:flex-none">
-                            <Button variant="primary" size="sm" className="w-full">
+                        <Link href="/sales/new">
+                            <Button variant="primary" size="sm" className="h-8 px-3.5 rounded-lg text-xs font-bold">
                                 <Plus size={14} />
                                 <span>فاتورة جديدة</span>
                             </Button>
@@ -506,68 +510,60 @@ export default function SalesList() {
                     </div>
                 </div>
 
-                {/* 1. Live Executive KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {/* 1. Compact KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                     {/* Total Invoiced */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-500">إجمالي المبيعات</span>
-                            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                                <DollarSign size={18} />
-                            </div>
+                            <span className="text-[11px] font-bold text-slate-500">إجمالي المبيعات</span>
+                            <DollarSign size={15} className="text-blue-600" />
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-slate-900 mt-2 font-mono">
-                            {kpi.totalSales.toLocaleString()} <span className="text-xs font-bold font-sans text-slate-400">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalSales.toLocaleString()} <span className="text-[11px] font-bold font-sans text-slate-400">ج.س</span>
                         </div>
-                        <span className="text-[11px] font-bold text-slate-400 mt-1 block">
+                        <span className="text-[11px] font-semibold text-slate-400 block">
                             من {kpi.totalCount} عملية بيع
                         </span>
                     </div>
 
                     {/* Total Cash & Bank Collected */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-emerald-600">المحصل الفعلي (خزينة/بنك)</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <Wallet size={18} />
-                            </div>
+                            <span className="text-[11px] font-bold text-emerald-700">المحصل الفعلي (خزينة/بنك)</span>
+                            <Wallet size={15} className="text-emerald-600" />
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-2 font-mono">
-                            {kpi.totalPaid.toLocaleString()} <span className="text-xs font-bold font-sans text-emerald-500">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalPaid.toLocaleString()} <span className="text-[11px] font-bold font-sans text-emerald-500">ج.س</span>
                         </div>
-                        <span className="text-[11px] font-bold text-emerald-600/80 mt-1 block">
+                        <span className="text-[11px] font-semibold text-emerald-600/80 block">
                             سيولة نقدية محصلة
                         </span>
                     </div>
 
                     {/* Total Receivables (Credit) */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-rose-600">الآجل المتبقي (الذمم)</span>
-                            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
-                                <AlertCircle size={18} />
-                            </div>
+                            <span className="text-[11px] font-bold text-rose-700">الآجل المتبقي (الذمم)</span>
+                            <AlertCircle size={15} className="text-rose-600" />
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-rose-700 mt-2 font-mono">
-                            {kpi.totalRemaining.toLocaleString()} <span className="text-xs font-bold font-sans text-rose-400">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black text-rose-700 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalRemaining.toLocaleString()} <span className="text-[11px] font-bold font-sans text-rose-400">ج.س</span>
                         </div>
-                        <span className="text-[11px] font-bold text-rose-600/80 mt-1 block">
+                        <span className="text-[11px] font-semibold text-rose-600/80 block">
                             {kpi.creditCount} فواتير آجلة
                         </span>
                     </div>
 
                     {/* Invoices Count Breakdown */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-500">عدد العمليات</span>
-                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                                <FileText size={18} />
-                            </div>
+                            <span className="text-[11px] font-bold text-slate-500">عدد العمليات</span>
+                            <FileText size={15} className="text-blue-600" />
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-indigo-900 mt-2 font-mono">
-                            {kpi.totalCount} <span className="text-xs font-bold font-sans text-slate-400">فاتورة</span>
+                        <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5 font-mono tabular-nums">
+                            {kpi.totalCount} <span className="text-[11px] font-bold font-sans text-slate-400">فاتورة</span>
                         </div>
-                        <div className="flex items-center gap-2 mt-1 text-[11px] font-bold">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold">
                             <span className="text-emerald-600">{kpi.paidCount} مسدد</span>
                             <span className="text-slate-300">•</span>
                             <span className="text-amber-600">{kpi.creditCount} آجل</span>
@@ -581,33 +577,33 @@ export default function SalesList() {
                     </div>
                 </div>
 
-                {/* 2. Comprehensive Filter, Search & Date Range Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3.5">
+                {/* 2. Compact Filter, Search & Date Range Bar */}
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-2.5">
 
                     {/* Row 1: Wide Search Box + Branch Selector + Refresh */}
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
                         {/* Instant Search Box */}
                         <div className="relative flex-1">
-                            <Search size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                            <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                             <input
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="ابحث برقم الفاتورة، اسم العميل، الصنف، الفرع، أو آخر 5 أرقام من إشعار بنكك..."
-                                className="w-full h-11 pr-10 pl-28 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                className="w-full h-9 pr-9 pl-24 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                             />
                             {searchTerm && (
-                                <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                                    <span className="text-[11px] font-black font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded-md">
+                                <div className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                    <span className="text-[11px] font-bold font-mono bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
                                         {filteredSales.length} نتيجة
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => setSearchTerm('')}
-                                        className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-1 rounded-lg transition-colors"
+                                        className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-0.5 rounded transition-colors"
                                         title="مسح البحث"
                                     >
-                                        <X size={14} />
+                                        <X size={13} />
                                     </button>
                                 </div>
                             )}
@@ -615,12 +611,12 @@ export default function SalesList() {
 
                         {/* Branch Filter (Admin chooses ALL or any branch; Staff sees their branch badge) */}
                         {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
-                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-300 rounded-xl px-3 shrink-0">
-                                <Building2 size={16} className="text-indigo-600 shrink-0" />
+                            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-300 rounded-lg px-2.5 shrink-0">
+                                <Building2 size={14} className="text-blue-600 shrink-0" />
                                 <select
                                     value={selectedBranchId}
                                     onChange={(e) => setSelectedBranchId(e.target.value)}
-                                    className="bg-transparent text-xs sm:text-sm font-black text-slate-800 outline-none cursor-pointer min-w-[130px]"
+                                    className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer min-w-[120px]"
                                 >
                                     <option value="ALL">كل الفروع</option>
                                     {branches.map(b => (
@@ -629,8 +625,8 @@ export default function SalesList() {
                                 </select>
                             </div>
                         ) : currentUser?.branch?.name ? (
-                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-200 rounded-xl px-3 shrink-0 text-xs font-black text-slate-700">
-                                <Building2 size={15} className="text-indigo-600 shrink-0" />
+                            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 shrink-0 text-xs font-bold text-slate-700">
+                                <Building2 size={14} className="text-blue-600 shrink-0" />
                                 <span>{currentUser.branch.name}</span>
                             </div>
                         ) : null}
@@ -639,10 +635,10 @@ export default function SalesList() {
                             type="button"
                             onClick={refreshSales}
                             disabled={loading}
-                            className="h-11 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                            className="h-9 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                             title="تحديث قائمة المبيعات"
                         >
-                            <RefreshCw size={15} className={loading ? 'animate-spin text-blue-600' : ''} />
+                            <RefreshCw size={14} className={loading ? 'animate-spin text-blue-600' : ''} />
                             <span className="hidden sm:inline">تحديث</span>
                         </button>
                     </div>

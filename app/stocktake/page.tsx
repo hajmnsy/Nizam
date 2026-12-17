@@ -240,16 +240,16 @@ export default function StocktakePage() {
     return (
         <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3">
+                {/* Unified Compact Header Bar */}
+                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <ClipboardList className="text-indigo-600" size={32} />
-                            الجرد المخزني الدوري وتنبيهات النواقص الذكية
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                            <ClipboardList className="text-blue-700" size={18} />
+                            <span>الجرد المخزني وتنبيهات النواقص</span>
                         </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            إجراء جلسات جرد رسمية مع كشف العجز والزيادة بالقيمة المالية واعتماد المدير، بالإضافة لمراقبة الحد الأدنى واقتراح التحويل الفوري بين الفروع.
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                            جلسات الجرد الدوري وكشف الفروقات، ومراقبة الحد الأدنى للمخزون
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +257,7 @@ export default function StocktakePage() {
                             <select
                                 value={newBranchId}
                                 onChange={(e) => setNewBranchId(e.target.value)}
-                                className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-black outline-none"
+                                className="h-8 border border-gray-300 rounded-lg px-2.5 bg-white text-xs font-semibold outline-none focus:border-blue-600"
                             >
                                 {branches.map(b => (
                                     <option key={b.id} value={b.id}>{b.name}</option>
@@ -267,13 +267,15 @@ export default function StocktakePage() {
                         <Button
                             onClick={handleStartSession}
                             disabled={creating}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            variant="primary"
+                            size="sm"
+                            className="h-8 text-xs font-bold"
                         >
-                            <Plus size={16} />
+                            <Plus size={14} />
                             <span>{creating ? 'جاري البدء...' : 'بدء جلسة جرد جديدة'}</span>
                         </Button>
                     </div>
-                </div>
+                </section>
 
                 {/* Tabs */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -423,10 +425,11 @@ export default function StocktakePage() {
                                                             <CheckCircle2 size={14} className="ml-1" /> اعتماد وتعديل المخزن
                                                         </Button>
                                                         <Button
+                                                            variant="outline"
                                                             onClick={() => handleApproveOrReject('REJECT')}
                                                             disabled={savingCounts}
                                                             size="sm"
-                                                            className="bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-black"
+                                                            className="bg-rose-50 hover:bg-rose-600 text-rose-800 hover:text-white border-rose-300 text-xs font-bold"
                                                         >
                                                             <XCircle size={14} className="ml-1" /> رفض
                                                         </Button>

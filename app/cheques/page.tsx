@@ -180,84 +180,90 @@ export default function ChequesPage() {
     return (
         <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <CreditCard className="text-purple-600" size={32} />
-                            إدارة الشيكات وتواريخ الاستحقاق
-                        </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            متابعة الشيكات الواردة من العملاء والصادرة للموردين، تنبيهات موعد الاستحقاق، وتأكيد التحصيل أو الارتداد.
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl space-y-3 animate-fade-in">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                            <CreditCard className="text-blue-700" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                إدارة الشيكات وتواريخ الاستحقاق
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                متابعة الشيكات الواردة والصادرة وتنبيهات الاستحقاق والتحصيل
+                            </p>
+                        </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <Button
                             onClick={handleExportExcel}
                             variant="outline"
-                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-bold text-xs flex items-center gap-1.5"
                         >
-                            <Download size={15} />
+                            <Download size={14} />
                             <span>Excel</span>
                         </Button>
                         <Button
                             onClick={() => setShowModal(true)}
-                            className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            size="sm"
+                            className="h-8 px-3.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5"
                         >
-                            <Plus size={16} />
-                            <span>+ تسجيل شيك جديد</span>
+                            <Plus size={14} />
+                            <span>تسجيل شيك جديد</span>
                         </Button>
                     </div>
                 </div>
 
                 {/* Overdue / Due-Soon Alert Banner */}
                 {((summary.overdueCount || 0) > 0 || (summary.dueSoonCount || 0) > 0) && (
-                    <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs font-black text-amber-950">
+                    <div className="bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-950">
                         <span className="flex items-center gap-2">
-                            <AlertTriangle className="text-amber-600" size={18} />
+                            <AlertTriangle className="text-amber-600 shrink-0" size={16} />
                             تنبيه استحقاق: يوجد ({summary.overdueCount || 0}) شيك متأخر عن موعده و({summary.dueSoonCount || 0}) شيك يستحق خلال 7 أيام!
                         </span>
                         <button
                             type="button"
                             onClick={() => setStatusFilter('PENDING')}
-                            className="px-3 py-1 rounded-lg bg-amber-600 text-white hover:bg-amber-700"
+                            className="h-7 px-3 rounded-lg bg-amber-600 text-white hover:bg-amber-700 text-[11px] font-bold"
                         >
                             عرض تحت التحصيل
                         </button>
                     </div>
                 )}
 
-                {/* KPIs */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border border-emerald-200 bg-white">
-                        <span className="text-xs font-bold text-emerald-700 block">شيكات واردة تحت التحصيل</span>
-                        <span className="text-2xl font-black font-mono text-emerald-950 mt-1 block">
-                            {(summary.pendingIncomingSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                {/* Compact KPIs */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 rounded-xl border border-emerald-200 bg-white shadow-2xs">
+                        <span className="text-[11px] font-bold text-emerald-700 block">شيكات واردة تحت التحصيل</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-950 mt-0.5 block">
+                            {(summary.pendingIncomingSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-amber-200 bg-white">
-                        <span className="text-xs font-bold text-amber-800 block">شيكات صادرة تحت التحصيل</span>
-                        <span className="text-2xl font-black font-mono text-amber-950 mt-1 block">
-                            {(summary.pendingOutgoingSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                    <Card className="p-3 rounded-xl border border-amber-200 bg-white shadow-2xs">
+                        <span className="text-[11px] font-bold text-amber-800 block">شيكات صادرة تحت التحصيل</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-950 mt-0.5 block">
+                            {(summary.pendingOutgoingSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-blue-200 bg-white">
-                        <span className="text-xs font-bold text-blue-700 block">إجمالي الشيكات المحصّلة</span>
-                        <span className="text-2xl font-black font-mono text-blue-950 mt-1 block">
-                            {(summary.collectedSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                    <Card className="p-3 rounded-xl border border-blue-200 bg-white shadow-2xs">
+                        <span className="text-[11px] font-bold text-blue-700 block">إجمالي الشيكات المحصّلة</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-blue-950 mt-0.5 block">
+                            {(summary.collectedSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40">
-                        <span className="text-xs font-bold text-rose-700 block">شيكات مرتدة / متأخرة</span>
-                        <span className="text-2xl font-black font-mono text-rose-900 mt-1 block">
+                    <Card className="p-3 rounded-xl border border-rose-200 bg-rose-50/40 shadow-2xs">
+                        <span className="text-[11px] font-bold text-rose-700 block">شيكات مرتدة / متأخرة</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-900 mt-0.5 block">
                             {summary.bouncedCount || 0} مرتد · {summary.overdueCount || 0} متأخر
                         </span>
                     </Card>
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center gap-3 bg-white p-3.5 rounded-2xl border border-slate-200">
+                <div className="flex flex-wrap items-center gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
                     <select
                         value={directionFilter}
                         onChange={(e) => setDirectionFilter(e.target.value)}

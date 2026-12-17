@@ -37,59 +37,63 @@ export default function SalesReturnsList() {
         <main className="min-h-screen bg-[#f6f8fa] flex flex-col font-sans">
             <Navbar />
 
-            <div className="container mx-auto p-4 max-w-7xl flex-1">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-                    <div>
-                        <h1 className="text-2xl font-black text-slate-800 flex items-center gap-2">
-                            <RotateCcw className="text-amber-600" size={28} />
-                            <span>سجل راجع البضاعة (مرتجعات المبيعات)</span>
-                        </h1>
-                        <p className="text-xs text-slate-500 font-bold mt-1">
-                            سجل عمليات إرجاع البضاعة واسترداد الأموال المخصومة من يوميات العمل.
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl flex-1 space-y-3">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                            <RotateCcw className="text-amber-700" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                سجل راجع البضاعة (مرتجعات المبيعات)
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                سجل عمليات إرجاع البضاعة واسترداد الأموال المخصومة من يوميات العمل
+                            </p>
+                        </div>
                     </div>
 
                     <Link href="/sales/returns/new">
-                        <Button className="bg-amber-600 hover:bg-amber-700 text-white font-bold flex items-center gap-2 px-5 py-2.5 rounded-xl shadow-md">
-                            <Plus size={18} />
+                        <Button size="sm" className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5">
+                            <Plus size={14} />
                             <span>تسجيل راجع بضاعة جديد</span>
                         </Button>
                     </Link>
                 </div>
 
-                {/* KPI Card */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <Card className="p-5 bg-amber-500/10 border border-amber-200 rounded-2xl">
-                        <span className="text-xs font-bold text-amber-900 block">إجمالي مبالغ راجع البضاعة المسجلة:</span>
-                        <span className="text-2xl font-black text-amber-950 font-mono mt-1 block">
-                            {totalReturnsAmount.toLocaleString()} <span className="text-xs font-bold text-amber-800">ج.س</span>
+                {/* Compact KPI Strip */}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <Card className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl shadow-2xs">
+                        <span className="text-[11px] font-bold text-amber-900 block">إجمالي مبالغ راجع البضاعة</span>
+                        <span className="text-lg sm:text-xl font-black text-amber-950 font-mono tabular-nums mt-0.5 block">
+                            {totalReturnsAmount.toLocaleString()} <span className="text-[11px] font-bold font-sans text-amber-800">ج.س</span>
                         </span>
                     </Card>
-                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl">
-                        <span className="text-xs font-bold text-slate-400 block">عدد عمليات راجع البضاعة:</span>
-                        <span className="text-2xl font-black text-slate-800 font-mono mt-1 block">
-                            {filteredReturns.length} <span className="text-xs font-bold text-slate-500">عملية</span>
+                    <Card className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
+                        <span className="text-[11px] font-bold text-slate-500 block">عدد عمليات راجع البضاعة</span>
+                        <span className="text-lg sm:text-xl font-black text-slate-900 font-mono tabular-nums mt-0.5 block">
+                            {filteredReturns.length} <span className="text-[11px] font-bold font-sans text-slate-400">عملية</span>
                         </span>
                     </Card>
                 </div>
 
                 {/* Search Input */}
-                <Card className="p-4 mb-6 bg-white border border-slate-200 rounded-2xl shadow-sm">
+                <Card className="p-2.5 bg-white border border-slate-200 rounded-xl shadow-2xs">
                     <div className="relative">
-                        <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                         <input
                             type="text"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             placeholder="ابحث باسم العميل، رقم الفاتورة، أو سبب المرتجع..."
-                            className="w-full pr-11 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                            className="w-full h-9 pr-9 pl-3 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 text-xs focus:bg-white focus:border-blue-500 outline-none"
                         />
                     </div>
                 </Card>
 
                 {/* Returns Table */}
-                <Card className="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <Card className="bg-white border border-slate-200 shadow-2xs rounded-xl overflow-hidden">
                     {loading ? (
                         <div className="p-8 text-center text-slate-400 font-bold">جاري تحميل سجل المرتجعات...</div>
                     ) : filteredReturns.length === 0 ? (

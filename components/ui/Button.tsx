@@ -5,34 +5,105 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     size?: 'sm' | 'md' | 'lg'
 }
 
+const COLOR_NAMES =
+    'white|black|transparent|current|(?:slate|gray|zinc|neutral|stone|red|rose|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink)-\\d{2,3}(?:/\\d{1,3})?'
+
+const BG_COLOR_RE = new RegExp(`(?:^|\\s)bg-(?:${COLOR_NAMES})(?:\\s|$)`)
+const HOVER_BG_RE = /(?:^|\s)hover:bg-/
+const TEXT_COLOR_RE = new RegExp(`(?:^|\\s)text-(?:${COLOR_NAMES})(?:\\s|$)`)
+const HOVER_TEXT_RE = /(?:^|\s)hover:text-/
+const BORDER_COLOR_RE = new RegExp(`(?:^|\\s)border-(?:${COLOR_NAMES})(?:\\s|$)`)
+const LIGHT_BG_RE =
+    /(?:^|\s)bg-(?:white|(?:slate|gray|zinc|neutral|stone|red|rose|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink)-(?:50|100|200))(?:\/\d+)?(?:\s|$)/
+
+interface VariantTokens {
+    bg: string
+    hoverBg: string
+    text: string
+    hoverText?: string
+    border: string
+    extra: string
+}
+
+const VARIANT_TOKENS: Record<NonNullable<ButtonProps['variant']>, VariantTokens> = {
+    primary: {
+        bg: 'bg-blue-700',
+        hoverBg: 'hover:bg-blue-800',
+        text: 'text-white',
+        border: 'border-blue-700 hover:border-blue-800',
+        extra: 'focus:ring-blue-600/25 shadow-[0_1px_2px_rgba(29,78,216,0.2)]'
+    },
+    gradient: {
+        bg: 'bg-blue-700',
+        hoverBg: 'hover:bg-blue-800',
+        text: 'text-white',
+        border: 'border-blue-700 hover:border-blue-800',
+        extra: 'focus:ring-blue-600/25 shadow-[0_1px_2px_rgba(29,78,216,0.2)]'
+    },
+    secondary: {
+        bg: 'bg-white',
+        hoverBg: 'hover:bg-gray-50',
+        text: 'text-slate-700',
+        hoverText: 'hover:text-slate-900',
+        border: 'border-gray-200/95 hover:border-gray-300',
+        extra: 'focus:ring-slate-400/20 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+    },
+    danger: {
+        bg: 'bg-rose-600',
+        hoverBg: 'hover:bg-rose-700',
+        text: 'text-white',
+        border: 'border-rose-600',
+        extra: 'focus:ring-rose-500/25 shadow-[0_1px_2px_rgba(225,29,72,0.18)]'
+    },
+    outline: {
+        bg: 'bg-white',
+        hoverBg: 'hover:bg-gray-50',
+        text: 'text-slate-700',
+        border: 'border-gray-300 hover:border-gray-400',
+        extra: 'focus:ring-slate-400/20'
+    },
+    glass: {
+        bg: 'bg-white/15',
+        hoverBg: 'hover:bg-white/25',
+        text: 'text-white',
+        border: 'border-white/25',
+        extra: 'backdrop-blur-sm focus:ring-white/30'
+    }
+}
+
 const Button: React.FC<ButtonProps> = ({ variant = 'primary', size = 'md', className = '', ...props }) => {
     const baseStyles =
         'rounded-lg font-semibold focus:outline-none focus:ring-2 focus:ring-offset-1 transition-all duration-150 active:scale-[0.99] inline-flex items-center justify-center gap-2 border leading-none disabled:opacity-50 disabled:cursor-not-allowed'
 
-    const variants = {
-        primary:
-            'bg-blue-700 hover:bg-blue-800 text-white border-blue-700 hover:border-blue-800 focus:ring-blue-600/25 shadow-[0_1px_2px_rgba(29,78,216,0.2)]',
-        gradient:
-            'bg-blue-700 hover:bg-blue-800 text-white border-blue-700 hover:border-blue-800 focus:ring-blue-600/25 shadow-[0_1px_2px_rgba(29,78,216,0.2)]',
-        secondary:
-            'bg-white border-gray-200/95 text-slate-700 hover:bg-gray-50 hover:text-slate-900 hover:border-gray-300 focus:ring-slate-400/20 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
-        danger:
-            'bg-rose-600 hover:bg-rose-700 text-white border-rose-600 focus:ring-rose-500/25 shadow-[0_1px_2px_rgba(225,29,72,0.18)]',
-        outline:
-            'bg-white border-gray-300 text-slate-700 hover:bg-gray-50 hover:border-gray-400 focus:ring-slate-400/20',
-        glass:
-            'bg-white/15 hover:bg-white/25 backdrop-blur-sm border-white/25 text-white focus:ring-white/30'
-    }
+    const tok = VARIANT_TOKENS[variant] || VARIANT_TOKENS.primary
+    const hasCustomBg = BG_COLOR_RE.test(className)
+    const hasCustomHoverBg = HOVER_BG_RE.test(className)
+    const hasCustomText = TEXT_COLOR_RE.test(className)
+    const hasCustomHoverText = HOVER_TEXT_RE.test(className)
+    const hasCustomBorder = BORDER_COLOR_RE.test(className)
+    const hasLightBg = LIGHT_BG_RE.test(className)
+
+    const resolvedVariantClasses = [
+        hasCustomBg ? '' : tok.bg,
+        hasCustomHoverBg || hasCustomBg ? '' : tok.hoverBg,
+        // Never allow default `text-white` to override caller text color OR sit on a caller's light pastel background!
+        hasCustomText ? '' : hasLightBg ? 'text-slate-800' : tok.text,
+        hasCustomHoverText || hasCustomText ? '' : tok.hoverText || '',
+        hasCustomBorder ? '' : hasLightBg ? 'border-gray-300' : tok.border,
+        hasCustomBg ? '' : tok.extra
+    ]
+        .filter(Boolean)
+        .join(' ')
 
     const sizes = {
         sm: 'px-3 py-1.5 text-xs',
         md: 'px-4 py-2 text-xs sm:text-sm',
-        lg: 'px-5 py-2.5 text-sm',
+        lg: 'px-5 py-2.5 text-sm'
     }
 
     return (
         <button
-            className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
+            className={`${baseStyles} ${resolvedVariantClasses} ${sizes[size]} ${className}`}
             {...props}
         />
     )

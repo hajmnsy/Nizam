@@ -156,31 +156,37 @@ export default function AuditLogPage() {
     return (
         <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
             <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <ShieldCheck className="text-indigo-600" size={32} />
-                            سجل الرقابة والتدقيق الأمني
-                        </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            مراقبة فورية لجميع الحركات المالية والمخزنية الحساسة، تعديلات الفواتير، الجرد، ومحاولات تكرار الإشعارات البنكية.
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl space-y-3 animate-fade-in">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                            <ShieldCheck className="text-blue-700" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                سجل الرقابة والتدقيق الأمني
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                مراقبة فورية للحركات المالية والمخزنية وتعديلات الفواتير ومحاولات تكرار الإشعارات
+                            </p>
+                        </div>
                     </div>
                     <div className="flex items-center gap-2">
                         <Button
                             onClick={handleExportExcel}
                             variant="outline"
-                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 font-bold text-xs flex items-center gap-1.5"
                         >
-                            <Download size={15} />
+                            <Download size={14} />
                             <span>تصدير Excel</span>
                         </Button>
                         <Button
                             onClick={loadAudit}
-                            variant="outline"
-                            className="bg-white text-slate-700 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5"
                         >
                             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                             <span>تحديث</span>
@@ -188,35 +194,35 @@ export default function AuditLogPage() {
                     </div>
                 </div>
 
-                {/* KPIs */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border border-slate-200 bg-white">
-                        <span className="text-xs font-bold text-slate-500 block">إجمالي الحركات المعروضة</span>
-                        <span className="text-2xl font-black font-mono text-slate-900 mt-1 block">{(summary.totalLogs || 0).toLocaleString()}</span>
+                {/* Compact KPIs */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 rounded-xl border border-slate-200 bg-white shadow-2xs">
+                        <span className="text-[11px] font-bold text-slate-500 block">إجمالي الحركات المعروضة</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-slate-900 mt-0.5 block">{(summary.totalLogs || 0).toLocaleString()}</span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40">
-                        <span className="text-xs font-bold text-rose-700 block">حركات حرجة (حذف / عجز)</span>
-                        <span className="text-2xl font-black font-mono text-rose-900 mt-1 block">{(summary.criticalCount || 0).toLocaleString()}</span>
+                    <Card className="p-3 rounded-xl border border-rose-200 bg-rose-50/40 shadow-2xs">
+                        <span className="text-[11px] font-bold text-rose-700 block">حركات حرجة (حذف / عجز)</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-900 mt-0.5 block">{(summary.criticalCount || 0).toLocaleString()}</span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40">
-                        <span className="text-xs font-bold text-amber-800 block">تنبيهات وتعديلات حساسة</span>
-                        <span className="text-2xl font-black font-mono text-amber-900 mt-1 block">{(summary.warningCount || 0).toLocaleString()}</span>
+                    <Card className="p-3 rounded-xl border border-amber-200 bg-amber-50/40 shadow-2xs">
+                        <span className="text-[11px] font-bold text-amber-800 block">تنبيهات وتعديلات حساسة</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-900 mt-0.5 block">{(summary.warningCount || 0).toLocaleString()}</span>
                     </Card>
-                    <Card className="p-4 rounded-2xl border border-purple-200 bg-purple-50/40">
-                        <span className="text-xs font-bold text-purple-800 block">محاولات تكرار إشعار بنكي</span>
-                        <span className="text-2xl font-black font-mono text-purple-900 mt-1 block">{(summary.duplicateAttemptsCount || 0).toLocaleString()}</span>
+                    <Card className="p-3 rounded-xl border border-purple-200 bg-purple-50/40 shadow-2xs">
+                        <span className="text-[11px] font-bold text-purple-800 block">محاولات تكرار إشعار بنكي</span>
+                        <span className="text-lg sm:text-xl font-black font-mono tabular-nums text-purple-900 mt-0.5 block">{(summary.duplicateAttemptsCount || 0).toLocaleString()}</span>
                     </Card>
                 </div>
 
                 {/* Tabs */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                     <button
                         type="button"
                         onClick={() => setActiveTab('LOGS')}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all ${
+                        className={`h-8 px-3.5 rounded-lg text-xs font-bold transition-all ${
                             activeTab === 'LOGS'
-                                ? 'bg-indigo-600 text-white shadow-md'
-                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                                ? 'bg-blue-700 text-white shadow-2xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                         }`}
                     >
                         سجل حركات النظام ({logs.length})
@@ -224,10 +230,10 @@ export default function AuditLogPage() {
                     <button
                         type="button"
                         onClick={() => setActiveTab('DUPLICATES')}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all ${
+                        className={`h-8 px-3.5 rounded-lg text-xs font-bold transition-all ${
                             activeTab === 'DUPLICATES'
-                                ? 'bg-rose-600 text-white shadow-md'
-                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                                ? 'bg-rose-600 text-white shadow-2xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                         }`}
                     >
                         محاولات الإشعارات المكررة ({duplicates.length})
@@ -236,7 +242,7 @@ export default function AuditLogPage() {
 
                 {/* Filters */}
                 {activeTab === 'LOGS' && (
-                    <Card className="p-4 rounded-2xl bg-white border border-slate-200">
+                    <Card className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                             <div className="lg:col-span-2 flex items-center gap-1.5">
                                 <Input

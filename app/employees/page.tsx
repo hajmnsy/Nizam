@@ -500,27 +500,32 @@ export default function EmployeesPage() {
         <>
             <main className="min-h-screen bg-[#f6f8fa] pb-14 print:hidden">
                 <Navbar />
-                <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-5">
+                <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl animate-fade-in-up space-y-3">
 
-                    {/* Header */}
-                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                                <Users className="text-indigo-600" />
-                                <span>إدارة الموظفين والمرتبات (بالدولار)</span>
-                            </h1>
-                            <p className="text-slate-500 text-xs sm:text-sm font-bold mt-1">
-                                تُحدَّد المرتبات الأساسية بالدولار الأمريكي وتُحوَّل تلقائياً للجنيه حسب <strong className="text-indigo-700">سعر صرف أول يوم في الشهر ({selectedMonth}-01)</strong>
-                            </p>
+                    {/* Unified Slim Header */}
+                    <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                                <Users className="text-blue-700" size={17} />
+                            </div>
+                            <div className="min-w-0">
+                                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                    إدارة الموظفين والمرتبات (بالدولار)
+                                </h1>
+                                <p className="text-[11px] font-medium text-slate-500">
+                                    المرتبات بالدولار وتُحوَّل تلقائياً بسعر صرف أول يوم في الشهر (<span className="font-mono font-bold text-blue-700">{selectedMonth}-01</span>)
+                                </p>
+                            </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 type="button"
                                 onClick={openCreateModal}
-                                className="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5 shadow-sm"
+                                size="sm"
+                                className="h-8 px-3.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5"
                             >
-                                <Plus size={16} />
+                                <Plus size={14} />
                                 <span>إضافة موظف</span>
                             </Button>
 
@@ -528,30 +533,32 @@ export default function EmployeesPage() {
                                 <Button
                                     type="button"
                                     onClick={() => setBulkModal({ isOpen: true, paymentMethod: 'CASH' })}
-                                    className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5 shadow-sm"
+                                    size="sm"
+                                    className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5"
                                 >
-                                    <Banknote size={16} />
+                                    <Banknote size={14} />
                                     <span>صرف متبقي المرتبات</span>
                                 </Button>
                             )}
 
                             <Button
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => window.print()}
                                 disabled={employees.length === 0}
-                                className="flex-1 sm:flex-none border-slate-300 bg-white text-slate-800 hover:bg-slate-50 font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5"
+                                className="h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5"
                             >
-                                <Printer size={16} className="text-slate-600" />
-                                <span>طباعة كشف المرتبات</span>
+                                <Printer size={14} className="text-slate-600" />
+                                <span>طباعة الكشف</span>
                             </Button>
                         </div>
                     </div>
 
                     {/* Month Selector + Branch Filter + 1st-of-Month USD Exchange Rate Banner */}
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
                         {/* Month & Branch Controls (xl:col-span-6) */}
-                        <div className="xl:col-span-6 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+                        <div className="xl:col-span-6 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between gap-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-black text-slate-600 flex items-center gap-1.5">
                                     <Calendar size={16} className="text-indigo-600" />

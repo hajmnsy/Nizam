@@ -150,66 +150,63 @@ export default function DailyReport() {
                 <Navbar />
             </div>
 
-            <div className="container mx-auto p-4 max-w-5xl print:max-w-none print:w-full print:p-0">
-                {/* Header Actions - hidden in print */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4 print:hidden">
-                    <div className="flex items-center gap-4">
-                        <Link href="/sales" className="text-gray-500 hover:text-blue-600 flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded text-sm font-bold">
-                            <ArrowLeft size={16} />
-                            العودة للمبيعات
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-5xl space-y-3 print:max-w-none print:w-full print:p-0">
+                {/* Unified Slim Header - hidden in print */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3 print:hidden">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <Link href="/sales" className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1 text-xs font-bold transition-colors shrink-0">
+                            <ArrowLeft size={14} />
+                            <span>المبيعات</span>
                         </Link>
-                        <div>
-                            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                                <FileText className="text-blue-500" />
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
                                 تقرير اليومية
                             </h1>
-                            <p className="text-gray-500 text-sm mt-1">
-                                تقرير ملخص المبيعات والتحصيلات لحركة يوم محدد
+                            <p className="text-[11px] font-medium text-slate-500">
+                                ملخص المبيعات والتحصيلات لحركة الفترة المحددة
                             </p>
                         </div>
                     </div>
-                    <div className="flex flex-col gap-3 items-end">
-                        <div className="flex items-center gap-3">
-                            <div className="flex bg-white rounded-lg border shadow-sm overflow-hidden text-sm">
-                                <div className="flex items-center gap-2 border-l px-3 py-2 bg-gray-50 border-gray-200">
-                                    <span className="font-bold text-gray-600">من</span>
-                                    <input
-                                        type="date"
-                                        value={startDate}
-                                        onChange={(e) => setStartDate(e.target.value)}
-                                        className="bg-transparent border-none outline-none font-bold text-slate-700 w-32"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-2 px-3 py-2">
-                                    <span className="font-bold text-gray-600">إلى</span>
-                                    <input
-                                        type="date"
-                                        value={endDate}
-                                        onChange={(e) => setEndDate(e.target.value)}
-                                        className="bg-transparent border-none outline-none font-bold text-slate-700 w-32"
-                                    />
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border shadow-sm w-40">
-                                <DollarSign size={18} className="text-emerald-500" />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex bg-slate-50 rounded-lg border border-slate-200 overflow-hidden text-xs h-8">
+                            <div className="flex items-center gap-1.5 border-l border-slate-200 px-2.5">
+                                <span className="font-bold text-slate-500">من</span>
                                 <input
-                                    type="number"
-                                    placeholder="سعر الصرف"
-                                    value={exchangeRate || ''}
-                                    onChange={(e) => setExchangeRate(Number(e.target.value))}
-                                    className="bg-transparent border-none outline-none font-bold text-emerald-700 w-full"
+                                    type="date"
+                                    value={startDate}
+                                    onChange={(e) => setStartDate(e.target.value)}
+                                    className="bg-transparent border-none outline-none font-bold font-mono text-slate-800 w-28 text-xs"
                                 />
                             </div>
-                            <Button onClick={handlePrint} className="flex items-center gap-2 shadow-sm font-bold">
-                                <Printer size={18} />
-                                طباعة التقرير
-                            </Button>
+                            <div className="flex items-center gap-1.5 px-2.5">
+                                <span className="font-bold text-slate-500">إلى</span>
+                                <input
+                                    type="date"
+                                    value={endDate}
+                                    onChange={(e) => setEndDate(e.target.value)}
+                                    className="bg-transparent border-none outline-none font-bold font-mono text-slate-800 w-28 text-xs"
+                                />
+                            </div>
                         </div>
+                        <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 h-8 rounded-lg border border-slate-200 w-32">
+                            <DollarSign size={14} className="text-emerald-600 shrink-0" />
+                            <input
+                                type="number"
+                                placeholder="سعر الصرف"
+                                value={exchangeRate || ''}
+                                onChange={(e) => setExchangeRate(Number(e.target.value))}
+                                className="bg-transparent border-none outline-none font-bold font-mono text-emerald-700 w-full text-xs"
+                            />
+                        </div>
+                        <Button onClick={handlePrint} size="sm" className="h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                            <Printer size={14} />
+                            <span>طباعة</span>
+                        </Button>
                     </div>
                 </div>
 
                 {/* Print Options */}
-                <div className="bg-white border rounded-lg p-3 mb-6 flex flex-wrap gap-6 print:hidden items-center shadow-sm">
+                <div className="bg-white border border-slate-200 rounded-xl px-4 py-2 flex flex-wrap gap-5 print:hidden items-center shadow-2xs text-xs">
                     <span className="font-bold text-slate-600 text-sm">تضمين في الطباعة:</span>
                     <label className="flex items-center gap-2 cursor-pointer font-medium text-sm">
                         <input type="checkbox" checked={printSummaryBoxes} onChange={e => setPrintSummaryBoxes(e.target.checked)} className="w-4 h-4 text-blue-600 rounded" />

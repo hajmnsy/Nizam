@@ -134,17 +134,21 @@ export default function ShiftClosePage() {
                 <Navbar />
             </div>
 
-            <div className="container mx-auto p-4 md:p-6 max-w-6xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <Calculator className="text-emerald-600" size={32} />
-                            تقفيل الوردية اليومي ومطابقة الخزنة
-                        </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            حساب صافي الكاش المتوقع في الدرج (المبيعات والتحصيلات النقدية − المنصرفات النقدية) ومطابقته مع الجرد الفعلي نهاية اليوم.
-                        </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-6xl space-y-3 animate-fade-in print:hidden">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                            <Calculator className="text-emerald-700" size={17} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                                تقفيل الوردية اليومي ومطابقة الخزنة
+                            </h1>
+                            <p className="text-[11px] font-medium text-slate-500">
+                                صافي الكاش المتوقع في الدرج (المبيعات والتحصيلات النقدية − المنصرفات النقدية) ومطابقته مع الجرد الفعلي
+                            </p>
+                        </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {currentUser?.role === 'ADMIN' && branches.length > 0 && (
@@ -154,7 +158,7 @@ export default function ShiftClosePage() {
                                     setSelectedBranchId(e.target.value)
                                     loadData(e.target.value, selectedDate)
                                 }}
-                                className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-black outline-none"
+                                className="h-8 border border-slate-300 rounded-lg px-2.5 bg-white text-xs font-bold outline-none"
                             >
                                 {branches.map(b => (
                                     <option key={b.id} value={b.id}>{b.name}</option>
@@ -168,12 +172,13 @@ export default function ShiftClosePage() {
                                 setSelectedDate(e.target.value)
                                 loadData(selectedBranchId, e.target.value)
                             }}
-                            className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-mono font-bold outline-none"
+                            className="h-8 border border-slate-300 rounded-lg px-2.5 bg-white text-xs font-mono font-bold outline-none"
                         />
                         <Button
                             onClick={() => loadData(selectedBranchId, selectedDate)}
-                            variant="outline"
-                            className="h-10 bg-white text-xs font-black px-3 rounded-xl"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 px-2.5 rounded-lg text-xs font-bold"
                         >
                             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                         </Button>
@@ -181,58 +186,58 @@ export default function ShiftClosePage() {
                 </div>
 
                 {/* Live Expected Shift Summary */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50/50">
-                        <div className="flex items-center justify-between text-xs font-black text-emerald-800 mb-1">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 rounded-xl border border-emerald-300 bg-emerald-50/50 shadow-2xs">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800">
                             <span>صافي الكاش المتوقع بالدرج</span>
-                            <Banknote size={18} />
+                            <Banknote size={15} />
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-950">
-                            {expectedCash.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-950 mt-0.5">
+                            {expectedCash.toLocaleString()} <span className="text-[11px] font-sans font-bold text-emerald-700">ج.س</span>
                         </div>
-                        <div className="text-[10px] font-bold text-emerald-700 mt-1">
-                            وارد كاش: {(preview?.cashIn || 0).toLocaleString()} − مصروف كاش: {(preview?.cashExpenses || 0).toLocaleString()}
+                        <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                            وارد: {(preview?.cashIn || 0).toLocaleString()} − مصروف: {(preview?.cashExpenses || 0).toLocaleString()}
                         </div>
                     </Card>
 
-                    <Card className="p-4 rounded-2xl border border-blue-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-blue-700 mb-1">
+                    <Card className="p-3 rounded-xl border border-blue-200 bg-white shadow-2xs">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-700">
                             <span>تحويلات بنكية للشركة</span>
-                            <Landmark size={18} />
+                            <Landmark size={15} />
                         </div>
-                        <div className="text-2xl font-black font-mono text-blue-900">
-                            {(preview?.totalBank || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-blue-900 mt-0.5">
+                            {(preview?.totalBank || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">مستثنى منها التحويل المباشر للموردين</div>
+                        <div className="text-[10px] font-semibold text-slate-400 mt-0.5">دون التحويل المباشر للموردين</div>
                     </Card>
 
-                    <Card className="p-4 rounded-2xl border border-purple-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-purple-700 mb-1">
+                    <Card className="p-3 rounded-xl border border-purple-200 bg-white shadow-2xs">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-purple-700">
                             <span>الشيكات المستلمة</span>
-                            <CreditCard size={18} />
+                            <CreditCard size={15} />
                         </div>
-                        <div className="text-2xl font-black font-mono text-purple-900">
-                            {(preview?.totalCheque || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-purple-900 mt-0.5">
+                            {(preview?.totalCheque || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">عدد فواتير اليوم: {preview?.salesCount || 0}</div>
+                        <div className="text-[10px] font-semibold text-slate-400 mt-0.5">فواتير اليوم: {preview?.salesCount || 0}</div>
                     </Card>
 
-                    <Card className="p-4 rounded-2xl border border-rose-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-rose-700 mb-1">
+                    <Card className="p-3 rounded-xl border border-rose-200 bg-white shadow-2xs">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-rose-700">
                             <span>إجمالي المنصرفات اليومية</span>
-                            <TrendingDown size={18} />
+                            <TrendingDown size={15} />
                         </div>
-                        <div className="text-2xl font-black font-mono text-rose-900">
-                            {(preview?.totalExpenses || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-900 mt-0.5">
+                            {(preview?.totalExpenses || 0).toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-400">ج.س</span>
                         </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">الفرع: {activeBranchName}</div>
+                        <div className="text-[10px] font-semibold text-slate-400 mt-0.5">الفرع: {activeBranchName}</div>
                     </Card>
                 </div>
 
                 {/* Close Shift Form */}
-                <Card className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <h2 className="text-lg font-black text-slate-900 mb-4 flex items-center gap-2">
-                        <CheckCircle2 className="text-emerald-600" size={22} />
+                <Card className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs">
+                    <h2 className="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                        <CheckCircle2 className="text-emerald-600" size={17} />
                         اعتماد تقفيل وردية ({activeBranchName}) بتاريخ {selectedDate}
                     </h2>
                     <form onSubmit={handleCloseShift} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">

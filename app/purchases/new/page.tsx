@@ -775,7 +775,7 @@ export default function NewPurchaseVoucherPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => removeRow(row.rowId)}
-                                                        className="p-1 rounded text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                                         title="حذف السطر"
                                                     >
                                                         <Trash2 size={13} />

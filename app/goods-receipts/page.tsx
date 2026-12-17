@@ -426,91 +426,84 @@ export default function GoodsReceiptsPage() {
                 <Navbar />
             </div>
 
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3 print:hidden">
+                {/* Unified Compact Header Bar */}
+                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 flex items-center gap-2.5">
-                            <ClipboardCheck className="text-emerald-600" size={32} />
-                            الوارد المستلم ومقارنة المشتريات
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                            <ClipboardCheck className="text-blue-700" size={18} />
+                            <span>الوارد المستلم ومقارنة المشتريات</span>
                         </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            المرجع المعتمد لدخول البضاعة الفعلية وأعدادها في المخازن — مع مقارنة فورية لكل صنف مع فاتورة المشتريات لكشف العجز أو الزيادة.
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                            المرجع المعتمد لدخول البضاعة الفعلية للمخازن مع مقارنة كل صنف بفاتورة المشتريات والإسكراب
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link href="/purchases">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <Package size={15} className="text-purple-600" />
-                                <span>فواتير المشتريات</span>
-                            </Button>
+                        <Link
+                            href="/purchases"
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-slate-50 border border-gray-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                            <Package size={14} className="text-blue-700" />
+                            <span>فواتير المشتريات</span>
                         </Link>
-                        <Link href="/transfers">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <ArrowLeftRight size={15} className="text-indigo-600" />
-                                <span>التحويل بين المخازن</span>
-                            </Button>
+                        <Link
+                            href="/transfers"
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-slate-50 border border-gray-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                            <ArrowLeftRight size={14} className="text-slate-600" />
+                            <span>التحويل المخزني</span>
                         </Link>
                         <Button
                             onClick={openDirectReceiptModal}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            variant="primary"
+                            size="sm"
+                            className="h-8 text-xs font-bold"
                         >
-                            <Plus size={17} />
+                            <Plus size={14} />
                             <span>تسجيل وارد مستلم جديد</span>
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-slate-500">سندات الوارد المعتمدة</span>
-                            <ClipboardCheck size={18} className="text-emerald-600" />
+                {/* Compact KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">سندات الوارد المعتمدة</span>
+                        <div className="text-lg font-bold font-mono text-slate-900 tabular-nums mt-0.5">
+                            {(summary.totalReceipts || 0).toLocaleString('en-US')}
                         </div>
-                        <div className="text-2xl font-black font-mono text-slate-900">
-                            {(summary.totalReceipts || 0).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-700 font-mono">
-                            إجمالي القطع المستلمة: {(summary.totalReceivedUnits || 0).toLocaleString()}
+                        <span className="text-[10.5px] font-mono text-emerald-700">
+                            إجمالي القطع: {(summary.totalReceivedUnits || 0).toLocaleString('en-US')}
                         </span>
                     </Card>
 
-                    <Card className="p-4 bg-white border border-amber-200 bg-amber-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-amber-800">مشتريات بانتظار / استلام جزئي</span>
-                            <Clock size={18} className="text-amber-600" />
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">بانتظار / استلام جزئي</span>
+                        <div className="text-lg font-bold font-mono text-amber-700 tabular-nums mt-0.5">
+                            {((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0)).toLocaleString('en-US')}
                         </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0)).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-amber-700">
-                            بانتظار: {summary.pendingPurchasesCount || 0} | جزئي: {summary.partialPurchasesCount || 0}
+                        <span className="text-[10.5px] text-slate-500">
+                            بانتظار: {summary.pendingPurchasesCount || 0} · جزئي: {summary.partialPurchasesCount || 0}
                         </span>
                     </Card>
 
-                    <Card className="p-4 bg-white border border-emerald-200 bg-emerald-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-emerald-800">فواتير مطابقة 100%</span>
-                            <CheckCircle2 size={18} className="text-emerald-600" />
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">فواتير مطابقة 100%</span>
+                        <div className="text-lg font-bold font-mono text-emerald-700 tabular-nums mt-0.5">
+                            {(summary.matchedPurchasesCount || 0).toLocaleString('en-US')}
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary.matchedPurchasesCount || 0).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-700">المستلم يطابق فاتورة المصنع تماماً</span>
+                        <span className="text-[10.5px] text-slate-500">تطابق كامل مع فاتورة المصنع</span>
                     </Card>
 
-                    <Card className="p-4 bg-white border border-rose-200 bg-rose-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-rose-800">فروقات وإجمالي الإسكراب</span>
-                            <AlertTriangle size={18} className="text-rose-600" />
+                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
+                        <span className="text-[11px] font-semibold text-slate-500 block">فروقات وإسكراب</span>
+                        <div className="text-lg font-bold font-mono text-rose-700 tabular-nums mt-0.5">
+                            {(summary.variancePurchasesCount || 0).toLocaleString('en-US')}{' '}
+                            <span className="text-[10px] font-sans font-normal text-slate-400">فاتورة</span>
                         </div>
-                        <div className="text-2xl font-black font-mono text-rose-700">
-                            {(summary.variancePurchasesCount || 0).toLocaleString()} <span className="text-xs font-sans">فاتورة</span>
-                        </div>
-                        <span className="text-[11px] font-black text-rose-700">
-                            إجمالي الإسكراب / التالف: {(summary.totalScrapUnits || 0).toLocaleString()} قطعة
+                        <span className="text-[10.5px] font-semibold text-rose-700">
+                            إسكراب / تالف: {(summary.totalScrapUnits || 0).toLocaleString('en-US')} قطعة
                         </span>
                     </Card>
                 </div>
@@ -1216,8 +1209,9 @@ export default function GoodsReceiptsPage() {
                             <div className="flex justify-end gap-2.5 pt-2">
                                 <Button
                                     type="button"
+                                    variant="secondary"
                                     onClick={() => setShowNewModal(false)}
-                                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                    className="px-5 py-2 text-xs font-semibold"
                                 >
                                     إلغاء
                                 </Button>

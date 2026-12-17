@@ -146,35 +146,39 @@ export default function SettingsPage() {
         <main className="min-h-screen bg-[#f6f8fa] font-sans pb-12">
             <Navbar />
 
-            <div className="container mx-auto p-4 max-w-5xl animate-fade-in-up">
-                {/* Header */}
-                <div className="mb-8">
-                    <h1 className="text-3xl font-black text-slate-800 flex items-center gap-3">
-                        <Settings2 className="text-indigo-600" size={32} />
-                        <span>الإعدادات المتقدمة وتخصيص الفروع</span>
-                    </h1>
-                    <p className="text-slate-500 mt-2 font-medium">
-                        تخصيص بيانات الفرع، المعايير التشغيلية الثابتة، وحاسبة أسعار الطن بالدولار للمدير.
-                    </p>
+            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-5xl animate-fade-in-up space-y-3">
+                {/* Unified Slim Header */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex items-center gap-2.5">
+                    <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                        <Settings2 className="text-blue-700" size={17} />
+                    </div>
+                    <div className="min-w-0">
+                        <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                            الإعدادات المتقدمة وتخصيص الفروع
+                        </h1>
+                        <p className="text-[11px] font-medium text-slate-500">
+                            بيانات الفرع، نسب الربح والمرونة، المعايير التشغيلية الثابتة، وحاسبة أسعار الطن بالدولار
+                        </p>
+                    </div>
                 </div>
 
                 {!isAuthorized || loading ? (
                     <div className="flex justify-center items-center h-64">
-                        <Loader2 className="animate-spin text-indigo-600" size={48} />
+                        <Loader2 className="animate-spin text-blue-700" size={36} />
                     </div>
                 ) : (
-                    <form onSubmit={handleSubmit} className="space-y-6">
+                    <form onSubmit={handleSubmit} className="space-y-3">
                         {message.text && (
-                            <div className={`p-4 rounded-2xl border font-bold flex items-center gap-2 ${message.type === 'error' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                            <div className={`px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${message.type === 'error' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
                                 {message.text}
                             </div>
                         )}
 
                         {/* Section 1: General Company Info */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <Card className="space-y-5 border-slate-200 shadow-sm border-t-4 border-t-indigo-500 rounded-2xl p-6 bg-white">
-                                <h2 className="text-lg font-black flex items-center gap-2 text-slate-800 border-b pb-3">
-                                    <Building2 className="text-indigo-500" size={20} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <Card className="space-y-3.5 border-slate-200 shadow-2xs rounded-xl p-4 bg-white">
+                                <h2 className="text-sm font-extrabold flex items-center gap-2 text-slate-800 border-b border-slate-100 pb-2">
+                                    <Building2 className="text-blue-700" size={16} />
                                     بيانات الشركة والفرع الأساسية
                                 </h2>
 
