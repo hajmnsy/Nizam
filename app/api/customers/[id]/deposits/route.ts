@@ -13,6 +13,7 @@ import {
 } from '@/lib/bankReceipt'
 import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postCustomerDepositJournal } from '@/lib/accounting'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -58,6 +59,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
         }
 
         let depositVal = parseFloat(String(amount || '0')) || 0
+
+        const periodLock = await checkFiscalPeriodLocked(date || new Date())
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
         if (paymentMethod === 'BANK' && parsedTransfersList.length > 0) {
             const explicitSum = parsedTransfersList.reduce((s, r) => s + Math.max(0, Number(r?.amount) || 0), 0)
             if (explicitSum > 0 && (parsedTransfersList.length > 1 || depositVal <= 0)) {
@@ -391,6 +397,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
             auth,
             branchId
         })
+
+        await postCustomerDepositJournal(deposit.id)
 
         return NextResponse.json(
             {

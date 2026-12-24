@@ -583,6 +583,8 @@ model Branch {
   treasuryTransfers        TreasuryTransfer[]
   scrapMovements           ScrapMovement[]
   deliveryDispatches       DeliveryDispatch[]
+  journalEntries           JournalEntry[]
+  journalLines             JournalLine[]
 }
 
 model SaleReturn {
@@ -959,4 +961,100 @@ model DeliveryDispatchItem {
   dispatchBranchId Int?
 
   @@index([dispatchId])
+}
+
+// ============================================================================
+// SAP FI CORE: Universal Journal (GL), Chart of Accounts & Fiscal Period Lock
+// ============================================================================
+
+model GlAccount {
+  id          Int           @id @default(autoincrement())
+  code        String        @unique
+  name        String
+  nameEn      String?
+  type        String // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE
+  subType     String        @default("GENERAL")
+  normalSide  String        @default("DEBIT") // DEBIT | CREDIT
+  parentCode  String?
+  bankKey     String?
+  isSystem    Boolean       @default(true)
+  isActive    Boolean       @default(true)
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  lines       JournalLine[]
+
+  @@index([type])
+  @@index([bankKey])
+}
+
+model JournalEntry {
+  id            Int           @id @default(autoincrement())
+  entryNumber   Int           @unique
+  entryDate     DateTime      @default(now())
+  periodKey     String // YYYY-MM (for Fiscal Period Lock & monthly statements)
+  status        String        @default("POSTED") // POSTED | REVERSED
+  sourceType    String        @default("MANUAL") // MANUAL | SALE | SALE_PAYMENT | SALE_RETURN | PURCHASE | EXPENSE | CUSTOMER_DEPOSIT | SUPPLIER_DEPOSIT | TREASURY_TRANSFER | SCRAP_SALE | OPENING_BALANCE | REVERSAL
+  sourceId      Int?
+  sourceRef     String?
+  description   String
+  currency      String        @default("SDG")
+  exchangeRate  Float         @default(1)
+  totalDebit    Float         @default(0)
+  totalCredit   Float         @default(0)
+  reversedById  Int?
+  reversalOfId  Int?
+  branchId      Int           @default(1)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  lines         JournalLine[]
+
+  @@unique([sourceType, sourceId])
+  @@index([branchId, entryDate(sort: Desc)])
+  @@index([periodKey, status])
+  @@index([sourceType, sourceId])
+}
+
+model JournalLine {
+  id            Int          @id @default(autoincrement())
+  entryId       Int
+  entry         JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId     Int
+  account       GlAccount    @relation(fields: [accountId], references: [id])
+  debit         Float        @default(0)
+  credit        Float        @default(0)
+  currency      String       @default("SDG")
+  amountForeign Float?
+  exchangeRate  Float        @default(1)
+  memo          String?
+  costCenter    String?
+  partyType     String? // CUSTOMER | SUPPLIER | EMPLOYEE | BANK
+  partyId       Int?
+  partyName     String?
+  branchId      Int          @default(1)
+  branch        Branch       @relation(fields: [branchId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+  @@index([branchId, accountId])
+}
+
+model FiscalPeriod {
+  id             Int       @id @default(autoincrement())
+  periodKey      String    @unique // YYYY-MM
+  label          String
+  status         String    @default("OPEN") // OPEN | CLOSED
+  closedAt       DateTime?
+  closedById     Int?
+  closedByName   String?
+  reopenedAt     DateTime?
+  reopenedByName String?
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
 }

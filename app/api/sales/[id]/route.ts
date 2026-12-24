@@ -8,6 +8,7 @@ import { extractAndValidateTransfers, extractSupplierDirectTransfers, getSudanDa
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { hasPermission } from '@/lib/permissions'
+import { checkFiscalPeriodLocked, postSaleJournal, reverseJournalEntry } from '@/lib/accounting'
 
 export async function GET(
     request: Request,
@@ -253,6 +254,18 @@ export async function PUT(
             })
 
             if (!originalSale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+
+            // SAP FI Fiscal Period Lock Check (blocks editing any invoice inside a closed month)
+            const origPeriodLock = await checkFiscalPeriodLocked(originalSale.createdAt)
+            if (origPeriodLock.locked) {
+                return NextResponse.json({ error: origPeriodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+            }
+            if (parsedCreatedAt) {
+                const targetPeriodLock = await checkFiscalPeriodLocked(parsedCreatedAt)
+                if (targetPeriodLock.locked) {
+                    return NextResponse.json({ error: targetPeriodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+                }
+            }
 
             // Same-Day Editing Rule for non-admins (Admins may edit anytime)
             if (auth?.role !== 'ADMIN') {
@@ -782,6 +795,10 @@ export async function PUT(
                 branchId: originalSale.branchId
             })
 
+            if (updatedSale.status !== 'QUOTATION') {
+                await postSaleJournal(id, { upsert: true })
+            }
+
             return NextResponse.json(updatedSale)
         }
 
@@ -811,6 +828,28 @@ export async function DELETE(
 
         if (!sale) {
             return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+        }
+
+        const deletePeriodLock = await checkFiscalPeriodLocked(sale.createdAt)
+        if (deletePeriodLock.locked) {
+            return NextResponse.json({ error: deletePeriodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
+
+        // Reverse posted GL journal entry before deleting operational record (SAP Immutability)
+        try {
+            const linkedJournal = await prisma.journalEntry.findUnique({
+                where: { sourceType_sourceId: { sourceType: 'SALE', sourceId: id } }
+            })
+            if (linkedJournal && linkedJournal.status === 'POSTED') {
+                await reverseJournalEntry({
+                    entryId: linkedJournal.id,
+                    reason: `حذف فاتورة مبيعات #${sale.invoiceNumber || id}`,
+                    userId: auth.userId,
+                    userName: auth.fullName || auth.username
+                })
+            }
+        } catch (err) {
+            console.error('[SAP-FI] Reversal on sale delete skipped:', err)
         }
 
         await prisma.$transaction(async tx => {

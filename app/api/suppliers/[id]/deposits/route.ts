@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postExpenseJournal } from '@/lib/accounting'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -41,6 +42,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
         const amountSDG = Math.round(depositVal * rate)
         const normalizedMethod = String(paymentMethod || 'BANK').trim().toUpperCase()
         const depositDate = date ? new Date(`${String(date).slice(0, 10)}T12:00:00.000+02:00`) : new Date()
+        const periodLock = await checkFiscalPeriodLocked(depositDate)
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
 
         const refLabel =
             normalizedMethod === 'BANK' && bankRef?.trim()
@@ -126,6 +131,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
             auth,
             branchId
         })
+
+        if (deposit.expenseId) {
+            await postExpenseJournal(deposit.expenseId)
+        }
 
         return NextResponse.json(deposit, { status: 201 })
     } catch (error) {

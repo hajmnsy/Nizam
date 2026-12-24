@@ -11,6 +11,7 @@ import { generateDeliveryCode } from '@/lib/barcode'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 import { computeDynamicPricing } from '@/lib/costing'
 import { hasPermission } from '@/lib/permissions'
+import { checkFiscalPeriodLocked, postSaleJournal } from '@/lib/accounting'
 
 export async function POST(request: Request) {
     try {
@@ -48,6 +49,14 @@ export async function POST(request: Request) {
                 finalCreatedAt = new Date(json.createdAt)
             } else {
                 finalCreatedAt = new Date(`${json.createdAt}T00:00:00.000+02:00`)
+            }
+        }
+
+        // SAP FI Fiscal Period Lock Check (blocks posting into a closed month)
+        if (status !== 'QUOTATION') {
+            const periodLock = await checkFiscalPeriodLocked(finalCreatedAt || new Date())
+            if (periodLock.locked) {
+                return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
             }
         }
 
@@ -953,6 +962,10 @@ export async function POST(request: Request) {
             auth,
             branchId
         })
+
+        if (finalStatus !== 'QUOTATION') {
+            await postSaleJournal(result.id)
+        }
 
         return NextResponse.json(result)
     } catch (error: any) {

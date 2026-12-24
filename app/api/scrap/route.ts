@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { checkFiscalPeriodLocked, postScrapSaleJournal } from '@/lib/accounting'
 
 async function backfillGoodsReceiptScrap() {
     const scrapReceiptItems = await prisma.goodsReceiptItem.findMany({
@@ -227,6 +228,11 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'يرجى اختيار المورد لتسجيل خصم تعويض الإسكراب' }, { status: 400 })
         }
 
+        const periodLock = await checkFiscalPeriodLocked(new Date())
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
+
         const created = await prisma.$transaction(async tx => {
             const maxNum = await tx.scrapMovement.aggregate({ _max: { movementNumber: true } })
             const movementNumber = (maxNum._max.movementNumber || 0) + 1
@@ -303,6 +309,10 @@ export async function POST(request: Request) {
             auth,
             branchId
         })
+
+        if (type === 'SALE') {
+            await postScrapSaleJournal(created.id)
+        }
 
         return NextResponse.json(created, { status: 201 })
     } catch (error: any) {

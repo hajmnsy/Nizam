@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postTreasuryTransferJournal } from '@/lib/accounting'
 
 export async function GET() {
     try {
@@ -48,6 +49,11 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'يرجى إدخال مبلغ تحويل أكبر من صفر' }, { status: 400 })
         }
 
+        const periodLock = await checkFiscalPeriodLocked(transferDate)
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
+
         const [fromAcc, toAcc, lastTr] = await Promise.all([
             prisma.financialAccount.findUnique({ where: { id: fromAccountId } }),
             prisma.financialAccount.findUnique({ where: { id: toAccountId } }),
@@ -89,6 +95,8 @@ export async function POST(request: Request) {
             auth,
             branchId: auth.activeBranchId
         })
+
+        await postTreasuryTransferJournal(created.id)
 
         return NextResponse.json(created, { status: 201 })
     } catch (error) {

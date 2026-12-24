@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getActiveBranchId } from '@/lib/branch'
+import { checkFiscalPeriodLocked, postSaleReturnJournal } from '@/lib/accounting'
 
 export async function GET(request: Request) {
     try {
@@ -61,6 +62,11 @@ export async function POST(request: Request) {
 
         if (totalRefund <= 0) {
             return NextResponse.json({ error: 'إجمالي مبلغ المرتجع يجب أن يكون أكبر من صفر' }, { status: 400 })
+        }
+
+        const periodLock = await checkFiscalPeriodLocked(new Date())
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
         }
 
         // Determine dispatch branch for inventory return
@@ -130,6 +136,8 @@ export async function POST(request: Request) {
 
             return saleReturn;
         })
+
+        await postSaleReturnJournal(result.id)
 
         return NextResponse.json({ success: true, returnId: result.id })
     } catch (error: any) {

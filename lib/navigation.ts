@@ -26,6 +26,7 @@ import {
     Settings,
     Recycle,
     FileSpreadsheet,
+    BookOpen,
     type LucideIcon
 } from 'lucide-react'
 
@@ -98,6 +99,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
             { name: 'الشيكات', path: '/cheques', icon: CreditCard },
             { name: 'تقفيل الوردية', path: '/shifts', icon: Calculator },
             { name: 'الموظفين والرواتب', path: '/employees', icon: UserCheck },
+            { name: 'المحاسبة والقوائم المالية', path: '/accounting', icon: BookOpen, requiresExecutiveAudit: true },
             { name: 'التقارير والأرباح', path: '/reports', icon: PieChart }
         ]
     },
@@ -164,6 +166,7 @@ export function resolvePageTitle(pathname: string): string {
     if (pathname.startsWith('/reports/items')) return 'حركة الأصناف'
     if (pathname.startsWith('/reports/movement')) return 'حركة المخزون'
     if (pathname.startsWith('/reports')) return 'التقارير والأرباح'
+    if (pathname.startsWith('/accounting')) return 'المحاسبة العامة والقوائم المالية'
     if (pathname.startsWith('/executive')) return 'لوحة الفروع الموحدة'
     if (pathname.startsWith('/audit')) return 'سجل الرقابة والتدقيق'
     if (pathname.startsWith('/users')) return 'المستخدمين والصلاحيات'

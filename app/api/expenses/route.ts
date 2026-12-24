@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postExpenseJournal } from '@/lib/accounting'
 
 export async function GET(request: Request) {
     try {
@@ -68,6 +69,12 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'الوصف والمبلغ مطلوبان' }, { status: 400 })
         }
 
+        const expenseDate = date ? new Date(date) : new Date()
+        const periodLock = await checkFiscalPeriodLocked(expenseDate)
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
+
         const expense = await prisma.expense.create({
             data: {
                 description,
@@ -99,6 +106,8 @@ export async function POST(request: Request) {
             auth,
             branchId
         })
+
+        await postExpenseJournal(expense.id)
 
         return NextResponse.json(expense)
     } catch (error) {

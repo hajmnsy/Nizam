@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
+import { checkFiscalPeriodLocked, postSalePaymentJournal } from '@/lib/accounting'
 
 async function getCurrentRates(branchId: number): Promise<{ usdRate: number; aedRate: number }> {
     const branchSetting = await prisma.setting.findFirst({
@@ -353,6 +354,11 @@ export async function POST(
                 : ''
         const finalNote = [userNotes, supplierDirectNote, autoNote].filter(Boolean).join(' — ') || null
 
+        const periodLock = await checkFiscalPeriodLocked(new Date())
+        if (periodLock.locked) {
+            return NextResponse.json({ error: periodLock.error, code: 'FISCAL_PERIOD_LOCKED' }, { status: 423 })
+        }
+
         const updatedSale = await prisma.$transaction(async tx => {
             const payment = await tx.payment.create({
                 data: {
@@ -546,6 +552,11 @@ export async function POST(
             auth,
             branchId: sale.branchId
         })
+
+        const latestPayment = updatedSale.payments?.[updatedSale.payments.length - 1]
+        if (latestPayment?.id) {
+            await postSalePaymentJournal(latestPayment.id)
+        }
 
         const refreshedValuation = computeLiveCreditValuation(updatedSale, currentRates)
 
