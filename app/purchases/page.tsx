@@ -1,11 +1,13 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
-import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
-import { Plus, Package, Calendar, ClipboardCheck, AlertTriangle, CheckCircle2, Clock } from 'lucide-react'
+import {
+    Plus, Package, Calendar, ClipboardCheck, AlertTriangle,
+    CheckCircle2, Clock, Search, RefreshCw
+} from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 
 interface Purchase {
     id: number
@@ -22,10 +24,14 @@ interface Purchase {
     goodsReceipts?: any[]
 }
 
+const fmt = (n: number) => Math.round(n || 0).toLocaleString('en-US')
+
 export default function PurchasesList() {
     const [purchases, setPurchases] = useState<Purchase[]>([])
     const [loading, setLoading] = useState(true)
     const [date, setDate] = useState<string>('')
+    const [searchQuery, setSearchQuery] = useState('')
+    const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PARTIAL' | 'VARIANCE' | 'RECEIVED'>('ALL')
 
     const refreshPurchases = () => {
         setLoading(true)
@@ -48,7 +54,6 @@ export default function PurchasesList() {
 
     const handleDelete = async (id: number) => {
         if (!confirm('هل أنت متأكد من حذف فاتورة المشتريات هذه؟')) return
-
         try {
             const res = await fetch(`/api/purchases/${id}`, { method: 'DELETE' })
             if (res.ok) {
@@ -63,6 +68,31 @@ export default function PurchasesList() {
         }
     }
 
+    const filteredPurchases = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase()
+        return purchases.filter(p => {
+            const st = p.receiptStatus || 'PENDING'
+            if (statusFilter !== 'ALL' && st !== statusFilter) return false
+            if (!q) return true
+            return (
+                String(p.invoiceNumber || p.id).toLowerCase().includes(q) ||
+                (p.supplier || '').toLowerCase().includes(q) ||
+                (p.items || []).some((it: any) => (it.product?.name || '').toLowerCase().includes(q))
+            )
+        })
+    }, [purchases, searchQuery, statusFilter])
+
+    const kpi = useMemo(() => {
+        return {
+            count: filteredPurchases.length,
+            totalSDG: filteredPurchases.reduce((s, p) => s + Number(p.total || 0), 0),
+            pending: purchases.filter(p => (p.receiptStatus || 'PENDING') === 'PENDING').length,
+            partial: purchases.filter(p => p.receiptStatus === 'PARTIAL').length,
+            variance: purchases.filter(p => p.receiptStatus === 'VARIANCE').length,
+            received: purchases.filter(p => p.receiptStatus === 'RECEIVED').length
+        }
+    }, [filteredPurchases, purchases])
+
     const renderReceiptBadge = (p: Purchase) => {
         const ordered = p.orderedTotalQty ?? p.items.reduce((s, i) => s + (i.quantity || 0), 0)
         const received = p.receivedTotalQty ?? 0
@@ -70,67 +100,85 @@ export default function PurchasesList() {
 
         if (st === 'RECEIVED') {
             return (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    <CheckCircle2 size={13} />
-                    <span>مطابق ومستلم ({received}/{ordered})</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                    <CheckCircle2 size={11} />
+                    <span>مطابق ({received}/{ordered})</span>
                 </span>
             )
         }
         if (st === 'VARIANCE') {
             const diff = received - ordered
             return (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300">
-                    <AlertTriangle size={13} />
-                    <span>فرق بالوارد ({received}/{ordered} {diff > 0 ? `+${diff}` : diff})</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-50 text-rose-800 border border-rose-300">
+                    <AlertTriangle size={11} />
+                    <span>فرق ({received}/{ordered} {diff > 0 ? `+${diff}` : diff})</span>
                 </span>
             )
         }
         if (st === 'PARTIAL') {
             return (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-blue-100 text-blue-800 border border-blue-300">
-                    <Clock size={13} />
-                    <span>استلام جزئي ({received}/{ordered})</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-50 text-blue-800 border border-blue-300">
+                    <Clock size={11} />
+                    <span>جزئي ({received}/{ordered})</span>
                 </span>
             )
         }
         return (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
-                <Clock size={13} />
-                <span>بانتظار الاستلام بالمخزن (0/{ordered})</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-50 text-amber-900 border border-amber-300">
+                <Clock size={11} />
+                <span>بانتظار الاستلام (0/{ordered})</span>
             </span>
         )
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
-            <Navbar />
-            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3">
-                {/* Unified Compact Header Bar */}
-                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-                            <Package className="text-blue-700" size={18} />
-                            <span>فواتير المشتريات (المصانع والموردين)</span>
-                        </h1>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                            تقييد فواتير الشراء مع المصانع — وتُعتمد الكميات بالمخزون عبر «الوارد المستلم» مع المقارنة التلقائية
-                        </p>
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
+            <div className="shrink-0">
+                <Navbar />
+            </div>
+
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+                {/* 1. COMPACT SINGLE-LINE WORKBENCH HEADER */}
+                <section className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1 flex-wrap">
+                        {(
+                            [
+                                { id: 'ALL', label: `الكل (${purchases.length})` },
+                                { id: 'PENDING', label: `بانتظار (${kpi.pending})` },
+                                { id: 'PARTIAL', label: `جزئي (${kpi.partial})` },
+                                { id: 'VARIANCE', label: `فروقات (${kpi.variance})` },
+                                { id: 'RECEIVED', label: `مطابق (${kpi.received})` }
+                            ] as const
+                        ).map(t => (
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setStatusFilter(t.id)}
+                                className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold transition-colors ${
+                                    statusFilter === t.id
+                                        ? 'bg-blue-700 text-white'
+                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                }`}
+                            >
+                                {t.label}
+                            </button>
+                        ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center bg-white rounded-lg border border-gray-300 h-8 px-2 gap-1.5">
-                            <Calendar size={13} className="text-slate-400" />
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="flex items-center bg-white rounded-md border border-slate-300 h-7 px-2 gap-1">
+                            <Calendar size={12} className="text-slate-400" />
                             <input
                                 type="date"
                                 value={date}
-                                onChange={(e) => setDate(e.target.value)}
-                                className="border-none text-xs font-mono font-semibold text-slate-800 outline-none w-28 bg-transparent"
+                                onChange={e => setDate(e.target.value)}
+                                className="border-none text-[11px] font-mono font-bold text-slate-800 outline-none w-28 bg-transparent"
                             />
                             {date && (
                                 <button
                                     type="button"
                                     onClick={() => setDate('')}
-                                    className="text-[10.5px] font-semibold text-blue-700 hover:underline px-1"
+                                    className="text-[10px] font-bold text-blue-700 hover:underline"
                                 >
                                     الكل
                                 </button>
@@ -138,132 +186,175 @@ export default function PurchasesList() {
                         </div>
                         <Link
                             href="/goods-receipts"
-                            className="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                            className="h-7 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-900 hover:text-white border border-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
                         >
-                            <ClipboardCheck size={14} />
+                            <ClipboardCheck size={13} />
                             <span>الوارد المستلم</span>
                         </Link>
                         <Link
                             href="/purchases/new"
-                            className="h-8 px-3.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                            className="h-7 px-3 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
                         >
-                            <Plus size={14} />
+                            <Plus size={13} />
                             <span>فاتورة شراء جديدة</span>
                         </Link>
+                        <button
+                            type="button"
+                            onClick={refreshPurchases}
+                            className="h-7 w-7 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center"
+                            title="تحديث"
+                        >
+                            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                        </button>
                     </div>
                 </section>
 
-                <Card className="overflow-hidden border border-gray-200 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-0">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-right text-xs border-collapse">
-                            <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-gray-200 text-[11px]">
+                {/* 2. COMPACT KPI & SEARCH RIBBON */}
+                <section className="shrink-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-bold text-slate-600">
+                            الفواتير المعروضة: <strong className="font-mono text-slate-900">{kpi.count}</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-slate-600">
+                            إجمالي المشتريات: <strong className="font-mono text-blue-800">{fmt(kpi.totalSDG)} ج.س</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-amber-800">
+                            بانتظار الاستلام: <strong className="font-mono">{kpi.pending}</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-rose-700">
+                            فروقات استلام: <strong className="font-mono">{kpi.variance}</strong>
+                        </span>
+                    </div>
+
+                    <div className="relative">
+                        <Search size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                            placeholder="بحث برقم الفاتورة، المورد، أو الصنف..."
+                            className="h-6 w-56 pr-7 pl-2 rounded border border-slate-300 bg-slate-50 focus:bg-white text-[11px] font-semibold outline-none focus:border-blue-600"
+                        />
+                    </div>
+                </section>
+
+                {/* 3. STICKY ZERO-SCROLL PURCHASES TABLE */}
+                <section className="flex-1 min-h-0 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+                    <div className="flex-1 min-h-0 overflow-auto">
+                        <table className="w-full text-right text-[11.5px] border-collapse">
+                            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-extrabold border-b border-slate-200 text-[10.5px]">
                                 <tr>
-                                    <th className="py-2.5 px-3">رقم الفاتورة</th>
-                                    <th className="py-2.5 px-3">المورد / المصنع</th>
-                                    <th className="py-2.5 px-3">التاريخ</th>
-                                    <th className="py-2.5 px-3">طريقة السداد</th>
-                                    <th className="py-2.5 px-3">الإجمالي</th>
-                                    <th className="py-2.5 px-3">الأصناف</th>
-                                    <th className="py-2.5 px-3 text-center">مقارنة الوارد المستلم</th>
-                                    <th className="py-2.5 px-3 text-center">إجراءات</th>
+                                    <th className="py-1.5 px-2.5">الرقم</th>
+                                    <th className="py-1.5 px-2.5">المورد / المصنع</th>
+                                    <th className="py-1.5 px-2.5">التاريخ</th>
+                                    <th className="py-1.5 px-2.5">طريقة السداد</th>
+                                    <th className="py-1.5 px-2.5 text-left">الإجمالي</th>
+                                    <th className="py-1.5 px-2.5">الأصناف</th>
+                                    <th className="py-1.5 px-2.5 text-center">مقارنة الوارد المستلم</th>
+                                    <th className="py-1.5 px-2.5 text-center">إجراء</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
+                            <tbody className="divide-y divide-slate-100">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={8} className="p-8 text-center text-slate-400 font-semibold">جاري التحميل...</td>
+                                        <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                            جاري تحميل فواتير المشتريات...
+                                        </td>
                                     </tr>
-                                ) : purchases.length === 0 ? (
+                                ) : filteredPurchases.length === 0 ? (
                                     <tr>
-                                        <td colSpan={8} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center gap-2 font-semibold">
-                                                <Package size={32} className="opacity-40" />
-                                                <span>لا توجد فواتير مشتريات مسجلة</span>
+                                        <td colSpan={8} className="py-10 text-center text-slate-500 font-bold">
+                                            <div className="flex flex-col items-center gap-1.5">
+                                                <Package size={28} className="text-slate-300" />
+                                                <span>لا توجد فواتير مشتريات مطابقة حالياً</span>
                                             </div>
                                         </td>
                                     </tr>
                                 ) : (
-                                    purchases.map(purchase => (
-                                        <tr key={purchase.id} className="hover:bg-slate-50/70 transition-colors">
-                                            <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
+                                    filteredPurchases.map(purchase => (
+                                        <tr key={purchase.id} className="hover:bg-slate-50/70">
+                                            <td className="py-1.5 px-2.5 font-mono font-extrabold text-blue-700 whitespace-nowrap">
                                                 #{purchase.invoiceNumber || purchase.id}
                                             </td>
-                                            <td className="py-2.5 px-3 font-bold text-slate-900">{purchase.supplier || 'مورد عام'}</td>
-                                            <td className="py-2.5 px-3 text-slate-500 font-mono">
-                                                {new Date(purchase.createdAt).toLocaleDateString('ar-SD')}
+                                            <td className="py-1.5 px-2.5 font-extrabold text-slate-900">
+                                                {purchase.supplier || 'مورد عام'}
                                             </td>
-                                            <td className="py-2.5 px-3">
+                                            <td className="py-1.5 px-2.5 text-slate-600 font-mono whitespace-nowrap">
+                                                {new Date(purchase.createdAt).toLocaleDateString('en-GB')}
+                                            </td>
+                                            <td className="py-1.5 px-2.5 whitespace-nowrap">
                                                 {(purchase as any).paymentMethod === 'DEPOSIT_DEDUCTION' ? (
-                                                    <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded font-semibold">
+                                                    <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold">
                                                         خصم من الوديعة
                                                     </span>
                                                 ) : (purchase as any).paymentMethod === 'BANK' ? (
-                                                    <div className="flex flex-col gap-0.5">
-                                                        <span className="bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-semibold w-fit">
-                                                            {(purchase as any).bankName || 'تحويل بنكي'}
-                                                        </span>
-                                                        {(purchase as any).bankRef && (
-                                                            <span className="text-[10px] text-slate-500 font-mono">إشعار: {(purchase as any).bankRef}</span>
-                                                        )}
-                                                    </div>
-                                                ) : (purchase as any).paymentMethod === 'CHEQUE' ? (
-                                                    <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-semibold">
-                                                        شيك #{(purchase as any).chequeNumber || '-'}
+                                                    <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold">
+                                                        {(purchase as any).bankName || 'تحويل بنكي'}
                                                     </span>
                                                 ) : (purchase as any).paymentMethod === 'CREDIT' ? (
-                                                    <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-semibold">
+                                                    <span className="bg-amber-50 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded text-[10.5px] font-bold">
                                                         آجل
                                                     </span>
                                                 ) : (
-                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded font-semibold">
+                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold">
                                                         كاش (نقداً)
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="py-2.5 px-3 font-mono tabular-nums">
+                                            <td className="py-1.5 px-2.5 text-left font-mono tabular-nums whitespace-nowrap">
                                                 {(purchase as any).currency && (purchase as any).currency !== 'SDG' ? (
-                                                    <div className="leading-tight">
-                                                        <div dir="ltr" className="font-bold text-blue-800 text-right">
+                                                    <div>
+                                                        <div dir="ltr" className="font-extrabold text-blue-800">
                                                             {(purchase as any).currency === 'USD' ? '$' : ''}
-                                                            {(((purchase as any).depositDeducted || (purchase.total / ((purchase as any).currencyRate || 1)))).toLocaleString('en-US', { maximumFractionDigits: 2 })}{' '}
+                                                            {(
+                                                                (purchase as any).depositDeducted ||
+                                                                purchase.total / ((purchase as any).currencyRate || 1)
+                                                            ).toLocaleString('en-US', { maximumFractionDigits: 2 })}{' '}
                                                             {(purchase as any).currency}
                                                         </div>
-                                                        <div className="text-[10.5px] text-slate-500">
-                                                            {purchase.total.toLocaleString('en-US')} ج.س
+                                                        <div className="text-[10px] text-slate-500">
+                                                            {fmt(purchase.total)} ج.س
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="font-bold text-slate-900">
-                                                        {purchase.total.toLocaleString('en-US')} ج.س
-                                                    </div>
+                                                    <span className="font-extrabold text-slate-900">
+                                                        {fmt(purchase.total)} ج.س
+                                                    </span>
                                                 )}
                                             </td>
-                                            <td className="py-2.5 px-3">
-                                                <div className="flex flex-col gap-1 max-w-[230px]">
+                                            <td className="py-1.5 px-2.5">
+                                                <div className="flex flex-wrap gap-1 max-w-[260px]">
                                                     {purchase.items.map((item: any, i: number) => (
-                                                        <span key={i} className="text-[11px] bg-slate-50 text-slate-700 px-2 py-0.5 rounded border border-gray-200 w-fit">
-                                                            <span className="font-mono font-bold text-blue-700">{item.quantity}</span> × {item.product?.name || 'صنف'}
+                                                        <span
+                                                            key={i}
+                                                            className="text-[10px] bg-slate-50 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200"
+                                                        >
+                                                            <strong className="font-mono text-blue-700">{item.quantity}</strong> ×{' '}
+                                                            {item.product?.name || 'صنف'}
                                                         </span>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="py-2.5 px-3 text-center">
-                                                <div className="flex flex-col items-center gap-1">
+                                            <td className="py-1.5 px-2.5 text-center">
+                                                <div className="flex items-center justify-center gap-1 flex-wrap">
                                                     {renderReceiptBadge(purchase)}
                                                     <Link
                                                         href={`/goods-receipts?purchaseId=${purchase.id}`}
-                                                        className="text-[10.5px] font-bold text-emerald-800 hover:text-white bg-emerald-50 hover:bg-emerald-600 border border-emerald-300 px-2 py-0.5 rounded transition-colors"
+                                                        className="text-[10px] font-bold text-emerald-800 hover:text-white bg-emerald-50 hover:bg-emerald-600 border border-emerald-300 px-1.5 py-0.5 rounded transition-colors"
                                                     >
-                                                        استلام ومقارنة الوارد
+                                                        استلام ومقارنة
                                                     </Link>
                                                 </div>
                                             </td>
-                                            <td className="py-2.5 px-3 text-center">
+                                            <td className="py-1.5 px-2.5 text-center">
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
                                                     onClick={() => handleDelete(purchase.id)}
-                                                    className="h-7 px-2.5 text-[11px] border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-semibold"
+                                                    className="h-6 px-2 text-[10.5px] border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-bold"
                                                 >
                                                     حذف
                                                 </Button>
@@ -274,7 +365,7 @@ export default function PurchasesList() {
                             </tbody>
                         </table>
                     </div>
-                </Card>
+                </section>
             </div>
         </main>
     )

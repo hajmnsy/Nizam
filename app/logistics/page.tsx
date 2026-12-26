@@ -494,181 +494,29 @@ export default function LogisticsPage() {
     ]
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-12 print:bg-white print:pb-0">
-            <div className="print:hidden">
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans print:h-auto print:overflow-visible print:bg-white">
+            <div className="shrink-0 print:hidden">
                 <Navbar />
             </div>
 
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Clean Architectural Logistics Header */}
-                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="space-y-1.5">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold">
-                                <Truck size={13} />
-                                <span>المصنع السوداني الماليزي — وحدة اللوجستيات والأسطول</span>
-                            </div>
-                            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
-                                إدارة العربات، الترحيل، ومستحقات السائقين
-                            </h1>
-                            <p className="text-xs sm:text-sm text-slate-500">
-                                متابعة حركة العربات من المصنع حتى الوصول والتفريغ، وتوثيق دفعات السائقين (ترحيل، ميزان، وقود، إذن دخول، نثرية)
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <Button onClick={loadData} variant="secondary" size="sm">
-                                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                                <span>تحديث</span>
-                            </Button>
-                            <Button onClick={openNewTripModal} variant="primary" size="sm">
-                                <Plus size={14} />
-                                <span>تسجيل تحرك عربة جديدة</span>
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* 4 Executive Logistics KPIs */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-5 bg-white border border-amber-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-amber-800">عربات في الطريق / التحميل</span>
-                            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                                <Truck size={19} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {((summary?.inTransitCount || 0) + (summary?.loadingCount || 0)).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-amber-600 font-bold">عربة</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            وصلت وبانتظار التفريغ: <span className="text-blue-700 font-black">{summary?.arrivedCount || 0}</span>
-                        </p>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-emerald-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-emerald-800">إجمالي ما استلمه السائقون</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <Wallet size={19} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary?.totalPaidToDriversSDG || 0).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-emerald-600 font-bold">ج.س</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            ضمن التكلفة: {(summary?.totalDeductedFromFreightSDG ?? summary?.totalPaidFreightSDG ?? 0).toLocaleString()} • نثرية (إضافية): {(summary?.totalAllowanceSDG || 0).toLocaleString()}
-                        </p>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-rose-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-rose-700">متبقي تكاليف ترحيل (للسائقين)</span>
-                            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
-                                <AlertCircle size={19} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black font-mono text-rose-700">
-                            {(summary?.totalRemainingFreightSDG || 0).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-rose-400 font-bold">ج.س</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            إجمالي النولون المتفق عليه: {(summary?.totalAgreedFreightSDG || 0).toLocaleString()} ج.س
-                        </p>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-purple-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-purple-800">تفصيل الميزان والوقود</span>
-                            <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-                                <Fuel size={19} />
-                            </div>
-                        </div>
-                        <div className="flex items-center justify-between text-xs font-black mt-2 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-amber-900">وقود:</span>
-                            <span className="font-mono text-amber-800">{(summary?.totalFuelSDG || 0).toLocaleString()} ج.س</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs font-black mt-1.5 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-purple-900">ميزان:</span>
-                            <span className="font-mono text-purple-800">{(summary?.totalWeighbridgeSDG || 0).toLocaleString()} ج.س</span>
-                        </div>
-                    </Card>
-                </div>
-
-                {/* Search, Branch, Date & Status Filter Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-                        <div className="relative flex-1">
-                            <Search size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                placeholder="ابحث برقم اللوحة، اسم السائق، رقم الهاتف، تفاصيل الحمولة، الوجهة، أو رقم الرحلة..."
-                                className="w-full h-11 pr-10 pl-8 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold outline-none focus:border-blue-500"
-                            />
-                            {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchTerm('')}
-                                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                                >
-                                    <X size={15} />
-                                </button>
-                            )}
-                        </div>
-
-                        <select
-                            value={branchFilter}
-                            onChange={e => setBranchFilter(e.target.value)}
-                            className="h-11 px-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-800 outline-none"
-                        >
-                            <option value="ALL">كل الفروع والوجهات</option>
-                            {branches.map(b => (
-                                <option key={b.id} value={b.id}>
-                                    {b.name}
-                                </option>
-                            ))}
-                        </select>
-
-                        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1">
-                            {[
-                                { id: 'ALL', label: 'كل التواريخ' },
-                                { id: 'MONTH', label: 'هذا الشهر' },
-                                { id: 'TODAY', label: 'اليوم' }
-                            ].map(p => (
-                                <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => setDatePreset(p.id as any)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                                        datePreset === p.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
-                                    }`}
-                                >
-                                    {p.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Status Tabs */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5 print:hidden">
+                {/* 1. COMPACT SINGLE-LINE LOGISTICS WORKBENCH HEADER */}
+                <section className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
                         {statusTabs.map(tab => (
                             <button
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setStatusFilter(tab.id)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all border ${
+                                className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
                                     statusFilter === tab.id
-                                        ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs'
-                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                        ? 'bg-blue-700 text-white shadow-2xs'
+                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                                 }`}
                             >
                                 <span>{tab.label}</span>
                                 <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                                    className={`px-1 rounded text-[9.5px] font-mono ${
                                         statusFilter === tab.id ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
                                     }`}
                                 >
@@ -677,9 +525,99 @@ export default function LogisticsPage() {
                             </button>
                         ))}
                     </div>
-                </div>
 
-                {/* Truck Trips Feed */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex bg-slate-100 p-0.5 rounded-md border border-slate-200">
+                            {[
+                                { id: 'ALL', label: 'الكل' },
+                                { id: 'MONTH', label: 'الشهر' },
+                                { id: 'TODAY', label: 'اليوم' }
+                            ].map(p => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => setDatePreset(p.id as any)}
+                                    className={`h-6 px-2 rounded text-[10.5px] font-bold transition-colors ${
+                                        datePreset === p.id ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {p.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <select
+                            value={branchFilter}
+                            onChange={e => setBranchFilter(e.target.value)}
+                            className="h-7 px-2 bg-white border border-slate-300 rounded-md text-[11px] font-bold text-slate-800 outline-none"
+                        >
+                            <option value="ALL">كل الوجهات</option>
+                            {branches.map(b => (
+                                <option key={b.id} value={b.id}>
+                                    {b.name}
+                                </option>
+                            ))}
+                        </select>
+
+                        <Button onClick={openNewTripModal} variant="primary" size="sm" className="h-7 px-3 text-[11px] font-extrabold">
+                            <Plus size={13} />
+                            <span>تحرك عربة جديدة</span>
+                        </Button>
+
+                        <button
+                            type="button"
+                            onClick={loadData}
+                            className="h-7 w-7 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center"
+                            title="تحديث"
+                        >
+                            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                        </button>
+                    </div>
+                </section>
+
+                {/* 2. COMPACT SINGLE-LINE KPI & SEARCH RIBBON */}
+                <section className="shrink-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-bold text-amber-800">
+                            في الطريق: <strong className="font-mono">{(summary?.inTransitCount || 0) + (summary?.loadingCount || 0)}</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-emerald-700">
+                            استلمه السائقون: <strong className="font-mono">{(summary?.totalPaidToDriversSDG || 0).toLocaleString()} ج.س</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-rose-700">
+                            المتبقي للسائقين: <strong className="font-mono">{(summary?.totalRemainingFreightSDG || 0).toLocaleString()} ج.س</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-slate-600">
+                            وقود: <strong className="font-mono text-amber-800">{(summary?.totalFuelSDG || 0).toLocaleString()}</strong> · ميزان: <strong className="font-mono text-purple-800">{(summary?.totalWeighbridgeSDG || 0).toLocaleString()}</strong>
+                        </span>
+                    </div>
+
+                    <div className="relative">
+                        <Search size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={e => setSearchTerm(e.target.value)}
+                            placeholder="بحث برقم اللوحة، السائق، الحمولة..."
+                            className="h-6 w-56 pr-7 pl-6 bg-slate-50 focus:bg-white border border-slate-300 rounded text-[11px] font-semibold outline-none focus:border-blue-600"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm('')}
+                                className="absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            >
+                                <X size={12} />
+                            </button>
+                        )}
+                    </div>
+                </section>
+
+                {/* 3. FLEX-1 SCROLLABLE TRUCK TRIPS FEED */}
+                <div className="flex-1 min-h-0 overflow-y-auto">
                 {loading ? (
                     <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400 font-bold">
                         <Loader2 size={34} className="animate-spin text-indigo-600" />
@@ -990,6 +928,7 @@ export default function LogisticsPage() {
                         })}
                     </div>
                 )}
+                </div>
             </div>
 
             {/* 1. ADD / EDIT TRUCK TRIP MODAL */}

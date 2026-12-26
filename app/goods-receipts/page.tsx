@@ -153,7 +153,7 @@ export default function GoodsReceiptsPage() {
         setSelectedPurchaseId(String(purchase.id))
         setSupplierId(purchase.supplierId ? String(purchase.supplierId) : '')
         setSupplierName(purchase.supplier || '')
-        setWarehouseBranchId(String(currentUser?.branchId || purchase.branch?.id || branches[0]?.id || 4))
+        setWarehouseBranchId(String(currentUser?.branchId || purchase.branch?.id || branches[0]?.id || 1))
         setReceivedAt(getTodaySudanStr())
         setTruckPlate('')
         setDriverName('')
@@ -181,7 +181,7 @@ export default function GoodsReceiptsPage() {
         setSelectedPurchaseId('')
         setSupplierId('')
         setSupplierName('')
-        setWarehouseBranchId(String(currentUser?.branchId || branches[0]?.id || 4))
+        setWarehouseBranchId(String(currentUser?.branchId || branches[0]?.id || 1))
         setReceivedAt(getTodaySudanStr())
         setTruckPlate('')
         setDriverName('')
@@ -421,158 +421,128 @@ export default function GoodsReceiptsPage() {
     }, [receipts, searchQuery])
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16 print:bg-white print:pb-0">
-            <div className="print:hidden">
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans print:h-auto print:overflow-visible print:bg-white">
+            <div className="shrink-0 print:hidden">
                 <Navbar />
             </div>
 
-            <div className="max-w-[1460px] mx-auto px-3 sm:px-4 py-3 space-y-3 print:hidden">
-                {/* Unified Compact Header Bar */}
-                <section className="bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-                            <ClipboardCheck className="text-blue-700" size={18} />
-                            <span>الوارد المستلم ومقارنة المشتريات</span>
-                        </h1>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                            المرجع المعتمد لدخول البضاعة الفعلية للمخازن مع مقارنة كل صنف بفاتورة المشتريات والإسكراب
-                        </p>
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5 print:hidden">
+                {/* 1. COMPACT TOP WORKBENCH BAR */}
+                <section className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('RECONCILE')}
+                            className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${
+                                activeTab === 'RECONCILE'
+                                    ? 'bg-blue-700 text-white'
+                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                        >
+                            <Scale size={13} />
+                            <span>مقارنة المشتريات مع الوارد ({purchasesRec.length})</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('RECEIPTS')}
+                            className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${
+                                activeTab === 'RECEIPTS'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                        >
+                            <ClipboardCheck size={13} />
+                            <span>سجل فواتير الوارد المستلم ({receipts.length})</span>
+                        </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {activeTab === 'RECEIPTS' && branches.length > 0 && (
+                            <select
+                                value={branchFilter}
+                                onChange={e => {
+                                    setBranchFilter(e.target.value)
+                                    loadAll(e.target.value)
+                                }}
+                                className="h-7 px-2 text-[11px] font-bold border border-slate-300 rounded-md bg-white outline-none"
+                            >
+                                <option value="ALL">كل المخازن</option>
+                                {branches.map(b => (
+                                    <option key={b.id} value={b.id}>
+                                        {b.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
                         <Link
                             href="/purchases"
-                            className="h-8 px-3 rounded-lg bg-white hover:bg-slate-50 border border-gray-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                            className="h-7 px-2.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                         >
-                            <Package size={14} className="text-blue-700" />
-                            <span>فواتير المشتريات</span>
+                            <Package size={12} className="text-blue-700" />
+                            <span>المشتريات</span>
                         </Link>
                         <Link
                             href="/transfers"
-                            className="h-8 px-3 rounded-lg bg-white hover:bg-slate-50 border border-gray-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                            className="h-7 px-2.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                         >
-                            <ArrowLeftRight size={14} className="text-slate-600" />
+                            <ArrowLeftRight size={12} />
                             <span>التحويل المخزني</span>
                         </Link>
                         <Button
                             onClick={openDirectReceiptModal}
                             variant="primary"
                             size="sm"
-                            className="h-8 text-xs font-bold"
+                            className="h-7 px-3 text-[11px] font-extrabold"
                         >
-                            <Plus size={14} />
-                            <span>تسجيل وارد مستلم جديد</span>
+                            <Plus size={13} />
+                            <span>وارد مستلم جديد</span>
                         </Button>
-                    </div>
-                </section>
-
-                {/* Compact KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
-                        <span className="text-[11px] font-semibold text-slate-500 block">سندات الوارد المعتمدة</span>
-                        <div className="text-lg font-bold font-mono text-slate-900 tabular-nums mt-0.5">
-                            {(summary.totalReceipts || 0).toLocaleString('en-US')}
-                        </div>
-                        <span className="text-[10.5px] font-mono text-emerald-700">
-                            إجمالي القطع: {(summary.totalReceivedUnits || 0).toLocaleString('en-US')}
-                        </span>
-                    </Card>
-
-                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
-                        <span className="text-[11px] font-semibold text-slate-500 block">بانتظار / استلام جزئي</span>
-                        <div className="text-lg font-bold font-mono text-amber-700 tabular-nums mt-0.5">
-                            {((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0)).toLocaleString('en-US')}
-                        </div>
-                        <span className="text-[10.5px] text-slate-500">
-                            بانتظار: {summary.pendingPurchasesCount || 0} · جزئي: {summary.partialPurchasesCount || 0}
-                        </span>
-                    </Card>
-
-                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
-                        <span className="text-[11px] font-semibold text-slate-500 block">فواتير مطابقة 100%</span>
-                        <div className="text-lg font-bold font-mono text-emerald-700 tabular-nums mt-0.5">
-                            {(summary.matchedPurchasesCount || 0).toLocaleString('en-US')}
-                        </div>
-                        <span className="text-[10.5px] text-slate-500">تطابق كامل مع فاتورة المصنع</span>
-                    </Card>
-
-                    <Card className="p-3 bg-white border border-gray-200 rounded-xl">
-                        <span className="text-[11px] font-semibold text-slate-500 block">فروقات وإسكراب</span>
-                        <div className="text-lg font-bold font-mono text-rose-700 tabular-nums mt-0.5">
-                            {(summary.variancePurchasesCount || 0).toLocaleString('en-US')}{' '}
-                            <span className="text-[10px] font-sans font-normal text-slate-400">فاتورة</span>
-                        </div>
-                        <span className="text-[10.5px] font-semibold text-rose-700">
-                            إسكراب / تالف: {(summary.totalScrapUnits || 0).toLocaleString('en-US')} قطعة
-                        </span>
-                    </Card>
-                </div>
-
-                {/* Tabs + Search + Branch Filter */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-xs">
-                    <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('RECONCILE')}
-                            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                                activeTab === 'RECONCILE' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            <Scale size={14} />
-                            <span>مقارنة المشتريات مع الوارد ({purchasesRec.length})</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('RECEIPTS')}
-                            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                                activeTab === 'RECEIPTS' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            <ClipboardCheck size={14} />
-                            <span>سجل فواتير الوارد المستلم ({receipts.length})</span>
-                        </button>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
-                            <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="بحث برقم الفاتورة، المورد، الصنف، أو رقم العربة..."
-                                className="w-full pr-9 pl-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none focus:border-emerald-500"
-                            />
-                        </div>
-
-                        {activeTab === 'RECEIPTS' && branches.length > 0 && (
-                            <select
-                                value={branchFilter}
-                                onChange={(e) => {
-                                    setBranchFilter(e.target.value)
-                                    loadAll(e.target.value)
-                                }}
-                                className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
-                            >
-                                <option value="ALL">كل المخازن</option>
-                                {branches.map(b => (
-                                    <option key={b.id} value={b.id}>{b.name}</option>
-                                ))}
-                            </select>
-                        )}
-
                         <button
                             type="button"
                             onClick={() => loadAll(branchFilter)}
-                            className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                            className="h-7 w-7 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center"
                             title="تحديث"
                         >
-                            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
                         </button>
                     </div>
-                </div>
+                </section>
 
-                {/* Main Content */}
+                {/* 2. COMPACT SINGLE-LINE KPI & SEARCH RIBBON */}
+                <section className="shrink-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-bold text-slate-600">
+                            سندات الوارد: <strong className="font-mono text-slate-900">{(summary.totalReceipts || 0).toLocaleString('en-US')}</strong>{' '}
+                            <span className="text-[10px] text-emerald-700 font-mono">({(summary.totalReceivedUnits || 0).toLocaleString('en-US')} ق)</span>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-amber-800">
+                            بانتظار/جزئي: <strong className="font-mono">{((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0))}</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-emerald-700">
+                            مطابق 100%: <strong className="font-mono">{summary.matchedPurchasesCount || 0}</strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-rose-700">
+                            فروقات: <strong className="font-mono">{summary.variancePurchasesCount || 0}</strong> · إسكراب: <strong className="font-mono">{summary.totalScrapUnits || 0}</strong>
+                        </span>
+                    </div>
+
+                    <div className="relative">
+                        <Search size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                            placeholder="بحث برقم الفاتورة، المورد، الصنف، أو العربة..."
+                            className="h-6 w-56 pr-7 pl-2 text-[11px] font-semibold border border-slate-300 rounded bg-slate-50 focus:bg-white outline-none focus:border-blue-600"
+                        />
+                    </div>
+                </section>
+
+                {/* 3. FLEX-1 SCROLLABLE WORKSPACE CONTENT */}
+                <div className="flex-1 min-h-0 overflow-y-auto">
                 {loading ? (
                     <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
                         <Loader2 className="animate-spin text-emerald-600" size={40} />
@@ -852,6 +822,7 @@ export default function GoodsReceiptsPage() {
                         </div>
                     </Card>
                 )}
+                </div>
             </div>
 
             {/* New Goods Receipt Modal */}

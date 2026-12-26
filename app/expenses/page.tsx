@@ -222,12 +222,14 @@ export default function ExpensesPage() {
         CATEGORIES.find(c => c.id === cat)?.color || 'bg-slate-100 text-slate-700 border-slate-200'
 
     return (
-        <main className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f6f8fa] flex flex-col">
-            <Navbar />
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden bg-[#f6f8fa] flex flex-col font-sans">
+            <div className="shrink-0">
+                <Navbar />
+            </div>
 
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2.5 sm:px-4 py-2.5 gap-2.5">
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
                 {/* 1. ULTRA-SLIM TOP HEADER BAR */}
-                <section className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <section className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                         <div>
                             <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
@@ -301,9 +303,9 @@ export default function ExpensesPage() {
                 </section>
 
                 {/* 2. MAIN WORKSPACE: Compact Entry Voucher (Right) + Clean Accounting Table (Left) */}
-                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-1.5">
                     {/* Entry Form Card (4 cols) */}
-                    <section className="lg:col-span-4 bg-white border border-gray-200 rounded-xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col overflow-y-auto">
+                    <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-2.5 shadow-2xs flex flex-col overflow-y-auto">
                         <div className="flex items-center justify-between pb-2 mb-3 border-b border-gray-100">
                             <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                                 <Plus size={14} className="text-blue-700" />
