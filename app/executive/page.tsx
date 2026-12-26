@@ -1,33 +1,39 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import DailyDigestModal from '@/components/DailyDigestModal'
 import Card from '@/components/ui/Card'
-import Button from '@/components/ui/Button'
 import {
-    BarChart3,
     Building2,
     Download,
     Database,
     RefreshCw,
     ShieldAlert,
     TrendingUp,
-    Scale,
+    Wallet,
+    PackageSearch,
+    Award,
+    ArrowLeftRight,
     AlertTriangle,
-    CreditCard,
-    Clock,
+    CheckCircle2,
+    BookOpen,
     ShieldCheck,
-    Calculator,
-    ClipboardList
+    Users
 } from 'lucide-react'
 import { downloadExcelCsv } from '@/lib/csvExport'
 
-export default function ExecutiveDashboardPage() {
+type BiTab = 'BRANCHES' | 'CASHFLOW' | 'MRP' | 'ABC'
+
+const fmt = (n: number | undefined | null) => Math.round(Number(n) || 0).toLocaleString('en-US')
+
+export default function ExecutiveBiCockpitPage() {
+    const [activeTab, setActiveTab] = useState<BiTab>('BRANCHES')
     const [loading, setLoading] = useState(true)
     const [forbidden, setForbidden] = useState(false)
     const [range, setRange] = useState<'today' | 'week' | 'month' | 'all'>('month')
+    const [mrpFilter, setMrpFilter] = useState<'ALL' | 'CRITICAL' | 'LOW' | 'DEAD_STOCK'>('ALL')
     const [data, setData] = useState<any>(null)
     const [downloadingBackup, setDownloadingBackup] = useState(false)
 
@@ -75,40 +81,44 @@ export default function ExecutiveDashboardPage() {
         }
     }
 
-    const handleExportComparisonExcel = () => {
+    const handleExportExcel = () => {
         if (!data?.branches) return
         const headers = [
             'الفرع',
-            'عدد الفواتير',
+            'الفواتير',
             'إجمالي المبيعات (ج.س)',
-            'الكاش المحصّل',
-            'البنك المحصّل',
-            'تحويل مباشر لموردين',
-            'المنصرفات',
-            'الربح المحقق (ج.س)',
-            'الربح غير المحقق (ج.س)',
-            'الديون المفتوحة (ج.س)',
+            'تكلفة البضاعة المباعة',
+            'مجمل الربح',
+            'هامش الربح %',
+            'ربح الطن (ج.س)',
+            'الربح المحقق الصافي',
+            'الديون المفتوحة',
             'الأطنان المباعة',
             'قيمة المخزون (ج.س)',
-            'أصناف تحت الحد الأدنى'
+            'نواقص'
         ]
         const rows = data.branches.map((b: any) => [
             b.branchName,
             b.salesCount,
             b.totalSalesSDG,
-            b.cashCollectedSDG,
-            b.bankCollectedSDG,
-            b.supplierDirectSDG,
-            b.totalExpensesSDG,
+            b.totalCogsSDG,
+            b.grossProfitTotalSDG,
+            `${b.grossMarginPct}%`,
+            b.profitPerTonSDG,
             b.netRealizedProfitSDG,
-            b.unrealizedProfitSDG,
             b.openCreditLiveSDG,
             b.tonnageSoldTons,
             b.inventoryRetailValueSDG,
             b.lowStockCount
         ])
-        downloadExcelCsv(`مقارنة-الفروع-${range}-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
+        downloadExcelCsv(`sap-bi-executive-${range}-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
     }
+
+    const filteredMrpItems = useMemo(() => {
+        const list: any[] = data?.mrp?.items || []
+        if (mrpFilter === 'ALL') return list
+        return list.filter(i => i.status === mrpFilter)
+    }, [data, mrpFilter])
 
     if (forbidden) {
         return (
@@ -119,7 +129,7 @@ export default function ExecutiveDashboardPage() {
                         <ShieldAlert className="mx-auto text-rose-600" size={48} />
                         <h1 className="text-xl font-black text-slate-900">صلاحية غير كافية</h1>
                         <p className="text-sm text-slate-500 font-bold">
-                            لوحة الإدارة الموحدة لكل الفروع مخصصة لمدير النظام العام فقط.
+                            لوحة التحليلات التنفيذية الموحدة مخصصة لمدير النظام العام فقط.
                         </p>
                     </Card>
                 </div>
@@ -129,219 +139,625 @@ export default function ExecutiveDashboardPage() {
 
     const gt = data?.grandTotals || {}
     const branches = data?.branches || []
+    const cf = data?.cashFlow || {}
+    const mrpSum = data?.mrp?.summary || {}
+    const topProducts = data?.abc?.topProducts || []
+    const topCustomers = data?.abc?.topCustomers || []
     const maxBranchSales = Math.max(1, ...branches.map((b: any) => b.totalSalesSDG || 0))
 
+    const tabs: Array<{ id: BiTab; label: string; icon: any; badge?: number; badgeCls?: string }> = [
+        { id: 'BRANCHES', label: 'مقارنة الفروع والطن', icon: Building2 },
+        { id: 'CASHFLOW', label: 'التدفق النقدي (30 يوم)', icon: Wallet },
+        {
+            id: 'MRP',
+            label: 'إعادة الطلب والمخزون الراكد (MRP)',
+            icon: PackageSearch,
+            badge: (mrpSum.criticalCount || 0) + (mrpSum.lowCount || 0),
+            badgeCls: 'bg-rose-600 text-white'
+        },
+        { id: 'ABC', label: 'ربحية الأصناف والعملاء (ABC)', icon: Award }
+    ]
+
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
-            <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Clean Architectural Header */}
-                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-                    <div>
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold mb-2">
-                            <BarChart3 size={13} />
-                            <span>المصنع السوداني الماليزي — لوحة الإدارة العليا الموحدة</span>
-                        </div>
-                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
-                            مقارنة الفروع الثلاثة معاً (السوق · الإشلاق · الغابات)
-                        </h1>
-                        <p className="text-xs text-slate-500 mt-1">
-                            صورة موحدة فورية للمبيعات، الأرباح المحققة وغير المحققة، الأطنان المباعة، قيمة المخزون، والرقابة التشغيلية.
-                        </p>
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
+            <div className="shrink-0">
+                <Navbar />
+            </div>
+
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+                {/* 1. COMPACT SINGLE-LINE SAP BI WORKBENCH HEADER */}
+                <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1 flex-wrap">
+                        {tabs.map(t => {
+                            const Icon = t.icon
+                            const active = activeTab === t.id
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(t.id)}
+                                    className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${
+                                        active
+                                            ? 'bg-blue-700 text-white shadow-2xs'
+                                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                >
+                                    <Icon size={13} />
+                                    <span>{t.label}</span>
+                                    {(t.badge || 0) > 0 && (
+                                        <span
+                                            className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-black ${
+                                                active ? 'bg-white text-blue-800' : t.badgeCls
+                                            }`}
+                                        >
+                                            {t.badge}
+                                        </span>
+                                    )}
+                                </button>
+                            )
+                        })}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {/* Period Switcher */}
+                        <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200">
                             {[
                                 { id: 'today', label: 'اليوم' },
                                 { id: 'week', label: '7 أيام' },
-                                { id: 'month', label: 'هذا الشهر' },
+                                { id: 'month', label: 'الشهر' },
                                 { id: 'all', label: 'الكل' }
-                            ].map(tab => (
+                            ].map(p => (
                                 <button
-                                    key={tab.id}
+                                    key={p.id}
                                     type="button"
-                                    onClick={() => setRange(tab.id as any)}
-                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                                        range === tab.id ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                                    onClick={() => setRange(p.id as any)}
+                                    className={`h-6 px-2 rounded text-[10.5px] font-bold transition-colors ${
+                                        range === p.id ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
-                                    {tab.label}
+                                    {p.label}
                                 </button>
                             ))}
                         </div>
-                        <DailyDigestModal label="ملخص الإدارة للواتساب" />
-                        <Button onClick={handleExportComparisonExcel} variant="secondary" size="sm">
-                            <Download size={14} className="text-emerald-600" />
-                            <span>تصدير Excel</span>
-                        </Button>
-                        <Button
+
+                        <DailyDigestModal label="واتساب الإدارة" />
+
+                        <button
+                            type="button"
+                            onClick={handleExportExcel}
+                            className="h-7 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-900 hover:text-white border border-emerald-300 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                            <Download size={12} />
+                            <span>Excel</span>
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={handleDownloadBackup}
                             disabled={downloadingBackup}
-                            variant="primary"
-                            size="sm"
+                            className="h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
                         >
-                            <Database size={14} />
-                            <span>{downloadingBackup ? 'جاري التجهيز...' : 'نسخة احتياطية كاملة'}</span>
-                        </Button>
+                            <Database size={12} />
+                            <span>{downloadingBackup ? '...' : 'نسخة احتياطية'}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => loadData(range)}
+                            className="h-7 w-7 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center"
+                            title="تحديث التحليلات"
+                        >
+                            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                        </button>
                     </div>
                 </div>
 
-                {/* Grand Totals KPI Grid */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border-2 border-indigo-200 bg-white">
-                        <span className="text-xs font-bold text-indigo-700 block">إجمالي المبيعات (كل الفروع)</span>
-                        <span className="text-2xl font-black font-mono text-indigo-950 mt-1 block">
-                            {(gt.totalSalesSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                {/* 2. COMPACT EXECUTIVE KPI & QUICK NAVIGATION BAR */}
+                <div className="shrink-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-bold text-slate-600">
+                            المبيعات: <strong className="font-mono text-blue-800">{fmt(gt.totalSalesSDG)}</strong>{' '}
+                            <span className="text-[10px] text-slate-400">({gt.tonnageSoldTons || 0} طن)</span>
                         </span>
-                        <span className="text-[11px] font-bold text-slate-500">{gt.salesCount || 0} فاتورة · {(gt.tonnageSoldTons || 0).toFixed(3)} طن</span>
-                    </Card>
-
-                    <Card className="p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40">
-                        <span className="text-xs font-bold text-emerald-800 block">الربح المحقق / غير المحقق</span>
-                        <span className="text-xl font-black font-mono text-emerald-900 mt-1 block">
-                            محقق: {(gt.netRealizedProfitSDG || 0).toLocaleString()} ج.س
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-emerald-700">
+                            مجمل الربح: <strong className="font-mono">{fmt(gt.grossProfitTotalSDG)}</strong>
                         </span>
-                        <span className="text-[11px] font-black font-mono text-amber-800 block mt-0.5">
-                            غير محقق (آجل/صرف): {(gt.unrealizedProfitSDG || 0).toLocaleString()} ج.س
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-slate-700">
+                            السيولة (GL): <strong className="font-mono text-indigo-800">{fmt(cf.totalLiquidCashSDG)}</strong>
                         </span>
-                    </Card>
-
-                    <Card className="p-4 rounded-2xl border border-blue-200 bg-white">
-                        <span className="text-xs font-bold text-blue-700 block">قيمة المخزون الكلي (3 فروع)</span>
-                        <span className="text-2xl font-black font-mono text-blue-950 mt-1 block">
-                            {(gt.inventoryRetailValueSDG || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-slate-700">
+                            المخزون: <strong className="font-mono text-slate-900">{fmt(gt.inventoryRetailValueSDG)}</strong>{' '}
+                            <span className="text-[10px] text-slate-400">({gt.inventoryTons || 0} طن)</span>
                         </span>
-                        <span className="text-[11px] font-bold text-slate-500">
-                            {(gt.inventoryUnits || 0).toLocaleString()} قطعة · {(gt.inventoryTons || 0).toFixed(2)} طن
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-rose-700">
+                            ديون آجلة: <strong className="font-mono">{fmt(gt.openCreditLiveSDG)}</strong>
                         </span>
-                    </Card>
-
-                    <Card className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40">
-                        <span className="text-xs font-bold text-rose-800 block">ديون مفتوحة وشيكات وتنبيهات</span>
-                        <span className="text-xl font-black font-mono text-rose-900 mt-1 block">
-                            ديون: {(gt.openCreditLiveSDG || 0).toLocaleString()} ج.س
-                        </span>
-                        <span className="text-[11px] font-bold text-amber-800 block mt-0.5">
-                            شيكات معلقة: {gt.pendingChequesCount || 0} · نواقص: {gt.lowStockCount || 0}
-                        </span>
-                    </Card>
-                </div>
-
-                {/* Quick Control Shortcuts */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                    {[
-                        { href: '/audit', label: 'سجل الرقابة والتدقيق', icon: ShieldCheck, color: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
-                        { href: '/shifts', label: 'تقفيل الورديات', icon: Calculator, color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
-                        { href: '/aging', label: 'أعمار الديون', icon: Clock, color: 'text-rose-700 bg-rose-50 border-rose-200' },
-                        { href: '/cheques', label: `الشيكات (${gt.pendingChequesCount || 0})`, icon: CreditCard, color: 'text-purple-700 bg-purple-50 border-purple-200' },
-                        { href: '/stocktake', label: `الجرد والنواقص (${gt.lowStockCount || 0})`, icon: ClipboardList, color: 'text-amber-800 bg-amber-50 border-amber-200' },
-                        { href: '/transfers', label: `تحويلات قيد الطريق (${gt.inTransitTransfers || 0})`, icon: Building2, color: 'text-blue-700 bg-blue-50 border-blue-200' }
-                    ].map(item => {
-                        const Icon = item.icon
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={`p-3 rounded-2xl border font-black text-xs flex items-center gap-2 hover:shadow-sm transition-all ${item.color}`}
-                            >
-                                <Icon size={16} className="shrink-0" />
-                                <span className="truncate">{item.label}</span>
-                            </Link>
-                        )
-                    })}
-                </div>
-
-                {/* Branch Comparison Table */}
-                <Card className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm">
-                    <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-                        <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                            <Building2 className="text-indigo-600" size={18} />
-                            المقارنة التفصيلية لأداء الفروع
-                        </h2>
-                        <Button onClick={() => loadData(range)} variant="outline" size="sm" className="text-xs font-bold">
-                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-                        </Button>
                     </div>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-right border-collapse text-xs">
-                            <thead>
-                                <tr className="bg-slate-900 text-white font-black">
-                                    <th className="p-3.5">الفرع</th>
-                                    <th className="p-3.5 text-center">المبيعات وحصة السوق</th>
-                                    <th className="p-3.5 text-center">الكاش + البنك</th>
-                                    <th className="p-3.5 text-center">المنصرفات</th>
-                                    <th className="p-3.5 text-center">الربح المحقق</th>
-                                    <th className="p-3.5 text-center">الديون المفتوحة</th>
-                                    <th className="p-3.5 text-center">الأطنان المباعة</th>
-                                    <th className="p-3.5 text-center">قيمة المخزون والنواقص</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
-                                {loading ? (
-                                    <tr><td colSpan={8} className="p-10 text-center text-slate-400">جاري تحليل أداء الفروع...</td></tr>
-                                ) : (
-                                    branches.map((b: any) => {
-                                        const pct = Math.round(((b.totalSalesSDG || 0) / maxBranchSales) * 100)
-                                        return (
-                                            <tr key={b.branchId} className="hover:bg-slate-50">
-                                                <td className="p-3.5">
-                                                    <div className="font-black text-slate-900 text-sm">{b.branchName}</div>
-                                                    <div className="text-[10px] text-slate-400">{b.salesCount} فاتورة</div>
-                                                </td>
-                                                <td className="p-3.5 text-center w-48">
-                                                    <div className="font-mono font-black text-indigo-800">
-                                                        {b.totalSalesSDG.toLocaleString()} ج.س
-                                                    </div>
-                                                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-1">
-                                                        <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${pct}%` }} />
-                                                    </div>
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono text-[11px]">
-                                                    <div className="text-emerald-700">كاش: {b.cashCollectedSDG.toLocaleString()}</div>
-                                                    <div className="text-blue-700">بنك: {b.bankCollectedSDG.toLocaleString()}</div>
-                                                    {b.supplierDirectSDG > 0 && (
-                                                        <div className="text-purple-700">مورد: {b.supplierDirectSDG.toLocaleString()}</div>
-                                                    )}
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono text-rose-700">
-                                                    {b.totalExpensesSDG.toLocaleString()} ج.س
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono">
-                                                    <div className={`font-black ${b.netRealizedProfitSDG >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                                        {b.netRealizedProfitSDG.toLocaleString()} ج.س
-                                                    </div>
-                                                    {b.unrealizedProfitSDG !== 0 && (
-                                                        <div className="text-[10px] text-amber-700">
-                                                            غير محقق: {b.unrealizedProfitSDG.toLocaleString()}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono font-black text-amber-800">
-                                                    {b.openCreditLiveSDG.toLocaleString()} ج.س
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono font-black text-slate-800">
-                                                    {b.tonnageSoldTons.toFixed(3)} طن
-                                                </td>
-                                                <td className="p-3.5 text-center font-mono">
-                                                    <div className="font-black text-blue-900">{b.inventoryRetailValueSDG.toLocaleString()} ج.س</div>
-                                                    <div className="text-[10px] text-slate-500">
-                                                        {b.inventoryUnits.toLocaleString()} قطعة ({b.inventoryTons.toFixed(2)} طن)
-                                                    </div>
-                                                    {b.lowStockCount > 0 && (
-                                                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">
-                                                            {b.lowStockCount} نواقص
-                                                        </span>
-                                                    )}
+
+                    <div className="flex items-center gap-1 flex-wrap">
+                        <Link
+                            href="/accounting"
+                            className="h-6 px-2 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border border-blue-200 text-[10.5px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                            <BookOpen size={11} />
+                            <span>المحاسبة FI</span>
+                        </Link>
+                        <Link
+                            href="/approvals"
+                            className="h-6 px-2 rounded bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border border-amber-300 text-[10.5px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                            <ShieldCheck size={11} />
+                            <span>الاعتمادات ({gt.pendingApprovalsCount || 0})</span>
+                        </Link>
+                        <Link
+                            href="/employees"
+                            className="h-6 px-2 rounded bg-slate-100 hover:bg-slate-800 text-slate-800 hover:text-white border border-slate-300 text-[10.5px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                            <Users size={11} />
+                            <span>الموارد البشرية</span>
+                        </Link>
+                    </div>
+                </div>
+
+                {/* 3. MAIN ZERO-SCROLL WORKSPACE */}
+                <section className="flex-1 min-h-0 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+                    {/* TAB 1: BRANCH COMPARISON & TONNAGE PROFITABILITY */}
+                    {activeTab === 'BRANCHES' && (
+                        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px]">
+                                <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                                    <TrendingUp size={13} className="text-blue-700" />
+                                    <span>مقارنة أداء الفروع الثلاثة — التكلفة والربح المحقق متطابق مع دفتر الأستاذ العام (SAP FI)</span>
+                                </span>
+                                <span className="text-[10.5px] font-mono text-slate-500">
+                                    USD: {fmt(data?.exchangeRates?.usd)} · AED: {fmt(data?.exchangeRates?.aed)}
+                                </span>
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <table className="w-full text-right border-collapse text-[11.5px]">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                        <tr>
+                                            <th className="py-2 px-2.5">الفرع / مركز التكلفة</th>
+                                            <th className="py-2 px-2.5 w-44">المبيعات وحصة الفروع</th>
+                                            <th className="py-2 px-2.5 text-left">التكلفة (COGS)</th>
+                                            <th className="py-2 px-2.5 text-left">مجمل الربح / الهامش</th>
+                                            <th className="py-2 px-2.5 text-left">المنصرفات / الصافي</th>
+                                            <th className="py-2 px-2.5 text-left">التحصيل والديون</th>
+                                            <th className="py-2 px-2.5 text-center">الأطنان / ربح الطن</th>
+                                            <th className="py-2 px-2.5 text-left">قيمة المخزون</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {loading ? (
+                                            <tr>
+                                                <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                                    جاري تحليل أداء الفروع...
                                                 </td>
                                             </tr>
-                                        )
-                                    })
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </Card>
+                                        ) : (
+                                            branches.map((b: any) => {
+                                                const sharePct = Math.round(((b.totalSalesSDG || 0) / maxBranchSales) * 100)
+                                                return (
+                                                    <tr key={b.branchId} className="hover:bg-slate-50/80">
+                                                        <td className="py-2 px-2.5">
+                                                            <div className="font-extrabold text-slate-900">{b.branchName}</div>
+                                                            <div className="text-[10px] text-slate-500">
+                                                                {b.salesCount} فاتورة · {b.lowStockCount} صنف منخفض
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-2.5">
+                                                            <div className="font-mono font-black text-blue-800">
+                                                                {fmt(b.totalSalesSDG)} ج.س
+                                                            </div>
+                                                            <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
+                                                                <div
+                                                                    className="h-full bg-blue-700 rounded-full"
+                                                                    style={{ width: `${sharePct}%` }}
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-left font-mono font-bold text-slate-700">
+                                                            {fmt(b.totalCogsSDG)}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-left font-mono">
+                                                            <div className="font-black text-emerald-700">
+                                                                {fmt(b.grossProfitTotalSDG)}
+                                                            </div>
+                                                            <div className="text-[10px] font-bold text-emerald-800">
+                                                                هامش {b.grossMarginPct}%
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-left font-mono">
+                                                            <div className="text-rose-700 text-[10.5px]">
+                                                                مصروف: {fmt(b.totalExpensesSDG)}
+                                                            </div>
+                                                            <div
+                                                                className={`font-black ${
+                                                                    b.netRealizedProfitSDG >= 0
+                                                                        ? 'text-emerald-800'
+                                                                        : 'text-rose-800'
+                                                                }`}
+                                                            >
+                                                                صافي محقق: {fmt(b.netRealizedProfitSDG)}
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-left font-mono text-[10.5px]">
+                                                            <div className="text-emerald-700">
+                                                                كاش {fmt(b.cashCollectedSDG)} · بنك {fmt(b.bankCollectedSDG)}
+                                                            </div>
+                                                            <div className="text-amber-800 font-extrabold">
+                                                                آجل مفتوح: {fmt(b.openCreditLiveSDG)}
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-center font-mono">
+                                                            <div className="font-black text-slate-900">
+                                                                {b.tonnageSoldTons} طن
+                                                            </div>
+                                                            {b.profitPerTonSDG > 0 && (
+                                                                <div className="text-[10px] text-blue-700 font-bold">
+                                                                    {fmt(b.profitPerTonSDG)} ج.س/طن
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-left font-mono">
+                                                            <div className="font-extrabold text-slate-900">
+                                                                {fmt(b.inventoryRetailValueSDG)}
+                                                            </div>
+                                                            <div className="text-[10px] text-slate-500">
+                                                                {fmt(b.inventoryUnits)} ق · {b.inventoryTons} طن
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )
+                                            })
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 2: 30-DAY SAP CASH FLOW & LIQUIDITY FORECAST */}
+                    {activeTab === 'CASHFLOW' && (
+                        <div className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-y-auto text-xs">
+                            {/* Current Liquid Cash Position (Live from SAP FI GL) */}
+                            <div className="lg:col-span-4 border border-slate-200 rounded-lg overflow-hidden flex flex-col bg-white">
+                                <div className="px-3 py-1.5 bg-slate-900 text-white font-extrabold flex items-center justify-between">
+                                    <span>السيولة المتاحة الآن (من دفتر الأستاذ FI)</span>
+                                    <span className="font-mono text-emerald-400">{fmt(cf.totalLiquidCashSDG)} ج.س</span>
+                                </div>
+                                <div className="divide-y divide-slate-100 text-[11.5px] flex-1">
+                                    <div className="px-3 py-2 flex justify-between">
+                                        <span className="font-bold text-slate-700">1110 — الصندوق والخزينة (كاش)</span>
+                                        <strong className="font-mono text-emerald-700">{fmt(cf.cashOnHandSDG)} ج.س</strong>
+                                    </div>
+                                    {(cf.bankBreakdown || []).map((bk: any) => (
+                                        <div key={bk.code} className="px-3 py-2 flex justify-between">
+                                            <span className="font-bold text-slate-700">
+                                                {bk.code} — {bk.name}
+                                            </span>
+                                            <strong className="font-mono text-blue-800">{fmt(bk.balanceSDG)} ج.س</strong>
+                                        </div>
+                                    ))}
+                                    <div className="px-3 py-2 flex justify-between bg-slate-50">
+                                        <span className="text-slate-600 font-semibold">1160 — رصيدنا المودع بالمصانع</span>
+                                        <strong className="font-mono text-indigo-800">{fmt(cf.supplierAdvancesSDG)} ج.س</strong>
+                                    </div>
+                                    <div className="px-3 py-2 flex justify-between bg-slate-50">
+                                        <span className="text-slate-600 font-semibold">2120 — أرصدة العملاء لدينا</span>
+                                        <strong className="font-mono text-amber-800">{fmt(cf.customerAdvancesSDG)} ج.س</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Expected 30-Day Inflows */}
+                            <div className="lg:col-span-4 border border-emerald-200 rounded-lg overflow-hidden flex flex-col bg-white">
+                                <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-200 text-emerald-950 font-extrabold flex items-center justify-between">
+                                    <span>التدفقات الداخلة المتوقعة (30 يوم)</span>
+                                    <span className="font-mono text-emerald-700">+{fmt(cf.inflows?.totalSDG)} ج.س</span>
+                                </div>
+                                <div className="divide-y divide-slate-100 text-[11.5px] flex-1">
+                                    <div className="px-3 py-2 flex justify-between">
+                                        <span className="font-bold text-slate-700">ذمم العملاء الآجلة المفتوحة (1140)</span>
+                                        <strong className="font-mono text-emerald-700">{fmt(cf.inflows?.openReceivablesSDG)}</strong>
+                                    </div>
+                                    <div className="px-3 py-2 flex justify-between">
+                                        <span className="font-bold text-slate-700">شيكات واردة تحت التحصيل (1130)</span>
+                                        <strong className="font-mono text-emerald-700">{fmt(cf.inflows?.incomingChequesSDG)}</strong>
+                                    </div>
+                                    <div className="px-3 py-2 flex justify-between">
+                                        <span className="font-bold text-slate-700">أقساط قروض الموظفين المستحقة (1170)</span>
+                                        <strong className="font-mono text-emerald-700">{fmt(cf.inflows?.loanInstallmentsSDG)}</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Expected 30-Day Outflows + Net Projection */}
+                            <div className="lg:col-span-4 flex flex-col gap-2.5">
+                                <div className="border border-rose-200 rounded-lg overflow-hidden bg-white flex-1 flex flex-col">
+                                    <div className="px-3 py-1.5 bg-rose-50 border-b border-rose-200 text-rose-950 font-extrabold flex items-center justify-between">
+                                        <span>الالتزامات الخارجة المتوقعة (30 يوم)</span>
+                                        <span className="font-mono text-rose-700">-{fmt(cf.outflows?.totalSDG)} ج.س</span>
+                                    </div>
+                                    <div className="divide-y divide-slate-100 text-[11.5px]">
+                                        <div className="px-3 py-2 flex justify-between">
+                                            <span className="font-bold text-slate-700">التزام الرواتب الشهرية (HCM)</span>
+                                            <strong className="font-mono text-rose-700">{fmt(cf.outflows?.monthlyPayrollSDG)}</strong>
+                                        </div>
+                                        <div className="px-3 py-2 flex justify-between">
+                                            <span className="font-bold text-slate-700">ذمم الموردين الدائنة (2110)</span>
+                                            <strong className="font-mono text-rose-700">{fmt(cf.outflows?.accountsPayableSDG)}</strong>
+                                        </div>
+                                        <div className="px-3 py-2 flex justify-between">
+                                            <span className="font-bold text-slate-700">متبقي أجور العربات والترحيل</span>
+                                            <strong className="font-mono text-rose-700">{fmt(cf.outflows?.unpaidTruckFreightSDG)}</strong>
+                                        </div>
+                                        <div className="px-3 py-2 flex justify-between">
+                                            <span className="font-bold text-slate-700">شيكات صادرة مستحقة</span>
+                                            <strong className="font-mono text-rose-700">{fmt(cf.outflows?.outgoingChequesSDG)}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-slate-900 text-white rounded-lg p-3 flex items-center justify-between">
+                                    <div>
+                                        <div className="text-xs font-extrabold">صافي الموقف النقدي المتوقع (بعد 30 يوم)</div>
+                                        <div className="text-[10px] text-slate-400">السيولة الحالية + المتحصلات - الالتزامات</div>
+                                    </div>
+                                    <div className="font-mono font-black text-base text-emerald-400">
+                                        {fmt(cf.projectedNetCash30dSDG)} ج.س
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 3: SAP MRP REORDER INTELLIGENCE & DEAD STOCK */}
+                    {activeTab === 'MRP' && (
+                        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {[
+                                        { id: 'ALL', label: `الكل (${(data?.mrp?.items || []).length})` },
+                                        { id: 'CRITICAL', label: `حرج / نفاد (${mrpSum.criticalCount || 0})` },
+                                        { id: 'LOW', label: `إعادة طلب قريبة (${mrpSum.lowCount || 0})` },
+                                        { id: 'DEAD_STOCK', label: `مخزون راكد 30 يوم (${mrpSum.deadStockCount || 0})` }
+                                    ].map(f => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setMrpFilter(f.id as any)}
+                                            className={`h-6 px-2.5 rounded text-[10.5px] font-bold transition-colors ${
+                                                mrpFilter === f.id
+                                                    ? 'bg-blue-700 text-white'
+                                                    : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-2 font-bold">
+                                    <span className="text-indigo-800">
+                                        فرص تحويل بين الفروع: <strong className="font-mono">{mrpSum.rebalanceOpportunitiesCount || 0}</strong>
+                                    </span>
+                                    <span className="text-slate-300">|</span>
+                                    <span className="text-amber-800">
+                                        ميزانية إعادة الطلب المقترحة: <strong className="font-mono">${fmt(mrpSum.totalSuggestedReorderUSD)}</strong>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <table className="w-full text-right border-collapse text-[11px]">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                        <tr>
+                                            <th className="py-1.5 px-2">الفرع</th>
+                                            <th className="py-1.5 px-2">الصنف والمواصفات</th>
+                                            <th className="py-1.5 px-2 text-center">الرصيد الحالي</th>
+                                            <th className="py-1.5 px-2 text-center">مبيعات 30 يوم</th>
+                                            <th className="py-1.5 px-2 text-center">أيام التغطية</th>
+                                            <th className="py-1.5 px-2 text-center">الحالة (MRP)</th>
+                                            <th className="py-1.5 px-2">التوصية التنفيذية الذكية</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filteredMrpItems.map((it: any) => (
+                                            <tr key={it.id} className="hover:bg-slate-50/70">
+                                                <td className="py-1.5 px-2 font-bold text-slate-700 whitespace-nowrap">
+                                                    {it.branchName}
+                                                </td>
+                                                <td className="py-1.5 px-2 font-extrabold text-slate-900">
+                                                    {it.name}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-center font-mono font-black">
+                                                    <span className={it.quantity <= 0 ? 'text-rose-700' : 'text-slate-900'}>
+                                                        {it.quantity}
+                                                    </span>{' '}
+                                                    <span className="text-[9.5px] text-slate-400">({it.stockTons}ط)</span>
+                                                </td>
+                                                <td className="py-1.5 px-2 text-center font-mono font-bold text-blue-700">
+                                                    {it.sold30d}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-center font-mono font-bold">
+                                                    {it.daysOfCover !== null ? `${it.daysOfCover} يوم` : '—'}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${
+                                                            it.status === 'CRITICAL'
+                                                                ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                                                : it.status === 'LOW'
+                                                                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                                                : it.status === 'DEAD_STOCK'
+                                                                ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                        }`}
+                                                    >
+                                                        {it.status === 'CRITICAL' && <AlertTriangle size={10} />}
+                                                        {it.status === 'HEALTHY' && <CheckCircle2 size={10} />}
+                                                        {it.status === 'CRITICAL'
+                                                            ? 'حرج / نفاد'
+                                                            : it.status === 'LOW'
+                                                            ? 'إعادة طلب'
+                                                            : it.status === 'DEAD_STOCK'
+                                                            ? 'راكد 30 يوم'
+                                                            : 'متوازن'}
+                                                    </span>
+                                                </td>
+                                                <td className="py-1.5 px-2">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        {it.rebalanceFrom ? (
+                                                            <Link
+                                                                href="/transfers"
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-300 text-[10px] font-extrabold transition-colors"
+                                                            >
+                                                                <ArrowLeftRight size={10} />
+                                                                <span>
+                                                                    متوفر بـ{it.rebalanceFrom.branchName} ({it.rebalanceFrom.quantity}) — تحويل فوري
+                                                                </span>
+                                                            </Link>
+                                                        ) : null}
+                                                        {it.suggestedReorderQty > 0 ? (
+                                                            <Link
+                                                                href="/purchases/new"
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border border-blue-200 text-[10px] font-bold transition-colors"
+                                                            >
+                                                                <span>
+                                                                    اطلب {it.suggestedReorderQty} ق (${fmt(it.estimatedReorderUSD)})
+                                                                </span>
+                                                            </Link>
+                                                        ) : it.status === 'DEAD_STOCK' ? (
+                                                            <span className="text-[10px] text-slate-500 font-semibold">
+                                                                رأسمال راكد: {fmt(it.stockValueSDG)} ج.س — راجع التسعير أو النقل
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[10px] text-emerald-700 font-bold">مخزون كافٍ ✓</span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 4: ABC PRODUCT & CUSTOMER PROFITABILITY */}
+                    {activeTab === 'ABC' && (
+                        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-slate-200 overflow-hidden">
+                            {/* Top Products by Revenue & Margin */}
+                            <div className="lg:col-span-7 flex flex-col min-h-0 overflow-hidden">
+                                <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-800">
+                                    ترتيب الأصناف حسب المبيعات وهامش الربح (تحليل ABC)
+                                </div>
+                                <div className="flex-1 min-h-0 overflow-auto">
+                                    <table className="w-full text-right border-collapse text-[11px]">
+                                        <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10.5px] font-extrabold text-slate-700">
+                                            <tr>
+                                                <th className="py-1.5 px-2">الصنف</th>
+                                                <th className="py-1.5 px-2 text-center">الكمية / طن</th>
+                                                <th className="py-1.5 px-2 text-left">المبيعات</th>
+                                                <th className="py-1.5 px-2 text-left">مجمل الربح</th>
+                                                <th className="py-1.5 px-2 text-center">الهامش %</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {topProducts.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={5} className="py-8 text-center text-slate-400 font-bold">
+                                                        لا توجد مبيعات في هذه الفترة.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                topProducts.map((p: any, idx: number) => (
+                                                    <tr key={idx} className="hover:bg-slate-50/70">
+                                                        <td className="py-1.5 px-2 font-extrabold text-slate-900">{p.name}</td>
+                                                        <td className="py-1.5 px-2 text-center font-mono font-bold">
+                                                            {p.unitsSold} <span className="text-[10px] text-slate-400">({p.tonsSold}ط)</span>
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-extrabold text-blue-800">
+                                                            {fmt(p.revenueSDG)}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-extrabold text-emerald-700">
+                                                            {fmt(p.profitSDG)}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-center font-mono font-black">
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                                                                    p.marginPct >= 12
+                                                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                                        : p.marginPct >= 8
+                                                                        ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                                                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                                                                }`}
+                                                            >
+                                                                {p.marginPct}%
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            {/* Top Customers by Volume & Profit */}
+                            <div className="lg:col-span-5 flex flex-col min-h-0 overflow-hidden">
+                                <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-800">
+                                    كبار العملاء حسب حجم المسحوبات والربحية
+                                </div>
+                                <div className="flex-1 min-h-0 overflow-auto">
+                                    <table className="w-full text-right border-collapse text-[11px]">
+                                        <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10.5px] font-extrabold text-slate-700">
+                                            <tr>
+                                                <th className="py-1.5 px-2">العميل</th>
+                                                <th className="py-1.5 px-2 text-left">المبيعات</th>
+                                                <th className="py-1.5 px-2 text-left">الربح</th>
+                                                <th className="py-1.5 px-2 text-left">الآجل</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {topCustomers.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={4} className="py-8 text-center text-slate-400 font-bold">
+                                                        لا توجد بيانات عملاء في هذه الفترة.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                topCustomers.map((c: any, idx: number) => (
+                                                    <tr key={idx} className="hover:bg-slate-50/70">
+                                                        <td className="py-1.5 px-2">
+                                                            <div className="font-extrabold text-slate-900">{c.name}</div>
+                                                            <div className="text-[10px] text-slate-500">
+                                                                {c.invoicesCount} فاتورة · {c.tonsSold} طن
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-extrabold text-blue-800">
+                                                            {fmt(c.revenueSDG)}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-bold text-emerald-700">
+                                                            {fmt(c.profitSDG)}
+                                                        </td>
+                                                        <td className="py-1.5 px-2 text-left font-mono font-bold text-rose-700">
+                                                            {c.creditOpenSDG > 0 ? fmt(c.creditOpenSDG) : '—'}
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </section>
             </div>
         </main>
     )
