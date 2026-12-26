@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { getDefaultCompanyBankForBranch, matchCompanyBankKey } from '@/lib/companyBanks'
+import { computeProductLandedCost } from '@/lib/costing'
 
 export interface GlAccountSeed {
     code: string
@@ -974,13 +975,23 @@ export async function postSaleJournal(
             })
         }
 
-        // 8. Real-time COGS & Inventory reduction (SAP SD→FI→MM Integration)
+        // 8. Real-time COGS & Inventory reduction (SAP SD→FI→MM Integration using exact per-ton landed transport cost!)
         const cogsSDG = round2(
             sale.items.reduce((sum, it) => {
                 const rate = it.exchangeRateAtSale || sale.saleExchangeRate || 0
-                const unitUSD = (it.unitCostUSD || 0) + (it.transportCostUSD || 0)
-                if (unitUSD > 0 && rate > 0) {
-                    return sum + unitUSD * rate * (it.quantity || 0)
+                const landed = computeProductLandedCost(
+                    {
+                        purchasePriceUSD: it.unitCostUSD || it.product?.purchasePriceUSD || 0,
+                        transportCostUSD: it.transportCostUSD ?? it.product?.transportCostUSD ?? 0,
+                        weightPerUnit: it.product?.weightPerUnit ?? null,
+                        thickness: it.product?.thickness ?? null,
+                        width: it.product?.width ?? null,
+                        length: it.product?.length ?? null
+                    },
+                    rate
+                )
+                if (landed.hasValidCost && landed.landedUnitCostSDG > 0) {
+                    return sum + landed.landedUnitCostSDG * (it.quantity || 0)
                 }
                 return sum
             }, 0)
