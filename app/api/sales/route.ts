@@ -16,8 +16,12 @@ import { checkFiscalPeriodLocked, postSaleJournal } from '@/lib/accounting'
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
-        const branchId = auth ? auth.activeBranchId : await resolveBranchId()
         const json = await request.json()
+        const requestedTargetBranch =
+            auth?.role === 'ADMIN' && json.targetBranchId && !isNaN(parseInt(String(json.targetBranchId), 10))
+                ? parseInt(String(json.targetBranchId), 10)
+                : null
+        const branchId = requestedTargetBranch || (auth ? auth.activeBranchId : await resolveBranchId())
 
         // 1. Offline Sync Idempotency Check
         const clientLocalId = json.clientLocalId ? String(json.clientLocalId).trim() : null

@@ -52,7 +52,8 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         label: 'القيادة والرقابة',
         items: [
             { name: 'الرئيسية', path: '/', icon: LayoutDashboard },
-            { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, requiresExecutiveAudit: true }
+            { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, requiresExecutiveAudit: true },
+            { name: 'مركز الاعتمادات والائتمان', path: '/approvals', icon: ShieldCheck }
         ]
     },
     {
@@ -167,6 +168,7 @@ export function resolvePageTitle(pathname: string): string {
     if (pathname.startsWith('/reports/movement')) return 'حركة المخزون'
     if (pathname.startsWith('/reports')) return 'التقارير والأرباح'
     if (pathname.startsWith('/accounting')) return 'المحاسبة العامة والقوائم المالية'
+    if (pathname.startsWith('/approvals')) return 'مركز الاعتمادات وسقوف الائتمان'
     if (pathname.startsWith('/executive')) return 'لوحة الفروع الموحدة'
     if (pathname.startsWith('/audit')) return 'سجل الرقابة والتدقيق'
     if (pathname.startsWith('/users')) return 'المستخدمين والصلاحيات'

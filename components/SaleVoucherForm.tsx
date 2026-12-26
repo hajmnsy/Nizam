@@ -187,11 +187,12 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
     const [registeredSuppliers, setRegisteredSuppliers] = useState<any[]>([])
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([])
     const [selectedCashAccountId, setSelectedCashAccountId] = useState<string>('')
-    const [activeBranchId, setActiveBranchId] = useState<number>(4)
+    const [activeBranchId, setActiveBranchId] = useState<number>(1)
     const [exchangeRate, setExchangeRate] = useState<number>(0)
     const [aedExchangeRate, setAedExchangeRate] = useState<number>(0)
     const [targetProfitMargin, setTargetProfitMargin] = useState<number>(15)
     const [minProfitMargin, setMinProfitMargin] = useState<number>(10)
+    const [isAdminUser, setIsAdminUser] = useState<boolean>(false)
     const [canSellBelowCost, setCanSellBelowCost] = useState<boolean>(false)
     const [canViewCosts, setCanViewCosts] = useState<boolean>(false)
     const [confirmBelowCost, setConfirmBelowCost] = useState<boolean>(false)
@@ -273,6 +274,16 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
     const [offlineQueueCount, setOfflineQueueCount] = useState<number>(0)
     const [offlineSavedSale, setOfflineSavedSale] = useState<any | null>(null)
     const [showOfflineSuccessModal, setShowOfflineSuccessModal] = useState<boolean>(false)
+    const [approvalPrompt, setApprovalPrompt] = useState<{
+        type: 'CREDIT_LIMIT_OVERRIDE' | 'BELOW_MIN_MARGIN_SALE'
+        title: string
+        details: string
+        payload: any
+        submitType: 'SAVE' | 'PRINT' | 'QUOTATION'
+        canAdminOverride: boolean
+    } | null>(null)
+    const [approvalNote, setApprovalNote] = useState('')
+    const [sendingApproval, setSendingApproval] = useState(false)
 
     // Resolve default bank for the invoice's issuing branch (Market -> بنك السوق, Alghabat -> بنك الغابات, Alishlaq -> بنك المنطقة)
     const defaultBranchBank = useMemo(() => {
@@ -507,6 +518,7 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
 
                     if (userData) {
                         const isAdmin = String(userData.role || '').toUpperCase() === 'ADMIN'
+                        setIsAdminUser(isAdmin)
                         setCanSellBelowCost(isAdmin || Boolean(userData.permissions?.canSellBelowCost))
                         setCanViewCosts(isAdmin || Boolean(userData.permissions?.canViewCostsAndProfit))
                     }
@@ -1362,11 +1374,50 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
             return
         }
 
-        if (!isQuotation && belowFloorList.length > 0) {
-            if (!canSellBelowCost) {
-                alert('تنبيه: السعر المدخل أقل من الحد المطلوب! يرجى تعديل السعر أو مراجعة المدير.')
-                return
+        if (!isQuotation && belowFloorList.length > 0 && !canSellBelowCost) {
+            const activeFloorPayload = {
+                customer: customer.trim() || 'عميل نقدي',
+                customerId: selectedCustomerId ? parseInt(selectedCustomerId, 10) : null,
+                items: validItems.map(it => ({
+                    productId: it.productId,
+                    sku: it.sku,
+                    name: it.name,
+                    price: it.price,
+                    quantity: it.quantity,
+                    deliveredQuantity: it.deliveredQuantity || 0,
+                    dispatchBranchId: it.dispatchBranchId
+                })),
+                status: remainingAmount > 0 ? 'CREDIT' : 'PAID',
+                deliveryStatus: 'PENDING',
+                discount: discountNum,
+                paidAmount: effectivePaidAmount,
+                paymentMethod: computedPaymentMethod,
+                cashAmount: cashAmountNum,
+                bankAmount: bankAmountNum,
+                chequeAmount: 0,
+                balanceAmount: balanceAmountNum,
+                currency,
+                currencyRate: currency === 'SDG' ? 1 : effectiveCurrencyRateNum || 1,
+                creditPricingMode: remainingAmount > 0 ? creditPricingMode : 'FIXED',
+                saleExchangeRate: activePricingUsdRate > 0 ? activePricingUsdRate : parseFloat(currencyRate) || 1,
+                saleAedRate: aedExchangeRate > 0 ? aedExchangeRate : currency === 'AED' ? parseFloat(currencyRate) || 0 : 0,
+                deliveryNotes: invoiceNotes.trim() || null,
+                createdAt,
+                dispatchBranchId: validItems[0]?.dispatchBranchId || activeBranchId
             }
+            setApprovalPrompt({
+                type: 'BELOW_MIN_MARGIN_SALE',
+                title: `اعتماد بيع أقل من الحد الأدنى للربح — ${activeFloorPayload.customer}`,
+                details: `يوجد (${belowFloorList.length}) صنف بسعر صافي أقل من الحد الأدنى المسموح. يمكنك تعديل السعر أو إرسال الفاتورة فوراً لمركز اعتمادات المدير العام لإصدارها بضغطة واحدة.`,
+                payload: activeFloorPayload,
+                submitType,
+                canAdminOverride: false
+            })
+            setApprovalNote('')
+            return
+        }
+
+        if (!isQuotation && belowFloorList.length > 0 && canSellBelowCost) {
             if (!confirmBelowCost) {
                 const ok = confirm(
                     `تنبيه: يوجد ${belowFloorList.length} صنف بسعر أقل من الحد المطلوب.\nهل تؤكد الموافقة كمدير على اعتماد الفاتورة وتوثيقها في سجل الرقابة؟`
@@ -1523,10 +1574,33 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
             } else {
                 if (res.status === 409 && data.duplicateDetails) {
                     setServerDuplicateError(data)
+                    alert(
+                        `${data.error || 'حدث خطأ أثناء حفظ الفاتورة'}${data.details ? `\n${data.details}` : ''}`
+                    )
+                } else if (
+                    !isEditMode &&
+                    (data.code === 'CREDIT_LIMIT_EXCEEDED' || data.code === 'BELOW_COST_FORBIDDEN')
+                ) {
+                    setApprovalPrompt({
+                        type:
+                            data.code === 'CREDIT_LIMIT_EXCEEDED'
+                                ? 'CREDIT_LIMIT_OVERRIDE'
+                                : 'BELOW_MIN_MARGIN_SALE',
+                        title:
+                            data.code === 'CREDIT_LIMIT_EXCEEDED'
+                                ? `طلب تجاوز سقف الائتمان — ${submitPayload.customer}`
+                                : `طلب اعتماد سعر أقل من الحد — ${submitPayload.customer}`,
+                        details: `${data.error || ''}${data.details ? `\n${data.details}` : ''}`,
+                        payload: submitPayload,
+                        submitType,
+                        canAdminOverride: isAdminUser
+                    })
+                    setApprovalNote('')
+                } else {
+                    alert(
+                        `${data.error || 'حدث خطأ أثناء حفظ الفاتورة'}${data.details ? `\n${data.details}` : ''}`
+                    )
                 }
-                alert(
-                    `${data.error || 'حدث خطأ أثناء حفظ الفاتورة'}${data.details ? `\n${data.details}` : ''}`
-                )
             }
         } catch {
             if (!isEditMode) {
@@ -3139,6 +3213,150 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                             </Button>
                         </div>
                     </form>
+                </div>
+            )}
+
+            {/* SAP Approval Request / Admin Override Modal (Credit Limit & Min Profit Floor) */}
+            {approvalPrompt && (
+                <div
+                    className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 print:hidden"
+                    onClick={e => {
+                        if (e.target === e.currentTarget && !sendingApproval) setApprovalPrompt(null)
+                    }}
+                >
+                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-slate-200 border-t-2 border-t-amber-600 overflow-hidden">
+                        <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+                            <h3 className="font-extrabold text-amber-950 text-sm">
+                                {approvalPrompt.type === 'CREDIT_LIMIT_OVERRIDE'
+                                    ? 'تجاوز السقف الائتماني — مطلوب اعتماد إداري'
+                                    : 'السعر أقل من الحد الأدنى — مطلوب اعتماد إداري'}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setApprovalPrompt(null)}
+                                className="text-amber-700 hover:text-amber-950"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="p-3.5 space-y-2.5 text-xs">
+                            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-line font-semibold leading-relaxed">
+                                {approvalPrompt.details}
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                    مبرر / ملاحظة للمدير العام (اختياري):
+                                </label>
+                                <input
+                                    type="text"
+                                    value={approvalNote}
+                                    onChange={e => setApprovalNote(e.target.value)}
+                                    placeholder="مثال: عميل قديم ومضمون وسيسدد خلال 48 ساعة..."
+                                    className="w-full h-8 px-2.5 rounded-md border border-slate-300 font-semibold outline-none focus:border-blue-600"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setApprovalPrompt(null)}
+                                disabled={sendingApproval}
+                                className="h-8 px-3 text-xs font-bold"
+                            >
+                                تراجع للتعديل
+                            </Button>
+
+                            {approvalPrompt.canAdminOverride && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={sendingApproval}
+                                    onClick={async () => {
+                                        setSendingApproval(true)
+                                        try {
+                                            const res = await fetch('/api/sales', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({
+                                                    ...approvalPrompt.payload,
+                                                    overrideCreditLimit: true,
+                                                    confirmBelowCost: true
+                                                })
+                                            })
+                                            const data = await res.json().catch(() => ({}))
+                                            if (res.ok && data.id) {
+                                                const targetUrl =
+                                                    approvalPrompt.submitType === 'PRINT'
+                                                        ? `/sales/${data.id}?print=1`
+                                                        : `/sales/${data.id}`
+                                                setApprovalPrompt(null)
+                                                router.push(targetUrl)
+                                                router.refresh()
+                                            } else {
+                                                alert(data.error || 'تعذر اعتماد الفاتورة')
+                                            }
+                                        } finally {
+                                            setSendingApproval(false)
+                                        }
+                                    }}
+                                    className="h-8 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                                >
+                                    {sendingApproval ? 'جاري الإصدار...' : 'تجاوز واعتماد فوري (مدير)'}
+                                </Button>
+                            )}
+
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={sendingApproval}
+                                onClick={async () => {
+                                    setSendingApproval(true)
+                                    try {
+                                        const res = await fetch('/api/approvals', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                                type: approvalPrompt.type,
+                                                priority: 'URGENT',
+                                                title: approvalPrompt.title,
+                                                summary: approvalPrompt.details,
+                                                amount: finalTotal,
+                                                currency,
+                                                customerId: approvalPrompt.payload.customerId,
+                                                customerName: approvalPrompt.payload.customer,
+                                                requesterNotes: approvalNote.trim() || null,
+                                                payload: approvalPrompt.payload,
+                                                branchId: activeBranchId
+                                            })
+                                        })
+                                        const data = await res.json().catch(() => ({}))
+                                        if (res.ok) {
+                                            const reqNo = data.request?.requestNumber
+                                                ? `#APR-${String(data.request.requestNumber).padStart(4, '0')}`
+                                                : ''
+                                            setApprovalPrompt(null)
+                                            alert(
+                                                `تم إرسال الفاتورة بنجاح إلى مركز اعتمادات المدير العام (${reqNo}). فور موافقة المدير ستصدر الفاتورة تلقائياً في سجل المبيعات!`
+                                            )
+                                            router.push('/approvals')
+                                        } else {
+                                            alert(data.error || 'تعذر إرسال طلب الاعتماد')
+                                        }
+                                    } finally {
+                                        setSendingApproval(false)
+                                    }
+                                }}
+                                className="h-8 px-3.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold"
+                            >
+                                {sendingApproval ? 'جاري الإرسال...' : 'إرسال لمركز اعتمادات المدير'}
+                            </Button>
+                        </div>
+                    </div>
                 </div>
             )}
 

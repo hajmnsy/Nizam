@@ -609,6 +609,7 @@ model Branch {
   employeeLeaves           EmployeeLeave[]
   employeeLoans            EmployeeLoan[]
   employeeCustodies        EmployeeCustody[]
+  approvalRequests         ApprovalRequest[]
 }
 
 model SaleReturn {
@@ -1201,4 +1202,39 @@ model EmployeeCustody {
 
   @@index([employeeId, status])
   @@index([branchId, status])
+}
+
+// ============================================================================
+// SAP SD/MM RELEASE STRATEGY: Hierarchical Approvals & Credit Control Center
+// ============================================================================
+
+model ApprovalRequest {
+  id              Int       @id @default(autoincrement())
+  requestNumber   Int       @unique
+  type            String // CREDIT_LIMIT_OVERRIDE | BELOW_MIN_MARGIN_SALE | PURCHASE_ORDER | LARGE_EXPENSE | GENERAL
+  status          String    @default("PENDING") // PENDING | APPROVED | EXECUTED | REJECTED
+  priority        String    @default("HIGH") // NORMAL | HIGH | URGENT
+  title           String
+  summary         String?   @db.Text
+  amount          Float     @default(0)
+  currency        String    @default("SDG")
+  customerId      Int?
+  customerName    String?
+  requesterNotes  String?   @db.Text
+  payloadJson     String?   @db.Text
+  resultSaleId    Int?
+  branchId        Int       @default(1)
+  branch          Branch    @relation(fields: [branchId], references: [id])
+  requestedById   Int?
+  requestedByName String?
+  reviewedById    Int?
+  reviewedByName  String?
+  reviewedAt      DateTime?
+  reviewNotes     String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([branchId, status])
+  @@index([type, status])
 }
