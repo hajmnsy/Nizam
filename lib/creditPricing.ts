@@ -236,6 +236,32 @@ export function computeLiveCreditValuation(
     }
 
     // Mode 4: Floating Item Price (revalued at payment-day catalog selling prices)
+    if (items.length === 0) {
+        return {
+            mode: 'FLOATING_ITEM_PRICE',
+            isFloating: true,
+            floatingCurrency: null,
+            currentExchangeRate: effectiveUsdRate,
+            saleExchangeRate: saleRate,
+            currentAedRate: effectiveAedRate,
+            saleAedRate,
+            totalUSD: Number(sale?.totalUSD || 0),
+            paidUSD: Number(sale?.paidUSD || 0),
+            remainingUSD: effectiveUsdRate > 0 ? Number((storedRemaining / effectiveUsdRate).toFixed(2)) : 0,
+            totalAED: Number(sale?.totalAED || 0),
+            paidAED: Number(sale?.paidAED || 0),
+            remainingAED: effectiveAedRate > 0 ? Number((storedRemaining / effectiveAedRate).toFixed(2)) : 0,
+            remainingRatio: saleTotal > 0 ? Number((storedRemaining / saleTotal).toFixed(6)) : 1,
+            storedRemainingSDG: storedRemaining,
+            baselineRemainingAtSaleDaySDG: storedRemaining,
+            liveRemainingSDG: storedRemaining,
+            revaluationDiffSDG: 0,
+            liveTotalSDG: Math.round(paidAmount + storedRemaining),
+            discountRatio,
+            itemsValuation: []
+        }
+    }
+
     const fallbackRatio =
         sale?.remainingRatio !== undefined && sale?.remainingRatio !== null
             ? Math.max(0, Math.min(1, Number(sale.remainingRatio)))
@@ -243,8 +269,11 @@ export function computeLiveCreditValuation(
             ? Math.max(0, Math.min(1, storedRemaining / saleTotal))
             : 1
 
+    const saleCreatedMs = sale?.createdAt ? new Date(sale.createdAt).getTime() : 0
+
     let rawDueToday = 0
     let rawDueAtSalePrice = 0
+    let anyPriceRevalued = false
 
     const itemsValuation: ItemLiveValuation[] = items.map(it => {
         const qty = Number(it.quantity || 0)
@@ -258,12 +287,31 @@ export function computeLiveCreditValuation(
             it.product?.price !== undefined && it.product?.price !== null && Number(it.product.price) > 0
                 ? Number(it.product.price)
                 : saleDayPrice
+        const baselineCatalogPrice =
+            it.catalogPriceAtSale !== undefined && it.catalogPriceAtSale !== null && Number(it.catalogPriceAtSale) > 0
+                ? Number(it.catalogPriceAtSale)
+                : null
 
         const overrideP = options?.overrideItemPrices?.[it.id]
-        const effectiveTodayPrice =
-            overrideP !== undefined && !isNaN(Number(overrideP)) && Number(overrideP) >= 0
-                ? Number(overrideP)
-                : catalogPrice
+        const hasExplicitOverride = overrideP !== undefined && !isNaN(Number(overrideP)) && Number(overrideP) >= 0
+
+        let effectiveTodayPrice = saleDayPrice
+        if (hasExplicitOverride) {
+            effectiveTodayPrice = Number(overrideP)
+        } else if (baselineCatalogPrice !== null) {
+            // Exact delta from baseline catalog price at sale time (unaffected by later stock quantity updates!)
+            const catalogDelta = catalogPrice - baselineCatalogPrice
+            effectiveTodayPrice = Math.abs(catalogDelta) > 0.01 ? Math.max(0, saleDayPrice + catalogDelta) : saleDayPrice
+        } else {
+            // Legacy items created before catalogPriceAtSale existed: only revalue if updated strictly after sale day
+            const prodUpdatedMs = it.product?.updatedAt ? new Date(it.product.updatedAt).getTime() : 0
+            const catalogUpdatedAfterSale = saleCreatedMs > 0 && prodUpdatedMs > saleCreatedMs + 60_000
+            effectiveTodayPrice = catalogUpdatedAfterSale ? catalogPrice : saleDayPrice
+        }
+
+        if (Math.abs(effectiveTodayPrice - saleDayPrice) > 0.01) {
+            anyPriceRevalued = true
+        }
 
         const dueAtSalePriceSDG = Math.round(unpaidQty * saleDayPrice * (1 - discountRatio))
         const dueTodaySDG = Math.round(unpaidQty * effectiveTodayPrice * (1 - discountRatio))
@@ -286,9 +334,10 @@ export function computeLiveCreditValuation(
         }
     })
 
-    const liveRemainingSDG = Math.max(0, Math.round(rawDueToday * (1 - discountRatio)))
+    const computedLiveRemaining = Math.max(0, Math.round(rawDueToday * (1 - discountRatio)))
     const baseAtSalePrices = Math.max(0, Math.round(rawDueAtSalePrice * (1 - discountRatio)))
-    const revaluationDiffSDG = liveRemainingSDG - baseAtSalePrices
+    const liveRemainingSDG = anyPriceRevalued ? computedLiveRemaining : storedRemaining
+    const revaluationDiffSDG = anyPriceRevalued ? liveRemainingSDG - baseAtSalePrices : 0
 
     return {
         mode: 'FLOATING_ITEM_PRICE',

@@ -29,7 +29,8 @@ export async function GET(request: Request) {
                 where: whereClause,
                 include: {
                     branch: { select: { id: true, name: true } },
-                    customerRel: { select: { id: true, name: true, phone: true, creditLimit: true } }
+                    customerRel: { select: { id: true, name: true, phone: true, creditLimit: true } },
+                    items: { include: { product: { select: { id: true, name: true, price: true, updatedAt: true } } } }
                 },
                 orderBy: { createdAt: 'asc' }
             }),

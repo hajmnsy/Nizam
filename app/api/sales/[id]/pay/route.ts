@@ -44,7 +44,7 @@ export async function GET(
             where: { id },
             include: {
                 branch: { select: { id: true, name: true } },
-                items: { include: { product: { select: { id: true, name: true, price: true, thickness: true } } } },
+                items: { include: { product: { select: { id: true, name: true, price: true, thickness: true, updatedAt: true } } } },
                 payments: { orderBy: { createdAt: 'asc' } }
             }
         })
@@ -118,7 +118,7 @@ export async function POST(
         const sale = await prisma.sale.findUnique({
             where: { id },
             include: {
-                items: { include: { product: { select: { id: true, name: true, price: true } } } }
+                items: { include: { product: { select: { id: true, name: true, price: true, updatedAt: true } } } }
             }
         })
         if (!sale) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 })

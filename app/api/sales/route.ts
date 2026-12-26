@@ -606,6 +606,7 @@ export async function POST(request: Request) {
                         ? parseInt(item.quantity)
                         : parseInt(item.deliveredQuantity) || 0,
                 price: Math.round(parseFloat(item.price)),
+                catalogPriceAtSale: prod?.price && prod.price > 0 ? Math.round(prod.price) : Math.round(parseFloat(item.price)),
                 unitCostUSD: prod?.purchasePriceUSD || 0,
                 transportCostUSD: prod?.transportCostUSD ?? 15,
                 exchangeRateAtSale: activeRate
@@ -657,6 +658,7 @@ export async function POST(request: Request) {
                             : 0,
                     deliveredQuantity: plan.deliveredQuantity,
                     price: plan.price,
+                    catalogPriceAtSale: plan.catalogPriceAtSale,
                     unitCostUSD: plan.unitCostUSD,
                     transportCostUSD: plan.transportCostUSD,
                     exchangeRateAtSale: plan.exchangeRateAtSale,

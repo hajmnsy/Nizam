@@ -132,6 +132,7 @@ model SaleItem {
   deliveredQuantity   Int     @default(0)
   deliveredByUserName String?
   price               Float
+  catalogPriceAtSale  Float?
   unitCostUSD         Float   @default(0)
   transportCostUSD    Float   @default(0)
   exchangeRateAtSale  Float   @default(0)

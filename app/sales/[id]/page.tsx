@@ -609,11 +609,22 @@ export default function InvoiceDetails() {
         ? paymentRowsTotal
         : (sale.paidAmount || 0)
 
+    const baseRemainingSDG = sale.status === 'QUOTATION'
+        ? 0
+        : Math.max(0, finalTotalSDG - paidSDG)
+
+    const revaluationDiffSDG =
+        sale.status === 'CREDIT' && sale.liveValuation?.isFloating
+            ? Math.round(sale.liveValuation.revaluationDiffSDG || 0)
+            : 0
+
     const remainingSDG = sale.status === 'QUOTATION'
         ? 0
-        : sale.status === 'CREDIT' && sale.liveValuation?.isFloating
+        : sale.status === 'CREDIT' && sale.liveValuation?.isFloating && revaluationDiffSDG !== 0
         ? sale.liveValuation.liveRemainingSDG
-        : Math.max(0, finalTotalSDG - paidSDG)
+        : baseRemainingSDG
+
+    const baseRemainingCurrency = isForeignCurrency && currencyRate > 0 ? (baseRemainingSDG / currencyRate) : 0
 
     const overpaidSDG = sale.status === 'QUOTATION'
         ? 0
@@ -1647,23 +1658,38 @@ ${invoiceUrl}
                                         )}
                                     </div>
 
-                                    {remainingSDG > 0 && (
+                                    {(baseRemainingSDG > 0 || remainingSDG > 0) && (
                                         <div className="px-3.5 py-2 bg-rose-50/70 flex items-center justify-between print:py-1">
                                             <span className="font-bold text-rose-800">المتبقي (آجل)</span>
                                             {isForeignCurrency ? (
                                                 <div className="text-left font-mono tabular-nums leading-tight">
                                                     <div dir="ltr" className="font-bold text-rose-700">
-                                                        {formatForeign(remainingCurrency)}
+                                                        {formatForeign(baseRemainingCurrency)}
                                                     </div>
                                                     <div className="text-[10px] text-rose-700/80">
-                                                        {remainingSDG.toLocaleString('en-US')} ج.س
+                                                        {baseRemainingSDG.toLocaleString('en-US')} ج.س
                                                     </div>
                                                 </div>
                                             ) : (
                                                 <span className="font-mono font-bold text-rose-700 tabular-nums">
-                                                    {remainingSDG.toLocaleString('en-US')} ج.س
+                                                    {baseRemainingSDG.toLocaleString('en-US')} ج.س
                                                 </span>
                                             )}
+                                        </div>
+                                    )}
+
+                                    {revaluationDiffSDG !== 0 && remainingSDG > 0 && (
+                                        <div className="px-3.5 py-2 bg-amber-50/80 border-t border-amber-200 flex items-center justify-between print:py-1">
+                                            <div>
+                                                <span className="font-bold text-amber-900 block">المستحق اليوم بعد التقييم</span>
+                                                <span className="text-[10px] text-amber-700 font-mono">
+                                                    فرق إعادة التقييم: {revaluationDiffSDG > 0 ? '+' : ''}
+                                                    {revaluationDiffSDG.toLocaleString('en-US')} ج.س
+                                                </span>
+                                            </div>
+                                            <span className="font-mono font-extrabold text-amber-950 tabular-nums">
+                                                {remainingSDG.toLocaleString('en-US')} ج.س
+                                            </span>
                                         </div>
                                     )}
 
