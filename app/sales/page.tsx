@@ -472,6 +472,22 @@ export default function SalesMasterDetailWorkbench() {
     const handleQuickDeliveryAll = async (sale: Sale, markDelivered: boolean) => {
         if (!sale || sale.status === 'QUOTATION' || !sale.items?.length) return
         setQuickDeliverBusy(`all-${sale.id}`)
+
+        // Optimistic instant UI update so status flips immediately without waiting for refresh
+        const prevSnapshot = sale
+        const optimisticItems = sale.items.map(it => ({
+            ...it,
+            deliveredQuantity: markDelivered ? it.quantity : 0
+        }))
+        const optimisticStatus = markDelivered ? 'DELIVERED' : 'PENDING'
+        setSales(prev =>
+            prev.map(s =>
+                s.id === sale.id
+                    ? { ...s, deliveryStatus: optimisticStatus, items: optimisticItems }
+                    : s
+            )
+        )
+
         try {
             const res = await fetch(`/api/sales/${sale.id}/delivery`, {
                 method: 'PUT',
@@ -483,12 +499,17 @@ export default function SalesMasterDetailWorkbench() {
                     }))
                 })
             })
-            const updated = await res.json().catch(() => null)
-            if (res.ok && updated) {
-                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updated } : s)))
+            const data = await res.json().catch(() => null)
+            const updatedSale = data?.sale || (data?.id ? data : null)
+            if (res.ok && updatedSale) {
+                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updatedSale } : s)))
             } else {
-                alert(updated?.error || 'تعذر تحديث حالة الاستلام')
+                setSales(prev => prev.map(s => (s.id === sale.id ? prevSnapshot : s)))
+                alert(data?.error || 'تعذر تحديث حالة الاستلام')
             }
+        } catch {
+            setSales(prev => prev.map(s => (s.id === sale.id ? prevSnapshot : s)))
+            alert('تعذر الاتصال بالخادم لتحديث الاستلام')
         } finally {
             setQuickDeliverBusy(null)
         }
@@ -497,27 +518,56 @@ export default function SalesMasterDetailWorkbench() {
     const handleQuickToggleItemDelivery = async (sale: Sale, itemId: number, markDelivered: boolean) => {
         if (!sale || sale.status === 'QUOTATION' || !sale.items?.length) return
         setQuickDeliverBusy(`item-${itemId}`)
+
+        // Optimistic instant UI update (recomputes item + overall PENDING/PARTIAL/DELIVERED status in 0ms)
+        const prevSnapshot = sale
+        const optimisticItems = sale.items.map(it => {
+            const currentDelivered =
+                it.deliveredQuantity !== undefined && it.deliveredQuantity !== null
+                    ? it.deliveredQuantity
+                    : sale.deliveryStatus === 'DELIVERED'
+                    ? it.quantity
+                    : 0
+            return {
+                ...it,
+                deliveredQuantity: it.id === itemId ? (markDelivered ? it.quantity : 0) : currentDelivered
+            }
+        })
+        const totalOrd = optimisticItems.reduce((sum, it) => sum + (it.quantity || 0), 0)
+        const totalDel = optimisticItems.reduce((sum, it) => sum + (it.deliveredQuantity || 0), 0)
+        const optimisticStatus =
+            totalDel <= 0 ? 'PENDING' : totalDel >= totalOrd ? 'DELIVERED' : 'PARTIAL'
+
+        setSales(prev =>
+            prev.map(s =>
+                s.id === sale.id
+                    ? { ...s, deliveryStatus: optimisticStatus, items: optimisticItems }
+                    : s
+            )
+        )
+
         try {
             const res = await fetch(`/api/sales/${sale.id}/delivery`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    items: sale.items.map(it => {
-                        const currentDelivered =
-                            sale.deliveryStatus === 'DELIVERED' ? it.quantity : it.deliveredQuantity || 0
-                        return {
-                            id: it.id,
-                            deliveredQuantity: it.id === itemId ? (markDelivered ? it.quantity : 0) : currentDelivered
-                        }
-                    })
+                    items: optimisticItems.map(it => ({
+                        id: it.id,
+                        deliveredQuantity: it.deliveredQuantity
+                    }))
                 })
             })
-            const updated = await res.json().catch(() => null)
-            if (res.ok && updated) {
-                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updated } : s)))
+            const data = await res.json().catch(() => null)
+            const updatedSale = data?.sale || (data?.id ? data : null)
+            if (res.ok && updatedSale) {
+                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updatedSale } : s)))
             } else {
-                alert(updated?.error || 'تعذر تحديث استلام الصنف')
+                setSales(prev => prev.map(s => (s.id === sale.id ? prevSnapshot : s)))
+                alert(data?.error || 'تعذر تحديث استلام الصنف')
             }
+        } catch {
+            setSales(prev => prev.map(s => (s.id === sale.id ? prevSnapshot : s)))
+            alert('تعذر الاتصال بالخادم لتحديث استلام الصنف')
         } finally {
             setQuickDeliverBusy(null)
         }
@@ -1493,7 +1543,10 @@ export default function SalesMasterDetailWorkbench() {
                     setDeliveryTargetSale(null)
                 }}
                 onSuccess={updated => {
-                    setSales(prev => prev.map(s => (s.id === updated.id ? { ...s, ...updated } : s)))
+                    const updatedSale = updated?.sale || updated
+                    if (!updatedSale?.id) return
+                    setSales(prev => prev.map(s => (s.id === updatedSale.id ? { ...s, ...updatedSale } : s)))
+                    setDeliveryTargetSale(prev => (prev && prev.id === updatedSale.id ? { ...prev, ...updatedSale } : prev))
                 }}
             />
         </main>
