@@ -131,6 +131,16 @@ export const DEFAULT_CHART_OF_ACCOUNTS: GlAccountSeed[] = [
         parentCode: '1100',
         description: 'الأرصدة المودعة مقدماً لدى المصانع والموردين والتحويلات المباشرة لهم'
     },
+    {
+        code: '1170',
+        name: 'سلف وقروض الموظفين',
+        nameEn: 'Employee Loans Receivable',
+        type: 'ASSET',
+        subType: 'RECEIVABLE',
+        normalSide: 'DEBIT',
+        parentCode: '1100',
+        description: 'القروض والسلف المجدولة طويلة الأجل الممنوحة للموظفين والمستقطعة عبر الأقساط الشهرية'
+    },
 
     // 2000 — الالتزامات (Liabilities)
     {
@@ -375,9 +385,9 @@ export function resolveBankAccountCode(
 export function resolveExpenseAccountCode(category?: string | null, employeeId?: number | null): string {
     const c = String(category || '').trim()
     if (c === 'سداد موردين') return '1160'
+    if (c === 'النثريات' || /نثريات|حوافز|أوفرتايم|اوفر تايم/.test(c)) return '5230'
     if (employeeId != null || /رواتب|مرتبات|سلفة|سلف|أجور/.test(c)) return '5210'
     if (/عتالة|ترحيل|وقود|ميزان|لوجست|إذن دخول|اذن دخول/.test(c)) return '5220'
-    if (/نثريات|حوافز|أوفرتايم|اوفر تايم/.test(c)) return '5230'
     if (/تشغيل|إيجار|ايجار|كهرباء|ماء|صيانة|إدار|ادار/.test(c)) return '5240'
     if (/فرق صرف|عجز|خسائر/.test(c)) return '5250'
     return '5290'
@@ -486,6 +496,8 @@ export interface CreateJournalEntryInput {
         | 'SUPPLIER_DEPOSIT'
         | 'TREASURY_TRANSFER'
         | 'SCRAP_SALE'
+        | 'EMPLOYEE_LOAN'
+        | 'EMPLOYEE_LOAN_REPAYMENT'
         | 'OPENING_BALANCE'
         | 'REVERSAL'
     sourceId?: number | null
@@ -1638,6 +1650,143 @@ export async function postScrapSaleJournal(
 }
 
 /**
+ * Posts a Scheduled Employee Loan disbursement (Dr 1170 Employee Loans Receivable / Cr 1110 Cash or 112x Bank).
+ */
+export async function postEmployeeLoanJournal(
+    loanId: number,
+    options?: { skipPeriodCheck?: boolean }
+) {
+    try {
+        const loan = await prisma.employeeLoan.findUnique({
+            where: { id: loanId },
+            include: { employee: true, branch: true }
+        })
+        if (!loan || (loan.amountSDG || 0) <= 0) return null
+
+        const branchLabel = loan.branch?.name || `فرع #${loan.branchId}`
+        const creditCode =
+            loan.paymentMethod === 'BANK'
+                ? resolveBankAccountCode(loan.bankName, loan.branch)
+                : '1110'
+        const amt = round2(loan.amountSDG)
+
+        return await createBalancedJournalEntry({
+            entryDate: loan.createdAt,
+            sourceType: 'EMPLOYEE_LOAN',
+            sourceId: loan.id,
+            sourceRef: `قرض موظف #LN-${String(loan.loanNumber).padStart(4, '0')}`,
+            description: `صرف قرض/سلفة مجدولة للموظف (${loan.employee?.name || 'موظف'}) — ${loan.installmentsCount} أقساط`,
+            currency: loan.currency || 'SDG',
+            exchangeRate: loan.exchangeRate || 1,
+            branchId: loan.branchId,
+            createdById: loan.approvedById,
+            createdByName: loan.approvedByName,
+            lines: [
+                {
+                    accountCode: '1170',
+                    debit: amt,
+                    amountForeign: loan.currency === 'USD' ? loan.principalAmount : null,
+                    currency: loan.currency || 'SDG',
+                    exchangeRate: loan.exchangeRate || 1,
+                    memo: `قرض موظف (${loan.employee?.name || 'موظف'})${loan.reason ? ` — ${loan.reason}` : ''}`,
+                    costCenter: branchLabel,
+                    partyType: 'EMPLOYEE',
+                    partyId: loan.employeeId,
+                    partyName: loan.employee?.name || null,
+                    branchId: loan.branchId
+                },
+                {
+                    accountCode: creditCode,
+                    credit: amt,
+                    memo: `صرف قرض موظف (${loan.paymentMethod === 'BANK' ? loan.bankName || 'تحويل بنكي' : 'نقدي'})`,
+                    costCenter: branchLabel,
+                    branchId: loan.branchId
+                }
+            ],
+            skipPeriodCheck: options?.skipPeriodCheck
+        })
+    } catch (err) {
+        console.error('[SAP-FI] postEmployeeLoanJournal error for loan', loanId, err)
+        return null
+    }
+}
+
+/**
+ * Posts an Employee Loan Repayment:
+ * - PAYROLL_DEDUCTION: Dr 5210 Salaries Expense / Cr 1170 Employee Loans Receivable
+ * - CASH_REPAYMENT: Dr 1110 Cash (or 112x Bank) / Cr 1170 Employee Loans Receivable
+ */
+export async function postEmployeeLoanRepaymentJournal(
+    repaymentId: number,
+    options?: { skipPeriodCheck?: boolean }
+) {
+    try {
+        const rep = await prisma.employeeLoanRepayment.findUnique({
+            where: { id: repaymentId },
+            include: {
+                loan: {
+                    include: { employee: true, branch: true }
+                }
+            }
+        })
+        if (!rep || !rep.loan || (rep.amountSDG || 0) <= 0) return null
+
+        const loan = rep.loan
+        const branchLabel = loan.branch?.name || `فرع #${loan.branchId}`
+        const isPayroll = rep.source === 'PAYROLL_DEDUCTION'
+        const debitCode = isPayroll
+            ? '5210'
+            : rep.paymentMethod === 'BANK'
+            ? resolveBankAccountCode(rep.bankName, loan.branch)
+            : '1110'
+        const amt = round2(rep.amountSDG)
+
+        return await createBalancedJournalEntry({
+            entryDate: rep.paidAt,
+            sourceType: 'EMPLOYEE_LOAN_REPAYMENT',
+            sourceId: rep.id,
+            sourceRef: `قسط قرض #LN-${String(loan.loanNumber).padStart(4, '0')} (${rep.monthKey})`,
+            description: isPayroll
+                ? `استقطاع قسط قرض من راتب (${loan.employee?.name || 'موظف'}) لشهر ${rep.monthKey}`
+                : `سداد نقدي/بنكي لقرض الموظف (${loan.employee?.name || 'موظف'})`,
+            currency: loan.currency || 'SDG',
+            exchangeRate: loan.exchangeRate || 1,
+            branchId: loan.branchId,
+            createdById: rep.recordedById,
+            createdByName: rep.recordedBy,
+            lines: [
+                {
+                    accountCode: debitCode,
+                    debit: amt,
+                    memo: isPayroll
+                        ? `استحقاق راتب محوَّل لسداد قسط قرض #LN-${String(loan.loanNumber).padStart(4, '0')}`
+                        : `تحصيل قسط قرض من الموظف (${loan.employee?.name || 'موظف'})`,
+                    costCenter: branchLabel,
+                    partyType: 'EMPLOYEE',
+                    partyId: loan.employeeId,
+                    partyName: loan.employee?.name || null,
+                    branchId: loan.branchId
+                },
+                {
+                    accountCode: '1170',
+                    credit: amt,
+                    memo: `تخفيض رصيد قرض الموظف (${loan.employee?.name || 'موظف'})`,
+                    costCenter: branchLabel,
+                    partyType: 'EMPLOYEE',
+                    partyId: loan.employeeId,
+                    partyName: loan.employee?.name || null,
+                    branchId: loan.branchId
+                }
+            ],
+            skipPeriodCheck: options?.skipPeriodCheck
+        })
+    } catch (err) {
+        console.error('[SAP-FI] postEmployeeLoanRepaymentJournal error for repayment', repaymentId, err)
+        return null
+    }
+}
+
+/**
  * Idempotent Historical Backfill Engine:
  * Syncs all existing operational documents into the Universal Journal (skipping anything already posted).
  */
@@ -1660,11 +1809,24 @@ export async function syncAllHistoricalJournals() {
         supplierDepositsPosted: 0,
         treasuryTransfersPosted: 0,
         scrapSalesPosted: 0,
+        employeeLoansPosted: 0,
+        employeeLoanRepaymentsPosted: 0,
         totalCreated: 0
     }
 
-    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, transfers, scraps] =
-        await Promise.all([
+    const [
+        sales,
+        payments,
+        returns,
+        purchases,
+        expenses,
+        custDeposits,
+        supDeposits,
+        transfers,
+        scraps,
+        empLoans,
+        empLoanRepayments
+    ] = await Promise.all([
             prisma.sale.findMany({
                 where: { status: { not: 'QUOTATION' } },
                 select: { id: true },
@@ -1705,6 +1867,15 @@ export async function syncAllHistoricalJournals() {
                 where: { type: 'SALE' },
                 select: { id: true },
                 orderBy: { date: 'asc' }
+            }),
+            prisma.employeeLoan.findMany({
+                where: { status: { not: 'CANCELLED' } },
+                select: { id: true },
+                orderBy: { createdAt: 'asc' }
+            }),
+            prisma.employeeLoanRepayment.findMany({
+                select: { id: true },
+                orderBy: { paidAt: 'asc' }
             })
         ])
 
@@ -1753,6 +1924,16 @@ export async function syncAllHistoricalJournals() {
         const res = await postScrapSaleJournal(sc.id, { skipPeriodCheck: true })
         if (res) summary.scrapSalesPosted++
     }
+    for (const ln of empLoans) {
+        if (postedKeys.has(`EMPLOYEE_LOAN:${ln.id}`)) continue
+        const res = await postEmployeeLoanJournal(ln.id, { skipPeriodCheck: true })
+        if (res) summary.employeeLoansPosted++
+    }
+    for (const rep of empLoanRepayments) {
+        if (postedKeys.has(`EMPLOYEE_LOAN_REPAYMENT:${rep.id}`)) continue
+        const res = await postEmployeeLoanRepaymentJournal(rep.id, { skipPeriodCheck: true })
+        if (res) summary.employeeLoanRepaymentsPosted++
+    }
 
     summary.totalCreated =
         summary.salesPosted +
@@ -1763,7 +1944,9 @@ export async function syncAllHistoricalJournals() {
         summary.customerDepositsPosted +
         summary.supplierDepositsPosted +
         summary.treasuryTransfersPosted +
-        summary.scrapSalesPosted
+        summary.scrapSalesPosted +
+        summary.employeeLoansPosted +
+        summary.employeeLoanRepaymentsPosted
 
     return summary
 }

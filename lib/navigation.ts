@@ -98,7 +98,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
             { name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck },
             { name: 'الشيكات', path: '/cheques', icon: CreditCard },
             { name: 'تقفيل الوردية', path: '/shifts', icon: Calculator },
-            { name: 'الموظفين والرواتب', path: '/employees', icon: UserCheck },
+            { name: 'الموارد البشرية والرواتب', path: '/employees', icon: UserCheck },
             { name: 'المحاسبة والقوائم المالية', path: '/accounting', icon: BookOpen, requiresExecutiveAudit: true },
             { name: 'التقارير والأرباح', path: '/reports', icon: PieChart }
         ]
@@ -162,7 +162,7 @@ export function resolvePageTitle(pathname: string): string {
     if (pathname.startsWith('/bank-receipts')) return 'الإشعارات البنكية'
     if (pathname.startsWith('/cheques')) return 'الشيكات والاستحقاق'
     if (pathname.startsWith('/shifts')) return 'تقفيل الوردية اليومي'
-    if (pathname.startsWith('/employees')) return 'الموظفين والمرتبات'
+    if (pathname.startsWith('/employees')) return 'الموارد البشرية والرواتب'
     if (pathname.startsWith('/reports/items')) return 'حركة الأصناف'
     if (pathname.startsWith('/reports/movement')) return 'حركة المخزون'
     if (pathname.startsWith('/reports')) return 'التقارير والأرباح'

@@ -38,6 +38,8 @@ const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     SUPPLIER_DEPOSIT: { label: 'توريد مورد', badge: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
     TREASURY_TRANSFER: { label: 'تحويل خزنة', badge: 'bg-purple-50 text-purple-800 border-purple-200' },
     SCRAP_SALE: { label: 'بيع إسكراب', badge: 'bg-orange-50 text-orange-800 border-orange-200' },
+    EMPLOYEE_LOAN: { label: 'قرض موظف', badge: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+    EMPLOYEE_LOAN_REPAYMENT: { label: 'قسط قرض موظف', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
     MANUAL: { label: 'قيد يدوي', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
     OPENING_BALANCE: { label: 'قيد افتتاحي', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
     REVERSAL: { label: 'قيد عكسي', badge: 'bg-rose-100 text-rose-900 border-rose-300' }

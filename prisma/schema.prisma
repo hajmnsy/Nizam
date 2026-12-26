@@ -323,20 +323,39 @@ model Expense {
 }
 
 model Employee {
-  id               Int       @id @default(autoincrement())
-  name             String
-  jobTitle         String?
-  phone            String?
-  monthlySalaryUSD Float     @default(0)
-  monthlySalary    Float     @default(0)
-  isActive         Boolean   @default(true)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  expenses         Expense[]
-  branchId         Int       @default(1)
-  branch           Branch    @relation(fields: [branchId], references: [id])
+  id                    Int                  @id @default(autoincrement())
+  employeeCode          String?
+  name                  String
+  jobTitle              String?
+  department            String?
+  phone                 String?
+  nationalId            String?
+  hireDate              DateTime?
+  contractType          String               @default("FULL_TIME") // FULL_TIME | CONTRACT | DAILY
+  monthlySalaryUSD      Float                @default(0)
+  housingAllowanceUSD   Float                @default(0)
+  transportAllowanceUSD Float                @default(0)
+  otherAllowanceUSD     Float                @default(0)
+  monthlySalary         Float                @default(0)
+  annualLeaveQuota      Int                  @default(21)
+  bankName              String?
+  bankAccountNumber     String?
+  emergencyContact      String?
+  notes                 String?              @db.Text
+  isActive              Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  expenses              Expense[]
+  attendances           EmployeeAttendance[]
+  leaves                EmployeeLeave[]
+  loans                 EmployeeLoan[]
+  custodies             EmployeeCustody[]
+  branchId              Int                  @default(1)
+  branch                Branch               @relation(fields: [branchId], references: [id])
 
   @@index([branchId])
+  @@index([department])
+  @@index([employeeCode])
 }
 
 model User {
@@ -586,6 +605,10 @@ model Branch {
   deliveryDispatches       DeliveryDispatch[]
   journalEntries           JournalEntry[]
   journalLines             JournalLine[]
+  employeeAttendances      EmployeeAttendance[]
+  employeeLeaves           EmployeeLeave[]
+  employeeLoans            EmployeeLoan[]
+  employeeCustodies        EmployeeCustody[]
 }
 
 model SaleReturn {
@@ -1058,4 +1081,124 @@ model FiscalPeriod {
   updatedAt      DateTime  @updatedAt
 
   @@index([status])
+}
+
+// ============================================================================
+// SAP HCM CORE: Time & Attendance, Leave, Scheduled Loans & Custody Assets
+// ============================================================================
+
+model EmployeeAttendance {
+  id             Int      @id @default(autoincrement())
+  employeeId     Int
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int      @default(1)
+  branch         Branch   @relation(fields: [branchId], references: [id])
+  dateStr        String // YYYY-MM-DD (Sudan local date)
+  monthKey       String // YYYY-MM (indexed for monthly payroll calculation)
+  status         String   @default("PRESENT") // PRESENT | LATE | HALF_DAY | ABSENT | LEAVE | OFF
+  checkIn        String?
+  checkOut       String?
+  overtimeHours  Float    @default(0)
+  deductionDays  Float    @default(0)
+  notes          String?
+  recordedById   Int?
+  recordedByName String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([employeeId, dateStr])
+  @@index([monthKey, branchId])
+  @@index([dateStr, branchId])
+}
+
+model EmployeeLeave {
+  id             Int       @id @default(autoincrement())
+  employeeId     Int
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int       @default(1)
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  leaveType      String    @default("ANNUAL") // ANNUAL | SICK | EMERGENCY | UNPAID
+  startDate      String // YYYY-MM-DD
+  endDate        String // YYYY-MM-DD
+  days           Int       @default(1)
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  reason         String?   @db.Text
+  approvedById   Int?
+  approvedByName String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([employeeId, status])
+  @@index([branchId, startDate])
+}
+
+model EmployeeLoan {
+  id                 Int                     @id @default(autoincrement())
+  loanNumber         Int                     @unique
+  employeeId         Int
+  employee           Employee                @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId           Int                     @default(1)
+  branch             Branch                  @relation(fields: [branchId], references: [id])
+  principalAmount    Float
+  currency           String                  @default("SDG") // SDG | USD
+  exchangeRate       Float                   @default(1)
+  amountSDG          Float
+  installmentsCount  Int                     @default(1)
+  monthlyInstallment Float
+  paidAmount         Float                   @default(0)
+  remainingAmount    Float
+  startMonth         String // YYYY-MM
+  status             String                  @default("ACTIVE") // ACTIVE | PAID | PAUSED | CANCELLED
+  paymentMethod      String                  @default("CASH") // CASH | BANK
+  bankName           String?
+  reason             String?                 @db.Text
+  approvedById       Int?
+  approvedByName     String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  repayments         EmployeeLoanRepayment[]
+
+  @@index([employeeId, status])
+  @@index([branchId, status])
+}
+
+model EmployeeLoanRepayment {
+  id            Int          @id @default(autoincrement())
+  loanId        Int
+  loan          EmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  monthKey      String // YYYY-MM
+  amount        Float // in loan currency
+  amountSDG     Float
+  source        String       @default("PAYROLL_DEDUCTION") // PAYROLL_DEDUCTION | CASH_REPAYMENT
+  paymentMethod String       @default("PAYROLL") // PAYROLL | CASH | BANK
+  bankName      String?
+  notes         String?
+  recordedById  Int?
+  recordedBy    String?
+  paidAt        DateTime     @default(now())
+
+  @@index([loanId, monthKey])
+}
+
+model EmployeeCustody {
+  id             Int       @id @default(autoincrement())
+  employeeId     Int
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int       @default(1)
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  itemName       String
+  category       String    @default("ASSET") // ASSET | VEHICLE | PHONE | KEY | IMPREST | TOOL
+  serialNumber   String?
+  estimatedValue Float     @default(0)
+  assignedDate   DateTime  @default(now())
+  returnedDate   DateTime?
+  status         String    @default("ASSIGNED") // ASSIGNED | RETURNED | LOST
+  notes          String?   @db.Text
+  assignedByName String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([employeeId, status])
+  @@index([branchId, status])
 }
