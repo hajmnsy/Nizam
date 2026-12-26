@@ -1603,16 +1603,21 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                     {/* 1. ULTRA-SLIM SINGLE-ROW HEADER (بيانات الفاتورة) */}
                     <section className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
-                            {/* Back + Edit Badge / Date */}
-                            <div className="lg:col-span-2 flex items-center gap-1.5">
-                                <Link
-                                    href={isEditMode ? `/sales/${saleId}` : '/sales'}
-                                    className="w-8 h-8 rounded-lg border border-gray-200 text-slate-600 hover:text-blue-700 hover:bg-blue-50 flex items-center justify-center shrink-0 transition-colors"
-                                    title={isEditMode ? 'العودة للفاتورة' : 'سجل المبيعات'}
-                                >
-                                    <ArrowLeft size={15} />
-                                </Link>
-                                <div className="relative flex-1">
+                            {/* Instant Entry / List Switcher + Date */}
+                            <div className="lg:col-span-3 flex items-center gap-1.5">
+                                <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-gray-200 shrink-0">
+                                    <span className="h-7 px-2 rounded-md bg-blue-700 text-white text-[10px] font-extrabold flex items-center">
+                                        {isEditMode ? 'تعديل' : 'إدخال'}
+                                    </span>
+                                    <Link
+                                        href={isEditMode ? `/sales/${saleId}` : '/sales'}
+                                        className="h-7 px-2 rounded-md text-slate-700 hover:bg-white hover:text-blue-700 text-[10px] font-bold flex items-center transition-colors"
+                                        title={isEditMode ? 'العودة للفاتورة' : 'الانتقال لقائمة المبيعات'}
+                                    >
+                                        {isEditMode ? 'عرض' : 'القائمة'}
+                                    </Link>
+                                </div>
+                                <div className="relative flex-1 min-w-0">
                                     <Calendar
                                         size={12}
                                         className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -1622,13 +1627,13 @@ export default function SaleVoucherForm({ mode, saleId }: SaleVoucherFormProps) 
                                         value={createdAt}
                                         onChange={e => setCreatedAt(e.target.value)}
                                         title="تاريخ الفاتورة"
-                                        className="w-full h-8 pr-6 pl-1.5 rounded-lg border border-gray-300 bg-white text-[11px] font-mono font-semibold text-slate-800 outline-none focus:border-blue-600"
+                                        className="w-full h-8 pr-6 pl-1 rounded-lg border border-gray-300 bg-white text-[11px] font-mono font-semibold text-slate-800 outline-none focus:border-blue-600"
                                     />
                                 </div>
                             </div>
 
                             {/* Customer Autocomplete + Quick Add */}
-                            <div className="lg:col-span-4 flex items-center gap-1.5" ref={customerDropdownRef}>
+                            <div className="lg:col-span-3 flex items-center gap-1.5" ref={customerDropdownRef}>
                                 {isEditMode && (
                                     <span className="h-8 px-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center shrink-0">
                                         {editMeta?.originalStatus === 'QUOTATION'

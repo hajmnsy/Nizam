@@ -1,21 +1,62 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
-import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
-import { Plus, Eye, FileText, CheckCircle, Clock, ChevronRight, ChevronLeft, CreditCard, X, Loader2, Printer, Edit, Search, Download, DollarSign, Wallet, AlertCircle, Building2, Calendar, RefreshCw, PackageCheck, Truck, RotateCcw, Layers } from 'lucide-react'
+import {
+    Plus,
+    Eye,
+    FileText,
+    CheckCircle,
+    Clock,
+    CreditCard,
+    Printer,
+    Edit,
+    Search,
+    Download,
+    Building2,
+    RefreshCw,
+    PackageCheck,
+    RotateCcw,
+    Layers,
+    Trash2,
+    Banknote,
+    Landmark,
+    Wallet,
+    X,
+    FileSpreadsheet
+} from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useCallback } from 'react'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import CreditPaymentModal from '@/components/CreditPaymentModal'
+
+interface BankTransferRow {
+    bank: string
+    ref: string
+    amount: number
+    date?: string
+    sender?: string
+    recipient?: string
+    destinationType?: string
+    supplierName?: string
+}
 
 interface Sale {
     id: number
     invoiceNumber?: number
     customer: string
+    customerId?: number | null
     total: number
     paidAmount?: number
     remainingAmount?: number
+    surplusAmount?: number
+    discount?: number
+    currency?: string
+    currencyRate?: number
+    cashAmount?: number
+    bankAmount?: number
+    supplierTransferAmount?: number
+    balanceAmount?: number
     creditPricingMode?: string
     remainingUSD?: number
     remainingAED?: number
@@ -35,14 +76,27 @@ interface Sale {
     deliveryNotes?: string
     createdAt: string
     paymentMethod?: string
-    bankName?: string
-    bankRef?: string
+    bankName?: string | null
+    bankRef?: string | null
+    bankTransfers?: string | null
+    bankSender?: string | null
+    bankRecipient?: string | null
+    branchId?: number
     branch?: { id: number; name: string }
     dispatchBranch?: { id: number; name: string }
-    items: any[]
+    items: Array<{
+        id: number
+        productId: number
+        quantity: number
+        deliveredQuantity?: number
+        price: number
+        dispatchBranchId?: number | null
+        dispatchBranch?: { id: number; name: string } | null
+        product?: { id: number; name: string; thickness?: number; type?: string }
+    }>
 }
 
-type DatePreset = 'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL' | 'SINGLE_DAY' | 'CUSTOM_RANGE'
+type DatePreset = 'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL' | 'CUSTOM_RANGE'
 
 function formatLocalYMD(d: Date): string {
     const year = d.getFullYear()
@@ -68,7 +122,62 @@ function normalizeSearchDigits(val: string): string {
     return out
 }
 
-export default function SalesList() {
+function extractBankRows(sale: Sale): BankTransferRow[] {
+    if (sale.bankTransfers) {
+        try {
+            const parsed = JSON.parse(sale.bankTransfers)
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                return parsed
+                    .filter((t: any) => t && (Number(t.amount) > 0 || t.ref || t.bank || t.bankName))
+                    .map((t: any) => ({
+                        bank: String(t.bank || t.bankName || sale.bankName || 'تحويل بنكي'),
+                        ref: String(t.ref || t.bankRef || '-'),
+                        amount: Number(t.amount) || 0,
+                        date: t.date || t.receiptDate || sale.createdAt,
+                        sender: t.sender || sale.bankSender || '',
+                        recipient:
+                            t.destinationType === 'SUPPLIER' && t.supplierName
+                                ? `المورد: ${t.supplierName}`
+                                : t.recipient || sale.bankRecipient || '',
+                        destinationType: t.destinationType,
+                        supplierName: t.supplierName
+                    }))
+            }
+        } catch {}
+    }
+    if ((sale.bankAmount || 0) > 0 || sale.bankRef) {
+        return [
+            {
+                bank: sale.bankName || 'تحويل بنكي',
+                ref: sale.bankRef || '-',
+                amount: Number(sale.bankAmount || 0),
+                date: sale.createdAt,
+                sender: sale.bankSender || '',
+                recipient: sale.bankRecipient || ''
+            }
+        ]
+    }
+    return []
+}
+
+function formatPaymentLabel(sale: Sale): string {
+    if (sale.status === 'QUOTATION') return 'عرض سعر'
+    const pm = sale.paymentMethod || 'CASH'
+    if (pm === 'CASH') return 'نقداً'
+    if (pm === 'BANK') return 'بنكك'
+    if (pm === 'CUSTOMER_BALANCE') return 'من الرصيد'
+    if (pm === 'CREDIT') return 'آجل'
+    if (pm === 'MULTIPLE') {
+        const parts: string[] = []
+        if ((sale.balanceAmount || 0) > 0) parts.push('رصيد')
+        if ((sale.cashAmount || 0) > 0) parts.push('كاش')
+        if ((sale.bankAmount || 0) > 0) parts.push('بنكك')
+        return parts.length > 0 ? parts.join(' + ') : 'مجزأ'
+    }
+    return pm
+}
+
+export default function SalesMasterDetailWorkbench() {
     const getTodayLocal = () => formatLocalYMD(new Date())
     const getMonthStartLocal = () => {
         const now = new Date()
@@ -77,274 +186,206 @@ export default function SalesList() {
 
     const [sales, setSales] = useState<Sale[]>([])
     const [loading, setLoading] = useState(true)
+    const [activeSaleId, setActiveSaleId] = useState<number | null>(null)
+
+    // Filter state (matching Oracle Forms Master-Detail Search Panel)
     const [tab, setTab] = useState<'ALL' | 'PAID' | 'CREDIT' | 'QUOTATION'>('ALL')
+    const [deliveryTab, setDeliveryTab] = useState<'ALL' | 'PENDING' | 'PARTIAL' | 'DELIVERED'>('ALL')
     const [datePreset, setDatePreset] = useState<DatePreset>('THIS_MONTH')
-    const [date, setDate] = useState<string>('')
     const [startDate, setStartDate] = useState<string>(getMonthStartLocal())
     const [endDate, setEndDate] = useState<string>(getTodayLocal())
-    const [customerFilter, setCustomerFilter] = useState<string>('')
-    const [searchTerm, setSearchTerm] = useState<string>('')
 
-    // Branch Filter State ('ALL' for Admin default, locked to staff branch for Cashier/Warehouse)
+    const [invoiceNumQuery, setInvoiceNumQuery] = useState('')
+    const [searchTerm, setSearchTerm] = useState('')
+    const [minAmount, setMinAmount] = useState('')
+    const [maxAmount, setMaxAmount] = useState('')
+    const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>('ALL')
+    const [customerFilter, setCustomerFilter] = useState<string>('')
+
+    // Auth & Branch State
     const [branches, setBranches] = useState<any[]>([])
     const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL')
     const [currentUser, setCurrentUser] = useState<any>(null)
     const [authReady, setAuthReady] = useState<boolean>(false)
 
+    // Modals & Delete State
+    const [paymentModalOpen, setPaymentModalOpen] = useState(false)
+    const [paymentTargetSale, setPaymentTargetSale] = useState<Sale | null>(null)
+    const [deliveryModalOpen, setDeliveryModalOpen] = useState(false)
+    const [deliveryTargetSale, setDeliveryTargetSale] = useState<Sale | null>(null)
+    const [deletingId, setDeletingId] = useState<number | null>(null)
+
     useEffect(() => {
         Promise.all([
             fetch('/api/auth/me', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
             fetch('/api/branches', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
-        ]).then(([userData, branchesData]) => {
-            if (userData && !userData.error) {
-                setCurrentUser(userData)
-                if (userData.role !== 'ADMIN' && userData.branchId) {
-                    setSelectedBranchId(String(userData.branchId))
-                } else {
-                    setSelectedBranchId('ALL')
+        ])
+            .then(([userData, branchesData]) => {
+                if (userData && !userData.error) {
+                    setCurrentUser(userData)
+                    if (userData.role !== 'ADMIN' && userData.branchId) {
+                        setSelectedBranchId(String(userData.branchId))
+                    } else {
+                        setSelectedBranchId('ALL')
+                    }
                 }
-            }
-            if (Array.isArray(branchesData)) setBranches(branchesData)
-            setAuthReady(true)
-        }).catch(() => setAuthReady(true))
+                if (Array.isArray(branchesData)) setBranches(branchesData)
+                setAuthReady(true)
+            })
+            .catch(() => setAuthReady(true))
 
         const params = new URLSearchParams(window.location.search)
         const cust = params.get('customer')
         if (cust) {
             setCustomerFilter(cust)
+            setSearchTerm(cust)
             setDatePreset('ALL')
-            setDate('')
             setStartDate('')
             setEndDate('')
             setTab('ALL')
         }
     }, [])
 
-    // Quick Payment State
-    const [paymentModalOpen, setPaymentModalOpen] = useState(false)
-    const [selectedSale, setSelectedSale] = useState<Sale | null>(null)
-    const [paymentAmount, setPaymentAmount] = useState<string>('')
-    const [submittingPayment, setSubmittingPayment] = useState(false)
-
-    // Delivery Status Tracking & Correction State
-    const [deliveryTab, setDeliveryTab] = useState<'ALL' | 'PENDING' | 'PARTIAL' | 'DELIVERED'>('ALL')
-    const [deliveryModalOpen, setDeliveryModalOpen] = useState(false)
-    const [selectedDeliverySale, setSelectedDeliverySale] = useState<Sale | null>(null)
-
-    const changeDateByDays = (days: number) => {
-        const base = date || endDate || getTodayLocal()
-        const newDateStr = shiftLocalYMD(base, days)
-        const todayStr = getTodayLocal()
-        const yesterdayStr = shiftLocalYMD(todayStr, -1)
-        setDate(newDateStr)
-        setStartDate(newDateStr)
-        setEndDate(newDateStr)
-        if (newDateStr === todayStr) setDatePreset('TODAY')
-        else if (newDateStr === yesterdayStr) setDatePreset('YESTERDAY')
-        else setDatePreset('SINGLE_DAY')
-    }
-
-    // Date Presets (timezone-safe local YYYY-MM-DD)
     const setTodayPreset = () => {
-        const todayStr = getTodayLocal()
+        const t = getTodayLocal()
         setDatePreset('TODAY')
-        setDate(todayStr)
-        setStartDate(todayStr)
-        setEndDate(todayStr)
+        setStartDate(t)
+        setEndDate(t)
     }
 
     const setYesterdayPreset = () => {
-        const yStr = shiftLocalYMD(getTodayLocal(), -1)
+        const y = shiftLocalYMD(getTodayLocal(), -1)
         setDatePreset('YESTERDAY')
-        setDate(yStr)
-        setStartDate(yStr)
-        setEndDate(yStr)
+        setStartDate(y)
+        setEndDate(y)
     }
 
     const setThisWeekPreset = () => {
         const now = new Date()
-        const day = now.getDay() // 0 = Sunday
-        const diff = (day + 1) % 7 // Saturday as week start in Sudan
+        const diff = (now.getDay() + 1) % 7
         const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff)
         setDatePreset('THIS_WEEK')
-        setDate('')
         setStartDate(formatLocalYMD(start))
         setEndDate(getTodayLocal())
     }
 
     const setThisMonthPreset = () => {
         setDatePreset('THIS_MONTH')
-        setDate('')
         setStartDate(getMonthStartLocal())
         setEndDate(getTodayLocal())
     }
 
     const setAllTimePreset = () => {
         setDatePreset('ALL')
-        setDate('')
         setStartDate('')
         setEndDate('')
     }
 
-    const handleStartDateChange = (val: string) => {
-        setDate('')
-        setStartDate(val)
-        if (!val && !endDate) {
-            setDatePreset('ALL')
-        } else if (val && endDate && val === endDate) {
-            setDate(val)
-            setDatePreset('SINGLE_DAY')
-        } else {
-            setDatePreset('CUSTOM_RANGE')
-        }
-    }
-
-    const handleEndDateChange = (val: string) => {
-        setDate('')
-        setEndDate(val)
-        if (!startDate && !val) {
-            setDatePreset('ALL')
-        } else if (startDate && val && startDate === val) {
-            setDate(val)
-            setDatePreset('SINGLE_DAY')
-        } else {
-            setDatePreset('CUSTOM_RANGE')
-        }
-    }
-
     const resetAllFilters = () => {
+        setInvoiceNumQuery('')
         setSearchTerm('')
+        setMinAmount('')
+        setMaxAmount('')
+        setPaymentMethodFilter('ALL')
+        setCustomerFilter('')
         setTab('ALL')
         setDeliveryTab('ALL')
-        setCustomerFilter('')
         setThisMonthPreset()
-        if (currentUser?.role === 'ADMIN') {
-            setSelectedBranchId('ALL')
-        }
+        if (currentUser?.role === 'ADMIN') setSelectedBranchId('ALL')
     }
 
-    const refreshSales = () => {
+    const refreshSales = useCallback(() => {
         if (!authReady) return
         setLoading(true)
-        // Always fetch ALL statuses for the selected period & branch so EVERY status tab shows accurate live counts!
         const params = new URLSearchParams()
         params.set('status', 'ALL')
         if (datePreset !== 'ALL') {
-            if (startDate && endDate) {
-                params.set('startDate', startDate)
-                params.set('endDate', endDate)
-            } else if (startDate) {
-                params.set('startDate', startDate)
-            } else if (endDate) {
-                params.set('endDate', endDate)
-            } else if (date) {
-                params.set('date', date)
-            }
+            if (startDate) params.set('startDate', startDate)
+            if (endDate) params.set('endDate', endDate)
         }
-        if (customerFilter) {
-            params.set('customer', customerFilter)
-        }
-        if (selectedBranchId) {
-            params.set('branchId', selectedBranchId)
-        }
+        if (customerFilter) params.set('customer', customerFilter)
+        if (selectedBranchId) params.set('branchId', selectedBranchId)
 
         fetch(`/api/sales?${params.toString()}`, { cache: 'no-store' })
             .then(res => res.json())
             .then(data => {
-                setSales(Array.isArray(data) ? data : [])
+                const list: Sale[] = Array.isArray(data) ? data : []
+                setSales(list)
                 setLoading(false)
             })
             .catch(err => {
                 console.error(err)
                 setLoading(false)
             })
-    }
+    }, [authReady, datePreset, startDate, endDate, customerFilter, selectedBranchId])
 
     useEffect(() => {
         refreshSales()
-    }, [authReady, datePreset, date, startDate, endDate, customerFilter, selectedBranchId])
+    }, [refreshSales])
 
-    // Step 1: Client-side Instant Search Filter (Arabic digits normalized, searches invoice #, customer, branch, items, bankRef & bankTransfers JSON, cheque)
-    const searchMatchedSales = useMemo(() => {
-        const rawTerm = searchTerm.trim()
-        if (!rawTerm) return sales
-        const normalizedTerm = normalizeSearchDigits(rawTerm).toLowerCase()
-        const numericTerm = normalizedTerm.replace(/^#/, '').trim()
+    // Multi-criteria instant client filter (invoice #, customer/item/receipt, amount range, payment method)
+    const criteriaMatchedSales = useMemo(() => {
+        const invNumNorm = normalizeSearchDigits(invoiceNumQuery).replace(/^#/, '').trim()
+        const rawTerm = normalizeSearchDigits(searchTerm).trim().toLowerCase()
+        const minVal = minAmount.trim() !== '' ? parseFloat(minAmount) : null
+        const maxVal = maxAmount.trim() !== '' ? parseFloat(maxAmount) : null
 
         return sales.filter(s => {
-            const invStr = (s.invoiceNumber?.toString() || '').toLowerCase()
-            const idStr = s.id.toString()
-            const invMatch =
-                invStr.includes(numericTerm) ||
-                idStr.includes(numericTerm) ||
-                `#${invStr}`.includes(normalizedTerm)
-            const custMatch = (s.customer || '').toLowerCase().includes(normalizedTerm)
-            const branchMatch =
-                ((s as any).branch?.name || '').toLowerCase().includes(normalizedTerm) ||
-                ((s as any).dispatchBranch?.name || '').toLowerCase().includes(normalizedTerm)
-            const itemMatch = s.items?.some((it: any) =>
-                (it.product?.name || '').toLowerCase().includes(normalizedTerm) ||
-                (it.dispatchBranch?.name || '').toLowerCase().includes(normalizedTerm)
-            )
-            const bankRefStr = normalizeSearchDigits((s as any).bankRef || '').toLowerCase()
-            const bankNameStr = ((s as any).bankName || '').toLowerCase()
-            const bankTransfersStr = normalizeSearchDigits((s as any).bankTransfers || '').toLowerCase()
-            const chequeStr = normalizeSearchDigits((s as any).chequeNumber || '').toLowerCase()
-            const totalStr = String(s.total || '')
-            const deliveryByMatch = (s.deliveredBy || '').toLowerCase().includes(normalizedTerm)
+            if (invNumNorm) {
+                const invStr = String(s.invoiceNumber || s.id)
+                if (!invStr.includes(invNumNorm) && !String(s.id).includes(invNumNorm)) return false
+            }
 
-            return (
-                invMatch ||
-                custMatch ||
-                branchMatch ||
-                itemMatch ||
-                bankRefStr.includes(numericTerm) ||
-                bankNameStr.includes(normalizedTerm) ||
-                bankTransfersStr.includes(numericTerm) ||
-                chequeStr.includes(numericTerm) ||
-                totalStr.includes(numericTerm) ||
-                deliveryByMatch
-            )
+            if (rawTerm) {
+                const custMatch = (s.customer || '').toLowerCase().includes(rawTerm)
+                const branchMatch = (s.branch?.name || '').toLowerCase().includes(rawTerm)
+                const itemMatch = s.items?.some(
+                    it =>
+                        (it.product?.name || '').toLowerCase().includes(rawTerm) ||
+                        (it.dispatchBranch?.name || '').toLowerCase().includes(rawTerm)
+                )
+                const bankRefMatch = normalizeSearchDigits(s.bankRef || '').toLowerCase().includes(rawTerm)
+                const bankJsonMatch = normalizeSearchDigits(s.bankTransfers || '').toLowerCase().includes(rawTerm)
+                const bankNameMatch = (s.bankName || '').toLowerCase().includes(rawTerm)
+                if (!custMatch && !branchMatch && !itemMatch && !bankRefMatch && !bankJsonMatch && !bankNameMatch) {
+                    return false
+                }
+            }
+
+            if (minVal !== null && !isNaN(minVal) && (s.total || 0) < minVal) return false
+            if (maxVal !== null && !isNaN(maxVal) && (s.total || 0) > maxVal) return false
+
+            if (paymentMethodFilter !== 'ALL') {
+                if (paymentMethodFilter === 'CREDIT') {
+                    if (s.status !== 'CREDIT') return false
+                } else if (paymentMethodFilter === 'BANK') {
+                    if (s.paymentMethod !== 'BANK' && (s.bankAmount || 0) <= 0) return false
+                } else if (paymentMethodFilter === 'CASH') {
+                    if (s.paymentMethod !== 'CASH' && (s.cashAmount || 0) <= 0) return false
+                } else if (s.paymentMethod !== paymentMethodFilter) {
+                    return false
+                }
+            }
+
+            return true
         })
-    }, [sales, searchTerm])
+    }, [sales, invoiceNumQuery, searchTerm, minAmount, maxAmount, paymentMethodFilter])
 
-    // Accurate Status Tab Counts (reflects ALL statuses in current period + search simultaneously!)
     const tabCounts = useMemo(() => {
         let paid = 0
         let credit = 0
         let quotation = 0
-        searchMatchedSales.forEach(s => {
+        for (const s of criteriaMatchedSales) {
             if (s.status === 'PAID') paid++
             else if (s.status === 'CREDIT') credit++
             else if (s.status === 'QUOTATION') quotation++
-        })
-        return { all: searchMatchedSales.length, paid, credit, quotation }
-    }, [searchMatchedSales])
+        }
+        return { all: criteriaMatchedSales.length, paid, credit, quotation }
+    }, [criteriaMatchedSales])
 
-    // Step 2: Filter by Financial Status Tab
-    const statusFilteredSales = useMemo(() => {
-        if (tab === 'ALL') return searchMatchedSales
-        return searchMatchedSales.filter(s => s.status === tab)
-    }, [searchMatchedSales, tab])
-
-    // Delivery KPI Metrics across current active status & search
-    const deliveryKPI = useMemo(() => {
-        let pending = 0
-        let partial = 0
-        let delivered = 0
-        statusFilteredSales.forEach(s => {
-            if (s.status !== 'QUOTATION') {
-                if (s.deliveryStatus === 'DELIVERED') delivered++
-                else if (s.deliveryStatus === 'PARTIAL') partial++
-                else pending++
-            }
-        })
-        return { pending, partial, delivered }
-    }, [statusFilteredSales])
-
-    // Step 3: Filter by Delivery Status Sub-Tab
     const filteredSales = useMemo(() => {
-        return statusFilteredSales.filter(s => {
+        return criteriaMatchedSales.filter(s => {
+            if (tab !== 'ALL' && s.status !== tab) return false
             if (deliveryTab === 'PENDING') {
                 if (s.status === 'QUOTATION' || s.deliveryStatus === 'DELIVERED' || s.deliveryStatus === 'PARTIAL') return false
             } else if (deliveryTab === 'PARTIAL') {
@@ -354,962 +395,968 @@ export default function SalesList() {
             }
             return true
         })
-    }, [statusFilteredSales, deliveryTab])
+    }, [criteriaMatchedSales, tab, deliveryTab])
 
-    // Live KPI Metrics
+    // Keep an active selected invoice cleanly synchronized
+    useEffect(() => {
+        if (filteredSales.length === 0) {
+            setActiveSaleId(null)
+            return
+        }
+        if (!activeSaleId || !filteredSales.some(s => s.id === activeSaleId)) {
+            setActiveSaleId(filteredSales[0].id)
+        }
+    }, [filteredSales, activeSaleId])
+
+    const activeSale = useMemo(
+        () => filteredSales.find(s => s.id === activeSaleId) || filteredSales[0] || null,
+        [filteredSales, activeSaleId]
+    )
+
+    // Keyboard Up/Down navigation across Master Invoice rows
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const tag = (e.target as HTMLElement)?.tagName
+            if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+            if (filteredSales.length === 0) return
+            const idx = filteredSales.findIndex(s => s.id === activeSale?.id)
+            if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                const next = filteredSales[Math.min(filteredSales.length - 1, idx + 1)]
+                if (next) setActiveSaleId(next.id)
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                const prev = filteredSales[Math.max(0, idx - 1)]
+                if (prev) setActiveSaleId(prev.id)
+            }
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [filteredSales, activeSale])
+
     const kpi = useMemo(() => {
         let totalSales = 0
         let totalPaid = 0
         let totalRemaining = 0
-        let paidCount = 0
-        let creditCount = 0
-        let quotationCount = 0
-
-        filteredSales.forEach(s => {
-            totalSales += (s.total || 0)
+        for (const s of filteredSales) {
+            if (s.status === 'QUOTATION') continue
+            totalSales += s.total || 0
             if (s.status === 'PAID') {
-                totalPaid += (s.total || 0)
-                paidCount++
+                totalPaid += s.total || 0
             } else if (s.status === 'CREDIT') {
-                totalPaid += (s.paidAmount || 0)
-                totalRemaining += (s.liveValuation?.liveRemainingSDG ?? s.remainingAmount ?? 0)
-                creditCount++
-            } else if (s.status === 'QUOTATION') {
-                quotationCount++
+                totalPaid += s.paidAmount || 0
+                totalRemaining += s.liveValuation?.liveRemainingSDG ?? s.remainingAmount ?? 0
             }
-        })
-
-        return { totalSales, totalPaid, totalRemaining, paidCount, creditCount, quotationCount, totalCount: filteredSales.length }
+        }
+        return { totalSales, totalPaid, totalRemaining, count: filteredSales.length }
     }, [filteredSales])
 
-    // Export to Excel / CSV with UTF-8 BOM
+    const activeBankRows = useMemo(() => (activeSale ? extractBankRows(activeSale) : []), [activeSale])
+    const activeBankSum = useMemo(() => activeBankRows.reduce((s, r) => s + (r.amount || 0), 0), [activeBankRows])
+    const activeCashAmount = useMemo(() => {
+        if (!activeSale || activeSale.status === 'QUOTATION') return 0
+        if ((activeSale.cashAmount || 0) > 0) return activeSale.cashAmount || 0
+        if (activeSale.paymentMethod === 'CASH') return activeSale.paidAmount ?? activeSale.total
+        return 0
+    }, [activeSale])
+    const activeRemaining = useMemo(() => {
+        if (!activeSale || activeSale.status !== 'CREDIT') return 0
+        return activeSale.liveValuation?.liveRemainingSDG ?? activeSale.remainingAmount ?? Math.max(0, activeSale.total - (activeSale.paidAmount || 0))
+    }, [activeSale])
+    const activePaid = useMemo(() => {
+        if (!activeSale || activeSale.status === 'QUOTATION') return 0
+        return activeSale.status === 'PAID' ? activeSale.total : activeSale.paidAmount || 0
+    }, [activeSale])
+
+    const handleDeleteSale = async (sale: Sale) => {
+        if (!confirm(`هل أنت متأكد من حذف الفاتورة #${sale.invoiceNumber || sale.id} للعميل (${sale.customer}) وإعادة كمياتها للمخزن؟`)) {
+            return
+        }
+        setDeletingId(sale.id)
+        try {
+            const res = await fetch(`/api/sales/${sale.id}`, { method: 'DELETE' })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) {
+                refreshSales()
+            } else {
+                alert(data.error || 'تعذر حذف الفاتورة')
+            }
+        } finally {
+            setDeletingId(null)
+        }
+    }
+
     const exportToExcel = () => {
         if (filteredSales.length === 0) {
             alert('لا توجد بيانات متاحة للتصدير')
             return
         }
-        const headers = ['رقم الفاتورة', 'العميل', 'الفرع', 'التاريخ', 'الوقت', 'الإجمالي (ج.س)', 'المدفوع', 'المتبقي', 'طريقة الدفع', 'المرجع البنكي', 'الحالة المالية', 'حالة الاستلام والصرف', 'اسم المستلم', 'ملاحظات الاستلام', 'الأصناف']
+        const headers = [
+            'رقم الفاتورة',
+            'العميل',
+            'الفرع',
+            'التاريخ',
+            'الإجمالي (ج.س)',
+            'المدفوع',
+            'المتبقي',
+            'طريقة السداد',
+            'المرجع البنكي',
+            'حالة الاستلام',
+            'الأصناف'
+        ]
         const csvRows = [headers.join(',')]
-
-        filteredSales.forEach(sale => {
-            const dateStr = new Date(sale.createdAt).toLocaleDateString('ar-SD')
-            const timeStr = new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })
-            const branchName = (sale as any).branch?.name || 'فرع الشركة'
-            const paymentMethodStr = (sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? 'خصم من رصيد العميل' : (sale as any).paymentMethod === 'BANK' ? 'تحويل بنكي' : (sale as any).paymentMethod === 'CHEQUE' ? 'شيك' : (sale as any).paymentMethod === 'MULTIPLE' ? 'دفع مجزأ' : (sale as any).paymentMethod === 'CREDIT' ? 'آجل' : 'نقدي'
-            const financialStatusStr = sale.status === 'PAID' ? 'مسددة' : sale.status === 'CREDIT' ? 'آجلة' : 'عرض سعر'
-            const deliveryStatusStr = sale.status === 'QUOTATION' ? '-' : (sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام والصرف' : 'بانتظار الاستلام')
-            const deliveredByStr = sale.deliveredBy || '-'
-            const deliveryNotesStr = sale.deliveryNotes || '-'
-            const itemsStr = (sale.items || []).map((it: any) => `${it.quantity}x ${it.product?.name || 'صنف'}`).join(' | ')
-
+        for (const sale of filteredSales) {
             const row = [
                 `"${sale.invoiceNumber || sale.id}"`,
                 `"${(sale.customer || 'عميل نقدي').replace(/"/g, '""')}"`,
-                `"${branchName.replace(/"/g, '""')}"`,
-                `"${dateStr}"`,
-                `"${timeStr}"`,
+                `"${(sale.branch?.name || '').replace(/"/g, '""')}"`,
+                `"${new Date(sale.createdAt).toLocaleDateString('en-GB')}"`,
                 `"${sale.total}"`,
                 `"${sale.paidAmount || (sale.status === 'PAID' ? sale.total : 0)}"`,
-                `"${sale.remainingAmount || 0}"`,
-                `"${paymentMethodStr}"`,
-                `"${((sale as any).bankRef || '').replace(/"/g, '""')}"`,
-                `"${financialStatusStr}"`,
-                `"${deliveryStatusStr}"`,
-                `"${deliveredByStr.replace(/"/g, '""')}"`,
-                `"${deliveryNotesStr.replace(/"/g, '""')}"`,
-                `"${itemsStr.replace(/"/g, '""')}"`
+                `"${sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0}"`,
+                `"${formatPaymentLabel(sale)}"`,
+                `"${(sale.bankRef || '').replace(/"/g, '""')}"`,
+                `"${sale.status === 'QUOTATION' ? 'عرض سعر' : sale.deliveryStatus === 'DELIVERED' ? 'تم الاستلام' : sale.deliveryStatus === 'PARTIAL' ? 'جزئي' : 'بانتظار الاستلام'}"`,
+                `"${(sale.items || []).map(it => `${it.quantity}x ${it.product?.name || ''}`).join(' | ').replace(/"/g, '""')}"`
             ]
             csvRows.push(row.join(','))
-        })
-
-        const csvContent = '\uFEFF' + csvRows.join('\n')
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+        }
+        const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `sales_report_${date || 'all'}.csv`
+        a.download = `sales_list_${startDate || 'all'}.csv`
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
     }
 
-    const handleQuickPayment = async () => {
-        if (!selectedSale || !paymentAmount || isNaN(parseFloat(paymentAmount))) return
-        setSubmittingPayment(true)
-
-        try {
-            const res = await fetch(`/api/sales/${selectedSale.id}/pay`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ amount: paymentAmount })
-            })
-
-            if (res.ok) {
-                setPaymentModalOpen(false)
-                setPaymentAmount('')
-                refreshSales()
-            } else {
-                alert('حدث خطأ أثناء تسجيل الدفعة')
-            }
-        } catch (error) {
-            console.error(error)
-            alert('تعذر الاتصال بالخادم')
-        } finally {
-            setSubmittingPayment(false)
-        }
-    }
+    const canDelete = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canDeleteSales)
+    const canEdit = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canEditSales)
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
+        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans">
             <Navbar />
-            <div className="container mx-auto px-3 sm:px-5 py-3 max-w-7xl animate-fade-in-up space-y-3">
 
-                {/* Unified Slim Page Header */}
-                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap justify-between items-center gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
-                            {tab === 'ALL' ? <FileText className="text-blue-700" size={17} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={17} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={17} /> : <FileText className="text-blue-600" size={17} />}
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
-                                {tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}
-                            </h1>
-                            <p className="text-[11px] font-medium text-slate-500">
-                                متابعة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
-                            </p>
-                        </div>
-                    </div>
-
+            <div className="max-w-[1460px] mx-auto px-2.5 sm:px-4 py-2.5 space-y-2.5">
+                {/* 1. ULTRA-COMPACT TOP WORKBENCH BAR (إدخال / القائمة + KPIs + Quick Tools) */}
+                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            onClick={exportToExcel}
-                            variant="outline"
-                            size="sm"
-                            className="h-8 px-3 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
-                            title="تصدير إلى ملف إكسل"
-                        >
-                            <Download size={14} />
-                            <span>تصدير إكسل</span>
-                        </Button>
+                        {/* Oracle-style Entry / List Switcher */}
+                        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                            <Link
+                                href="/sales/new"
+                                className="h-7 px-3 rounded-md text-xs font-bold text-slate-700 hover:bg-white hover:text-blue-700 flex items-center gap-1 transition-all"
+                            >
+                                <Plus size={13} />
+                                <span>إدخال فاتورة</span>
+                            </Link>
+                            <span className="h-7 px-3.5 rounded-md bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-2xs">
+                                <FileText size={13} />
+                                <span>القائمة ({kpi.count})</span>
+                            </span>
+                        </div>
 
-                        <Link href="/sales/daily">
-                            <Button variant="secondary" size="sm" className="h-8 px-3 rounded-lg text-xs font-bold">
-                                <FileText size={14} className="text-blue-700" />
-                                <span>تقرير اليومية</span>
-                            </Button>
-                        </Link>
-
-                        <Link href="/sales/new">
-                            <Button variant="primary" size="sm" className="h-8 px-3.5 rounded-lg text-xs font-bold">
-                                <Plus size={14} />
-                                <span>فاتورة جديدة</span>
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
-
-                {/* 1. Compact KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    {/* Total Invoiced */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-slate-500">إجمالي المبيعات</span>
-                            <DollarSign size={15} className="text-blue-600" />
-                        </div>
-                        <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5 font-mono tabular-nums">
-                            {kpi.totalSales.toLocaleString()} <span className="text-[11px] font-bold font-sans text-slate-400">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-slate-400 block">
-                            من {kpi.totalCount} عملية بيع
-                        </span>
-                    </div>
-
-                    {/* Total Cash & Bank Collected */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-emerald-700">المحصل الفعلي (خزينة/بنك)</span>
-                            <Wallet size={15} className="text-emerald-600" />
-                        </div>
-                        <div className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5 font-mono tabular-nums">
-                            {kpi.totalPaid.toLocaleString()} <span className="text-[11px] font-bold font-sans text-emerald-500">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-emerald-600/80 block">
-                            سيولة نقدية محصلة
-                        </span>
-                    </div>
-
-                    {/* Total Receivables (Credit) */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-rose-700">الآجل المتبقي (الذمم)</span>
-                            <AlertCircle size={15} className="text-rose-600" />
-                        </div>
-                        <div className="text-lg sm:text-xl font-black text-rose-700 mt-0.5 font-mono tabular-nums">
-                            {kpi.totalRemaining.toLocaleString()} <span className="text-[11px] font-bold font-sans text-rose-400">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-rose-600/80 block">
-                            {kpi.creditCount} فواتير آجلة
-                        </span>
-                    </div>
-
-                    {/* Invoices Count Breakdown */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-slate-500">عدد العمليات</span>
-                            <FileText size={15} className="text-blue-600" />
-                        </div>
-                        <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5 font-mono tabular-nums">
-                            {kpi.totalCount} <span className="text-[11px] font-bold font-sans text-slate-400">فاتورة</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                            <span className="text-emerald-600">{kpi.paidCount} مسدد</span>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-amber-600">{kpi.creditCount} آجل</span>
-                            {kpi.quotationCount > 0 && (
-                                <>
-                                    <span className="text-slate-300">•</span>
-                                    <span className="text-blue-600">{kpi.quotationCount} عرض</span>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* 2. Compact Filter, Search & Date Range Bar */}
-                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-2.5">
-
-                    {/* Row 1: Wide Search Box + Branch Selector + Refresh */}
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
-                        {/* Instant Search Box */}
-                        <div className="relative flex-1">
-                            <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="ابحث برقم الفاتورة، اسم العميل، الصنف، الفرع، أو آخر 5 أرقام من إشعار بنكك..."
-                                className="w-full h-9 pr-9 pl-24 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                            />
-                            {searchTerm && (
-                                <div className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                                    <span className="text-[11px] font-bold font-mono bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
-                                        {filteredSales.length} نتيجة
+                        {/* Status Tabs */}
+                        <div className="flex items-center gap-1 flex-wrap">
+                            {(
+                                [
+                                    { id: 'ALL', label: 'الكل', count: tabCounts.all, activeCls: 'bg-slate-900 text-white' },
+                                    { id: 'PAID', label: 'مسدد', count: tabCounts.paid, activeCls: 'bg-emerald-700 text-white' },
+                                    { id: 'CREDIT', label: 'آجل', count: tabCounts.credit, activeCls: 'bg-rose-700 text-white' },
+                                    { id: 'QUOTATION', label: 'عروض', count: tabCounts.quotation, activeCls: 'bg-indigo-700 text-white' }
+                                ] as const
+                            ).map(t => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setTab(t.id)}
+                                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 ${
+                                        tab === t.id
+                                            ? t.activeCls
+                                            : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    <span>{t.label}</span>
+                                    <span className={`font-mono text-[10px] ${tab === t.id ? 'opacity-90' : 'text-slate-500'}`}>
+                                        ({t.count})
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setSearchTerm('')}
-                                        className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-0.5 rounded transition-colors"
-                                        title="مسح البحث"
-                                    >
-                                        <X size={13} />
-                                    </button>
-                                </div>
-                            )}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Inline Executive Totals + Actions */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="hidden xl:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 h-7 text-[11px] font-bold">
+                            <span className="text-slate-500">المبيعات:</span>
+                            <span className="font-mono font-black text-slate-900 tabular-nums">{kpi.totalSales.toLocaleString()}</span>
+                            <span className="text-slate-300">|</span>
+                            <span className="text-emerald-700">المحصل:</span>
+                            <span className="font-mono font-black text-emerald-700 tabular-nums">{kpi.totalPaid.toLocaleString()}</span>
+                            <span className="text-slate-300">|</span>
+                            <span className="text-rose-700">الآجل:</span>
+                            <span className="font-mono font-black text-rose-700 tabular-nums">{kpi.totalRemaining.toLocaleString()}</span>
                         </div>
 
-                        {/* Branch Filter (Admin chooses ALL or any branch; Staff sees their branch badge) */}
-                        {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
-                            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-300 rounded-lg px-2.5 shrink-0">
-                                <Building2 size={14} className="text-blue-600 shrink-0" />
+                        {currentUser?.role === 'ADMIN' && branches.length > 1 && (
+                            <div className="flex items-center gap-1 h-7 bg-white border border-slate-300 rounded-lg px-2">
+                                <Building2 size={13} className="text-blue-700 shrink-0" />
                                 <select
                                     value={selectedBranchId}
-                                    onChange={(e) => setSelectedBranchId(e.target.value)}
-                                    className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer min-w-[120px]"
+                                    onChange={e => setSelectedBranchId(e.target.value)}
+                                    className="bg-transparent text-[11px] font-bold text-slate-800 outline-none cursor-pointer"
                                 >
                                     <option value="ALL">كل الفروع</option>
                                     {branches.map(b => (
-                                        <option key={b.id} value={String(b.id)}>{b.name}</option>
+                                        <option key={b.id} value={String(b.id)}>
+                                            {b.name}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
-                        ) : currentUser?.branch?.name ? (
-                            <div className="flex items-center gap-1.5 h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 shrink-0 text-xs font-bold text-slate-700">
-                                <Building2 size={14} className="text-blue-600 shrink-0" />
-                                <span>{currentUser.branch.name}</span>
-                            </div>
-                        ) : null}
+                        )}
 
-                        <button
+                        <Link href="/sales/daily">
+                            <Button variant="secondary" size="sm" className="h-7 px-2.5 rounded-lg text-[11px] font-bold">
+                                <FileText size={13} className="text-blue-700" />
+                                <span>اليومية</span>
+                            </Button>
+                        </Link>
+                        <Button
                             type="button"
-                            onClick={refreshSales}
-                            disabled={loading}
-                            className="h-9 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-                            title="تحديث قائمة المبيعات"
+                            variant="outline"
+                            size="sm"
+                            onClick={exportToExcel}
+                            className="h-7 px-2.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
                         >
-                            <RefreshCw size={14} className={loading ? 'animate-spin text-blue-600' : ''} />
-                            <span className="hidden sm:inline">تحديث</span>
-                        </button>
-                    </div>
-
-                    {/* Row 2: Dedicated Spacious Date Range Bar (شريط المدة) */}
-                    <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-                        {/* Quick Period Presets */}
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-black text-slate-700 flex items-center gap-1 ml-1 shrink-0">
-                                <Calendar size={15} className="text-blue-600" />
-                                <span>المدة:</span>
-                            </span>
-                            <div className="flex items-center bg-white rounded-xl border border-slate-200 p-1 gap-1 flex-wrap shadow-2xs">
-                                <button
-                                    type="button"
-                                    onClick={setTodayPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'TODAY'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    اليوم
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setYesterdayPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'YESTERDAY'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    أمس
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setThisWeekPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'THIS_WEEK'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    هذا الأسبوع
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setThisMonthPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'THIS_MONTH'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    هذا الشهر
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setAllTimePreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'ALL'
-                                            ? 'bg-slate-900 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    كل التواريخ
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Custom From/To Date Pickers + Day Stepper */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <div className="flex items-center gap-1.5">
-                                <label className="text-[11px] font-black text-slate-600 shrink-0">من:</label>
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => handleStartDateChange(e.target.value)}
-                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
-                                />
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <label className="text-[11px] font-black text-slate-600 shrink-0">إلى:</label>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => handleEndDateChange(e.target.value)}
-                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
-                                />
-                            </div>
-
-                            {/* Quick +/- 1 Day Stepper */}
-                            <div className="flex items-center bg-white rounded-lg border border-slate-300 overflow-hidden shadow-2xs">
-                                <button
-                                    type="button"
-                                    onClick={() => changeDateByDays(1)}
-                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors border-l border-slate-200"
-                                    title="اليوم التالي"
-                                >
-                                    <ChevronRight size={15} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => changeDateByDays(-1)}
-                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors"
-                                    title="اليوم السابق"
-                                >
-                                    <ChevronLeft size={15} />
-                                </button>
-                            </div>
-
-                            {searchTerm.trim() && datePreset !== 'ALL' && (
-                                <button
-                                    type="button"
-                                    onClick={setAllTimePreset}
-                                    className="h-9 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black transition-colors shadow-2xs"
-                                >
-                                    بحث في كل التواريخ
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Row 3: Financial Status Tabs (With Real Live Counts on ALL Tabs) */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex gap-1.5 overflow-x-auto">
-                            <button
-                                type="button"
-                                onClick={() => setTab('ALL')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'ALL'
-                                        ? 'bg-slate-900 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <span>الكل</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                                    {tabCounts.all}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('PAID')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'PAID'
-                                        ? 'bg-emerald-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <CheckCircle size={14} />
-                                <span>الفواتير المسددة</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'PAID' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                                    {tabCounts.paid}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('CREDIT')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'CREDIT'
-                                        ? 'bg-amber-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <Clock size={14} />
-                                <span>المبيعات الآجلة</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'CREDIT' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}`}>
-                                    {tabCounts.credit}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('QUOTATION')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'QUOTATION'
-                                        ? 'bg-blue-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <FileText size={14} />
-                                <span>عروض الأسعار</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'QUOTATION' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'}`}>
-                                    {tabCounts.quotation}
-                                </span>
-                            </button>
-                        </div>
-
-                        {(searchTerm || tab !== 'ALL' || deliveryTab !== 'ALL' || datePreset !== 'THIS_MONTH' || (currentUser?.role === 'ADMIN' && selectedBranchId !== 'ALL')) && (
-                            <button
-                                type="button"
-                                onClick={resetAllFilters}
-                                className="text-[11px] font-black text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
-                            >
-                                <RotateCcw size={12} />
-                                <span>إعادة ضبط الفلاتر</span>
-                            </button>
-                        )}
-                    </div>
-
-                    {/* Delivery Status Sub-Tabs */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex items-center gap-1.5 overflow-x-auto">
-                            <span className="text-xs font-black text-slate-700 ml-1 flex items-center gap-1 shrink-0">
-                                <PackageCheck size={15} className="text-blue-600" />
-                                <span>حالة استلام البضاعة:</span>
-                            </span>
-                            <button
-                                onClick={() => setDeliveryTab('ALL')}
-                                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all whitespace-nowrap ${
-                                    deliveryTab === 'ALL'
-                                        ? 'bg-slate-800 text-white shadow-xs'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <span>الكل</span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('PENDING')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'PENDING'
-                                        ? 'bg-amber-500 text-slate-950 shadow-sm ring-2 ring-amber-400/50'
-                                        : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-300'
-                                }`}
-                                title="الفواتير التي لم يأتِ أصحابها لاستلام بضاعتهم بعد"
-                            >
-                                <Clock size={13} className="text-amber-800 animate-pulse" />
-                                <span>لم يأتِ صاحبه بعد للاستلام</span>
-                                <span className="bg-amber-200 text-amber-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.pending}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('PARTIAL')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'PARTIAL'
-                                        ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/50'
-                                        : 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
-                                }`}
-                                title="الفواتير التي تم استلام جزء منها وباقي جزء بالمخزن"
-                            >
-                                <Layers size={13} className="text-blue-700" />
-                                <span>استلام جزئي</span>
-                                <span className="bg-blue-200 text-blue-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.partial}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('DELIVERED')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'DELIVERED'
-                                        ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50'
-                                        : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
-                                }`}
-                                title="الفواتير التي تم تسليم وصرف بضاعتها بالكامل"
-                            >
-                                <CheckCircle size={13} className="text-emerald-700" />
-                                <span>تم الاستلام والصرف بالكامل</span>
-                                <span className="bg-emerald-200 text-emerald-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.delivered}
-                                </span>
-                            </button>
-                        </div>
-
-                        {deliveryTab === 'PENDING' && (
-                            <div className="text-[11px] text-amber-800 font-bold bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">
-                                يتم الآن عرض الفواتير التي لم يحضر أصحابها لاستلام البضاعة بعد
-                            </div>
-                        )}
-                        {deliveryTab === 'PARTIAL' && (
-                            <div className="text-[11px] text-blue-800 font-bold bg-blue-50 px-3 py-1 rounded-lg border border-blue-200">
-                                يتم الآن عرض الفواتير ذات الاستلام الجزئي (تم استلام جزء وباقي جزء بالمخزن)
-                            </div>
-                        )}
+                            <Download size={13} />
+                            <span>Excel</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={refreshSales}
+                            className="h-7 px-2 rounded-lg text-[11px] font-bold"
+                            title="تحديث القائمة"
+                        >
+                            <RefreshCw size={13} className={loading ? 'animate-spin text-blue-700' : ''} />
+                        </Button>
                     </div>
                 </div>
 
-                {customerFilter && (
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl flex items-center justify-between shadow-xs">
-                        <span className="font-bold text-xs sm:text-sm flex items-center gap-2">
-                            <CheckCircle size={18} className="text-emerald-500" /> 
-                            يتم عرض نتائج البحث الخاصة بالعميل: <span className="font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">{customerFilter}</span>
-                        </span>
-                        <button 
-                            onClick={() => {
-                                setCustomerFilter('')
-                                setThisMonthPreset()
-                                window.history.replaceState({}, '', '/sales')
-                            }} 
-                            className="text-emerald-600 hover:bg-emerald-100 p-1.5 rounded-full transition-colors"
-                            title="إلغاء الفلتر"
-                        >
-                            <X size={16} />
-                        </button>
-                    </div>
-                )}
+                {/* 2. MASTER ZONE: Invoice Table (Right 9 cols) + Selected Invoice Action Box (Left 3 cols) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+                    {/* Right: Master Invoice Table (بيانات الفاتورة) */}
+                    <section className="lg:col-span-9 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                        <div className="px-3 py-1.5 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between text-[11px]">
+                            <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                                <FileText size={13} className="text-blue-700" />
+                                بيانات الفاتورة — اضغط على أي صف لعرض أصنافه وإشعاراته أدناه (↑ ↓ للتنقل)
+                            </span>
+                            <span className="font-mono font-bold text-slate-500">{filteredSales.length} فاتورة</span>
+                        </div>
 
-                <Card className="overflow-hidden border border-slate-200 shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-right text-xs sm:text-sm">
-                            <thead className="bg-slate-100/90 text-slate-700 font-black border-b border-slate-200 text-xs">
+                        <div className="overflow-auto max-h-[245px]">
+                            <table className="w-full text-right border-collapse text-xs">
+                                <thead className="sticky top-0 z-10 bg-slate-100/95 border-b border-slate-200 text-[11px] text-slate-700 font-extrabold">
+                                    <tr>
+                                        <th className="py-2 px-2.5 w-16">الرقم</th>
+                                        <th className="py-2 px-2.5 w-24">التاريخ</th>
+                                        <th className="py-2 px-2.5">الزبون</th>
+                                        <th className="py-2 px-2.5 w-28">نوع السداد</th>
+                                        <th className="py-2 px-2.5 text-left w-28">الإجمالي</th>
+                                        <th className="py-2 px-2.5 text-left w-24">المتبقي</th>
+                                        <th className="py-2 px-2.5 text-center w-24">الاستلام</th>
+                                        <th className="py-2 px-2 text-center w-20">إجراء</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {loading ? (
+                                        <tr>
+                                            <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                                جاري تحميل سجل الفواتير...
+                                            </td>
+                                        </tr>
+                                    ) : filteredSales.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                                لا توجد فواتير مطابقة لمعايير البحث الحالية.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        filteredSales.map(sale => {
+                                            const isSelected = activeSale?.id === sale.id
+                                            const rem =
+                                                sale.status === 'CREDIT'
+                                                    ? sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0
+                                                    : 0
+                                            const isFX =
+                                                (sale.currency === 'USD' || sale.currency === 'AED') &&
+                                                (sale.currencyRate || 0) > 1
+                                            const fxTotal = isFX ? sale.total / (sale.currencyRate || 1) : 0
+
+                                            return (
+                                                <tr
+                                                    key={sale.id}
+                                                    onClick={() => setActiveSaleId(sale.id)}
+                                                    className={`cursor-pointer transition-colors ${
+                                                        isSelected
+                                                            ? 'bg-blue-50/90 ring-1 ring-inset ring-blue-300'
+                                                            : 'hover:bg-slate-50/80'
+                                                    }`}
+                                                >
+                                                    <td className="py-1.5 px-2.5 font-mono font-black text-blue-800 whitespace-nowrap">
+                                                        {sale.status === 'QUOTATION'
+                                                            ? `Q-${sale.id}`
+                                                            : `#${sale.invoiceNumber || sale.id}`}
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                                        {new Date(sale.createdAt).toLocaleDateString('en-GB')}
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5">
+                                                        <div className="font-bold text-slate-900 truncate max-w-[200px]">
+                                                            {sale.customer || 'عميل نقدي'}
+                                                        </div>
+                                                        {selectedBranchId === 'ALL' && sale.branch?.name && (
+                                                            <span className="text-[10px] font-semibold text-slate-500">
+                                                                {sale.branch.name}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                        <span
+                                                            className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${
+                                                                sale.status === 'QUOTATION'
+                                                                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                                                    : sale.paymentMethod === 'BANK'
+                                                                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                                                    : sale.paymentMethod === 'MULTIPLE'
+                                                                    ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                                                    : sale.paymentMethod === 'CUSTOMER_BALANCE'
+                                                                    ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                                                    : sale.paymentMethod === 'CREDIT'
+                                                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                            }`}
+                                                        >
+                                                            {formatPaymentLabel(sale)}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 text-left font-mono tabular-nums whitespace-nowrap">
+                                                        {isFX ? (
+                                                            <div className="leading-tight">
+                                                                <div className="font-black text-blue-900 text-[11px]" dir="ltr">
+                                                                    {sale.currency === 'USD'
+                                                                        ? `$${fxTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+                                                                        : `${fxTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.إ`}
+                                                                </div>
+                                                                <div className="text-[10px] text-slate-500">
+                                                                    {sale.total.toLocaleString('en-US')} ج.س
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="font-black text-slate-900">
+                                                                {sale.total.toLocaleString('en-US')}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 text-left font-mono tabular-nums whitespace-nowrap">
+                                                        {sale.status === 'QUOTATION' ? (
+                                                            <span className="text-slate-400 text-[11px]">—</span>
+                                                        ) : rem > 0 ? (
+                                                            <span className="font-black text-rose-700">{rem.toLocaleString('en-US')}</span>
+                                                        ) : (
+                                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                                خالص
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                                                        {sale.status === 'QUOTATION' ? (
+                                                            <span className="text-slate-400">—</span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={e => {
+                                                                    e.stopPropagation()
+                                                                    setDeliveryTargetSale(sale)
+                                                                    setDeliveryModalOpen(true)
+                                                                }}
+                                                                className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors ${
+                                                                    sale.deliveryStatus === 'DELIVERED'
+                                                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                                                        : sale.deliveryStatus === 'PARTIAL'
+                                                                        ? 'bg-blue-50 text-blue-800 border-blue-300 hover:bg-blue-100'
+                                                                        : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                                                }`}
+                                                                title="تأكيد أو تصحيح استلام البضاعة"
+                                                            >
+                                                                {sale.deliveryStatus === 'DELIVERED'
+                                                                    ? 'تم الاستلام'
+                                                                    : sale.deliveryStatus === 'PARTIAL'
+                                                                    ? 'جزئي'
+                                                                    : 'بانتظار'}
+                                                            </button>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                                        <div
+                                                            className="inline-flex items-center gap-1"
+                                                            onClick={e => e.stopPropagation()}
+                                                        >
+                                                            {canEdit && (
+                                                                <Link
+                                                                    href={`/sales/${sale.id}/edit`}
+                                                                    className="p-1 rounded bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-800 transition-colors"
+                                                                    title="تعديل الفاتورة"
+                                                                >
+                                                                    <Edit size={13} />
+                                                                </Link>
+                                                            )}
+                                                            {canDelete && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={deletingId === sale.id}
+                                                                    onClick={() => handleDeleteSale(sale)}
+                                                                    className="p-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors"
+                                                                    title="حذف الفاتورة"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    {/* Left: Selected Invoice Summary & 1-Click Print/Action Box (إجمالي السداد) */}
+                    <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs flex flex-col justify-between gap-2">
+                        {activeSale ? (
+                            <>
+                                <div>
+                                    <div className="flex items-center justify-between text-[11px] mb-1">
+                                        <span className="font-extrabold text-slate-700 truncate">
+                                            {activeSale.status === 'QUOTATION'
+                                                ? `عرض سعر #${activeSale.id}`
+                                                : `فاتورة #${activeSale.invoiceNumber || activeSale.id}`}{' '}
+                                            — {activeSale.customer || 'عميل نقدي'}
+                                        </span>
+                                        <Link
+                                            href={`/sales/${activeSale.id}`}
+                                            className="text-blue-700 hover:underline font-bold shrink-0 flex items-center gap-0.5"
+                                        >
+                                            <Eye size={12} />
+                                            <span>عرض</span>
+                                        </Link>
+                                    </div>
+
+                                    {/* Prominent Total Paid Box */}
+                                    <div className="bg-slate-900 text-white rounded-lg px-3 py-2 flex items-center justify-between">
+                                        <span className="text-[11px] font-bold text-slate-300">إجمالي السداد</span>
+                                        <span className="font-mono font-black text-base tabular-nums">
+                                            {activePaid.toLocaleString('en-US')}{' '}
+                                            <span className="text-[10px] font-sans font-semibold text-slate-400">ج.س</span>
+                                        </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-1.5 mt-1.5 text-[11px]">
+                                        <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 flex items-center justify-between">
+                                            <span className="text-slate-500 font-bold">المطلوب</span>
+                                            <span className="font-mono font-extrabold text-slate-900">
+                                                {activeSale.total.toLocaleString('en-US')}
+                                            </span>
+                                        </div>
+                                        <div
+                                            className={`border rounded-lg px-2 py-1 flex items-center justify-between ${
+                                                activeRemaining > 0
+                                                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                            }`}
+                                        >
+                                            <span className="font-bold">المتبقي</span>
+                                            <span className="font-mono font-extrabold">
+                                                {activeRemaining > 0 ? activeRemaining.toLocaleString('en-US') : 'خالص'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* 2-Col Quick Action Buttons (Print Full A4 / Half A4 / Delivery / Statement / Edit / Return) */}
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a4`, '_blank')}
+                                        className="h-8 px-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                                    >
+                                        <Printer size={13} />
+                                        <span>طباعة A4</span>
+                                    </Button>
+
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a5`, '_blank')}
+                                        className="h-8 px-2 rounded-lg bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1"
+                                    >
+                                        <Printer size={13} />
+                                        <span>نصف A4</span>
+                                    </Button>
+
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => window.open(`/sales/${activeSale.id}?mode=delivery&print=1`, '_blank')}
+                                        className="h-8 px-2 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border-amber-300 text-[11px] font-bold flex items-center justify-center gap-1"
+                                    >
+                                        <PackageCheck size={13} />
+                                        <span>إذن استلام</span>
+                                    </Button>
+
+                                    <Link
+                                        href={
+                                            activeSale.customerId
+                                                ? `/statements?type=CUSTOMER&id=${activeSale.customerId}`
+                                                : '/statements'
+                                        }
+                                        className="h-8 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                    >
+                                        <FileSpreadsheet size={13} />
+                                        <span>كشف حساب</span>
+                                    </Link>
+
+                                    <Link
+                                        href={`/sales/${activeSale.id}/edit`}
+                                        className="h-8 px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                    >
+                                        <Edit size={13} />
+                                        <span>تعديل</span>
+                                    </Link>
+
+                                    <Link
+                                        href="/sales/returns/new"
+                                        className="h-8 px-2 rounded-lg bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                    >
+                                        <RotateCcw size={13} />
+                                        <span>مرتجع</span>
+                                    </Link>
+                                </div>
+
+                                {activeSale.status === 'CREDIT' && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => {
+                                            setPaymentTargetSale(activeSale)
+                                            setPaymentModalOpen(true)
+                                        }}
+                                        className="w-full h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                                    >
+                                        <CreditCard size={14} />
+                                        <span>تحصيل دفعة آجل</span>
+                                    </Button>
+                                )}
+                            </>
+                        ) : (
+                            <div className="flex-1 flex items-center justify-center text-xs font-bold text-slate-400 py-8">
+                                اختر فاتورة من القائمة لعرض الإجراءات
+                            </div>
+                        )}
+                    </aside>
+                </div>
+
+                {/* 3. MIDDLE DETAIL ZONE: Selected Invoice Items (تفاصيل الفاتورة — NO Tonnage / NO Ton Price!) */}
+                <section className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+                    <div className="px-3 py-1.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <Layers size={13} className="text-blue-700" />
+                            <span>
+                                تفاصيل الفاتورة{' '}
+                                {activeSale
+                                    ? `${activeSale.status === 'QUOTATION' ? `عرض #${activeSale.id}` : `#${activeSale.invoiceNumber || activeSale.id}`} (${activeSale.items?.length || 0} أصناف)`
+                                    : ''}
+                            </span>
+                        </span>
+                        {activeSale && activeSale.status !== 'QUOTATION' && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDeliveryTargetSale(activeSale)
+                                    setDeliveryModalOpen(true)
+                                }}
+                                className="h-6 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                            >
+                                <PackageCheck size={12} />
+                                <span>تأكيد / تصحيح الاستلام</span>
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="overflow-x-auto max-h-[175px]">
+                        <table className="w-full text-right border-collapse text-xs">
+                            <thead className="sticky top-0 bg-slate-100/90 border-b border-slate-200 text-[11px] text-slate-700 font-extrabold">
                                 <tr>
-                                    <th className="p-3.5 sm:p-4">{tab === 'QUOTATION' ? 'الرمز' : 'رقم الفاتورة'}</th>
-                                    <th className="p-3.5 sm:p-4">العميل</th>
-                                    <th className="p-3.5 sm:p-4">الفرع والمستودع</th>
-                                    <th className="p-3.5 sm:p-4">التاريخ والوقت</th>
-                                    <th className="p-3.5 sm:p-4">الإجمالي وطريقة الدفع</th>
-                                    <th className="p-3.5 sm:p-4">تفاصيل الأصناف</th>
-                                    <th className="p-3.5 sm:p-4">حالة السداد</th>
-                                    <th className="p-3.5 sm:p-4">حالة استلام البضاعة</th>
-                                    <th className="p-3.5 sm:p-4 text-center">إجراءات</th>
+                                    <th className="py-1.5 px-2.5 w-10 text-center">#</th>
+                                    <th className="py-1.5 px-2.5 w-36">المخزن (الاستلام)</th>
+                                    <th className="py-1.5 px-2.5">الصنف والمواصفات</th>
+                                    <th className="py-1.5 px-2.5 text-center w-20">الكمية</th>
+                                    <th className="py-1.5 px-2.5 text-left w-28">السعر (ج.س)</th>
+                                    <th className="py-1.5 px-2.5 text-left w-28">الجملة (ج.س)</th>
+                                    <th className="py-1.5 px-2.5 text-center w-28">الاستلام</th>
+                                    <th className="py-1.5 px-2.5 text-center w-24">طباعة إذن</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {loading ? (
+                                {!activeSale || !activeSale.items?.length ? (
                                     <tr>
-                                        <td colSpan={9} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-2">
-                                                <Loader2 size={28} className="animate-spin text-blue-600" />
-                                                <span className="font-bold text-xs">جاري تحميل سجل المبيعات...</span>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : filteredSales.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={9} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-3">
-                                                <FileText size={42} className="opacity-40" />
-                                                <span className="font-black text-sm text-slate-700">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
-                                                <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-                                                    {datePreset !== 'ALL' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={setAllTimePreset}
-                                                            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
-                                                        >
-                                                            عرض كل التواريخ
-                                                        </button>
-                                                    )}
-                                                    {tab !== 'ALL' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setTab('ALL')}
-                                                            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
-                                                        >
-                                                            عرض كل الحالات (المسدد والآجل)
-                                                        </button>
-                                                    )}
-                                                    {searchTerm && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSearchTerm('')}
-                                                            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-black transition-colors"
-                                                        >
-                                                            مسح نص البحث
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
+                                        <td colSpan={8} className="py-5 text-center text-slate-400 text-xs font-bold">
+                                            لا توجد أصناف معروضة
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredSales.map(sale => (
-                                        <tr key={sale.id} className="hover:bg-blue-50/40 transition-colors">
-                                            <td className="p-3.5 sm:p-4 font-mono font-black text-slate-800">
-                                                {sale.status === 'QUOTATION' ? (
-                                                    <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-xs font-mono font-bold">مسودة</span>
-                                                ) : (
-                                                    <span className="text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 font-mono font-black text-xs sm:text-sm">
-                                                        #{sale.invoiceNumber || sale.id}
+                                    activeSale.items.map((item, idx) => {
+                                        const pickupBranchName =
+                                            item.dispatchBranch?.name ||
+                                            activeSale.dispatchBranch?.name ||
+                                            activeSale.branch?.name ||
+                                            'الفرع'
+                                        const pickupBranchId =
+                                            item.dispatchBranchId ||
+                                            activeSale.dispatchBranch?.id ||
+                                            activeSale.branchId ||
+                                            1
+                                        const isExternal = pickupBranchId !== activeSale.branchId
+                                        const deliveredQty =
+                                            activeSale.deliveryStatus === 'DELIVERED'
+                                                ? item.quantity
+                                                : item.deliveredQuantity || 0
+                                        const isItemDelivered = deliveredQty >= item.quantity
+
+                                        return (
+                                            <tr key={item.id} className="hover:bg-slate-50/70">
+                                                <td className="py-1.5 px-2.5 text-center font-mono text-slate-500 font-bold">
+                                                    {idx + 1}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                    <span
+                                                        className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${
+                                                            isExternal
+                                                                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                                                        }`}
+                                                    >
+                                                        {pickupBranchName}
                                                     </span>
-                                                )}
-                                            </td>
-                                            
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="font-black text-slate-900 leading-snug">{sale.customer || 'عميل نقدي'}</div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex flex-col gap-1">
-                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md w-fit border border-slate-200/60">
-                                                        <Building2 size={12} className="text-indigo-500" />
-                                                        <span>{(sale as any).branch?.name || 'فرع الشركة'}</span>
-                                                    </span>
-                                                    {(sale as any).dispatchBranch && (sale as any).dispatchBranchId !== sale.branch?.id && (
-                                                        <span className="text-[10px] text-amber-700 font-bold">
-                                                            صرف: {(sale as any).dispatchBranch?.name}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 font-bold text-slate-900">
+                                                    {item.product?.name || `صنف #${item.productId}`}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 text-center font-mono font-black text-slate-900">
+                                                    {item.quantity}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 text-left font-mono font-bold text-slate-700 tabular-nums">
+                                                    {item.price.toLocaleString('en-US')}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 text-left font-mono font-black text-slate-950 tabular-nums">
+                                                    {(item.price * item.quantity).toLocaleString('en-US')}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                                                    {activeSale.status === 'QUOTATION' ? (
+                                                        <span className="text-slate-400">—</span>
+                                                    ) : isItemDelivered ? (
+                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                            <CheckCircle size={11} /> مستلم
                                                         </span>
-                                                    )}
-                                                </div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4 text-slate-600 text-xs">
-                                                <span className="font-bold text-slate-800 font-mono block">
-                                                    {new Date(sale.createdAt).toLocaleDateString('ar-SD')}
-                                                </span>
-                                                <span className="text-[11px] text-slate-400 font-mono">
-                                                    {new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
-                                                </span>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                {(sale as any).currency && (sale as any).currency !== 'SDG' && Number((sale as any).currencyRate || 0) > 0 ? (
-                                                    <div className="leading-tight">
-                                                        <div dir="ltr" className="font-black text-blue-800 font-mono text-sm text-right">
-                                                            {(sale as any).currency === 'USD' ? '$' : ''}
-                                                            {(sale.total / Number((sale as any).currencyRate || 1)).toLocaleString('en-US', {
-                                                                minimumFractionDigits: 2,
-                                                                maximumFractionDigits: 2
-                                                            })}{' '}
-                                                            <span className="text-[11px] font-bold">{(sale as any).currency}</span>
-                                                        </div>
-                                                        <span className="text-[11px] font-mono font-semibold text-slate-500 block mt-0.5">
-                                                            {sale.total.toLocaleString()} ج.س
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <div className="font-black text-slate-900 font-mono text-sm">
-                                                        {sale.total.toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-500">ج.س</span>
-                                                    </div>
-                                                )}
-
-                                                {/* Payment Method Details */}
-                                                <div className="mt-1 flex flex-wrap gap-1">
-                                                    {(sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? (
-                                                        <span className="text-[10px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded font-black border border-teal-300">
-                                                            خصم من رصيد العميل
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'BANK' ? (
-                                                        <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200/80 flex items-center gap-1">
-                                                            <span>بنك: {(sale as any).bankName || 'تحويل'}</span>
-                                                            {(sale as any).bankRef && (
-                                                                <span className="font-mono text-blue-900 font-black">#{(sale as any).bankRef}</span>
-                                                            )}
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'CHEQUE' ? (
-                                                        <span className="text-[10px] bg-amber-50 text-amber-800 px-2 py-0.5 rounded font-bold border border-amber-200">
-                                                            شيك #{(sale as any).chequeNumber || ''}
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'MULTIPLE' ? (
-                                                        <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
-                                                            {(() => {
-                                                                const ch: string[] = []
-                                                                if (Number((sale as any).balanceAmount || 0) > 0) ch.push('رصيد')
-                                                                if (Number((sale as any).cashAmount || 0) > 0) ch.push('نقدي')
-                                                                if (Number((sale as any).bankAmount || 0) > 0) ch.push('بنكي')
-                                                                if (Number((sale as any).chequeAmount || 0) > 0) ch.push('شيك')
-                                                                return ch.length > 0 ? `مجزأ (${ch.join(' + ')})` : 'دفع مجزأ'
-                                                            })()}
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'CREDIT' ? (
-                                                        <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded font-bold border border-rose-200">
-                                                            بيع آجل
+                                                    ) : deliveredQty > 0 ? (
+                                                        <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-mono">
+                                                            {deliveredQty}/{item.quantity}
                                                         </span>
                                                     ) : (
-                                                        <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-bold border border-emerald-200">
-                                                            نقدي (خزينة)
+                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                                            <Clock size={11} /> معلق
                                                         </span>
                                                     )}
-                                                </div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex flex-col gap-1 max-w-[260px]">
-                                                    {sale.items.map((item: any, i: number) => (
-                                                        <span key={i} className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200/80 w-fit whitespace-normal text-right leading-tight">
-                                                            <span className="font-black text-blue-600">{item.quantity}</span> × {item.product?.name || 'صنف'} {item.product?.thickness ? `(${item.product.thickness}مم)` : ''}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                {sale.status === 'PAID' ? (
-                                                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                        <CheckCircle size={13} className="text-emerald-600" />
-                                                        <span>مسددة</span>
-                                                    </span>
-                                                ) : sale.status === 'CREDIT' ? (
-                                                    <div className="flex flex-col gap-1">
-                                                        <div className="flex items-center gap-1 flex-wrap">
-                                                            <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                                <Clock size={12} className="text-amber-600" />
-                                                                <span>آجلة</span>
-                                                            </span>
-                                                            {sale.creditPricingMode === 'FLOATING_USD' && (
-                                                                <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (دولار)
-                                                                </span>
-                                                            )}
-                                                            {sale.creditPricingMode === 'FLOATING_AED' && (
-                                                                <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (درهم)
-                                                                </span>
-                                                            )}
-                                                            {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
-                                                                <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (صنف)
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <span className="text-[11px] text-rose-600 font-black font-mono whitespace-nowrap">
-                                                            {sale.liveValuation?.isFloating ? 'المستحق اليوم: ' : 'المتبقي: '}
-                                                            {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()} ج.س
-                                                        </span>
-                                                        {sale.creditPricingMode === 'FLOATING_USD' && (sale.liveValuation?.remainingUSD || sale.remainingUSD || 0) > 0 && (
-                                                            <span className="text-[10px] text-blue-700 font-mono font-bold">
-                                                                (${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()})
-                                                            </span>
-                                                        )}
-                                                        {sale.creditPricingMode === 'FLOATING_AED' && (sale.liveValuation?.remainingAED || sale.remainingAED || 0) > 0 && (
-                                                            <span className="text-[10px] text-teal-700 font-mono font-bold">
-                                                                ({Number((sale.liveValuation?.remainingAED ?? sale.remainingAED ?? 0).toFixed(2)).toLocaleString()} د.إ)
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                        <FileText size={13} className="text-blue-600" />
-                                                        <span>عرض سعر</span>
-                                                    </span>
-                                                )}
-                                            </td>
-
-                                            {/* Delivery Status & Correction Cell */}
-                                            <td className="p-3.5 sm:p-4">
-                                                {sale.status === 'QUOTATION' ? (
-                                                    <span className="text-slate-400 text-xs font-mono">-</span>
-                                                ) : sale.deliveryStatus === 'DELIVERED' ? (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <PackageCheck size={13} className="text-emerald-600" />
-                                                            <span>تم الاستلام والصرف بالكامل</span>
-                                                        </span>
-                                                        {sale.deliveredAt && (
-                                                            <span className="text-[10px] text-slate-500 font-mono">
-                                                                {new Date(sale.deliveredAt).toLocaleDateString('ar-SD')} {new Date(sale.deliveredAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
-                                                            </span>
-                                                        )}
-                                                        {sale.deliveredBy && (
-                                                            <span className="text-[10px] text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
-                                                                المستلم: {sale.deliveredBy}
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-black mt-0.5 flex items-center gap-0.5"
-                                                            title="تصحيح أو تعديل بيانات الاستلام"
-                                                        >
-                                                            <RotateCcw size={10} />
-                                                            <span>تصحيح الاستلام</span>
-                                                        </button>
-                                                    </div>
-                                                ) : sale.deliveryStatus === 'PARTIAL' ? (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-blue-50 text-blue-900 border border-blue-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <Layers size={13} className="text-blue-600" />
-                                                            <span>استلام جزئي</span>
-                                                        </span>
-                                                        {sale.deliveredBy && (
-                                                            <span className="text-[10px] text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
-                                                                المستلم: {sale.deliveredBy}
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[11px] bg-blue-600 hover:bg-blue-700 text-white font-black px-2.5 py-1 rounded-md shadow-xs mt-1 flex items-center gap-1 transition-all"
-                                                            title="متابعة أو تصحيح صرف باقي الأصناف"
-                                                        >
-                                                            <Layers size={12} />
-                                                            <span>صرف الباقي / تصحيح</span>
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-amber-50 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <Clock size={13} className="text-amber-600 animate-pulse" />
-                                                            <span>لم يأتِ صاحبه بعد</span>
-                                                        </span>
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-black px-2.5 py-1 rounded-md shadow-xs mt-1 flex items-center gap-1 transition-all"
-                                                            title="تأكيد أو تصحيح استلام البضاعة"
-                                                        >
-                                                            <CheckCircle size={12} />
-                                                            <span>تأكيد / تسليم</span>
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex items-center gap-1.5 justify-center">
-                                                    {/* Quick Delivery Correction Button */}
-                                                    {sale.status !== 'QUOTATION' && (
-                                                        <Button
-                                                            variant="outline"
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className={`p-1.5 text-xs border ${
-                                                                sale.deliveryStatus === 'DELIVERED'
-                                                                    ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
-                                                                    : 'border-amber-300 text-amber-800 hover:bg-amber-50'
-                                                            }`}
-                                                            title="تصحيح / تحديث حالة الاستلام"
-                                                        >
-                                                            <PackageCheck size={15} />
-                                                        </Button>
-                                                    )}
-                                                    {sale.status === 'CREDIT' && (
-                                                        <Button 
-                                                            variant="outline" 
-                                                            onClick={() => {
-                                                                setSelectedSale(sale)
-                                                                setPaymentAmount(sale.remainingAmount?.toString() || '')
-                                                                setPaymentModalOpen(true)
-                                                            }}
-                                                            className="px-2.5 py-1 text-xs bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-black"
-                                                            title="تسجيل دفعة تحصيل"
-                                                        >
-                                                            <CreditCard size={13} className="ml-1 text-amber-600" />
-                                                            <span>تسديد</span>
-                                                        </Button>
-                                                    )}
-                                                    <Link href={`/sales/${sale.id}`}>
-                                                        <Button variant="outline" className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-blue-50 hover:text-blue-700" title="عرض وطباعة الفاتورة">
-                                                            <Eye size={15} />
-                                                        </Button>
-                                                    </Link>
-                                                    <Link href={`/sales/${sale.id}/edit`}>
-                                                        <Button variant="outline" className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700" title="تعديل الفاتورة">
-                                                            <Edit size={15} />
-                                                        </Button>
-                                                    </Link>
-                                                    <Button 
-                                                        variant="outline" 
-                                                        onClick={() => window.open(`/sales/${sale.id}?print=true`, '_blank')}
-                                                        className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
-                                                        title="طباعة مباشرة"
+                                                </td>
+                                                <td className="py-1.5 px-2.5 text-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            window.open(
+                                                                `/sales/${activeSale.id}?mode=delivery&branch=${pickupBranchId}&print=1`,
+                                                                '_blank'
+                                                            )
+                                                        }
+                                                        className="h-6 px-2 rounded bg-slate-100 hover:bg-blue-700 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+                                                        title={`طباعة إذن استلام خاص بـ ${pickupBranchName}`}
                                                     >
-                                                        <Printer size={15} />
-                                                    </Button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
+                                                        <Printer size={11} />
+                                                        <span>إذن</span>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })
                                 )}
                             </tbody>
                         </table>
                     </div>
-                </Card>
+                </section>
+
+                {/* 4. BOTTOM DUAL ZONE: Payment Details (Cash + Bankak ONLY) & Multi-Criteria Search Panel */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+                    {/* Right: Payment Breakdown (تفاصيل النقدية + تفاصيل بنكك — ZERO Cheques, ZERO حساب الورق) */}
+                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs space-y-2">
+                        {/* Cash & Balance Strip */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                            <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1 font-extrabold text-emerald-800">
+                                    <Banknote size={14} />
+                                    تفاصيل النقدية:
+                                </span>
+                                <span className="font-mono font-black text-slate-900">
+                                    {activeCashAmount.toLocaleString('en-US')} ج.س
+                                </span>
+                                {activeSale?.branch?.name && (
+                                    <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                                        خزنة {activeSale.branch.name}
+                                    </span>
+                                )}
+                            </div>
+
+                            {activeSale && (activeSale.balanceAmount || 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                                    <Wallet size={12} />
+                                    خصم من الرصيد: {(activeSale.balanceAmount || 0).toLocaleString('en-US')} ج.س
+                                </span>
+                            )}
+                        </div>
+
+                        {/* Bank Transfers Details Table (تفاصيل بنكك) */}
+                        <div className="border border-slate-200 rounded-lg overflow-hidden">
+                            <div className="px-2.5 py-1 bg-blue-50/60 border-b border-blue-200 flex items-center justify-between text-[11px]">
+                                <span className="font-extrabold text-blue-900 flex items-center gap-1">
+                                    <Landmark size={13} />
+                                    تفاصيل التحويلات البنكية (بنكك / البنوك)
+                                </span>
+                                <span className="font-mono font-black text-blue-900">
+                                    جملة بنكك: {activeBankSum.toLocaleString('en-US')} ج.س
+                                </span>
+                            </div>
+
+                            <table className="w-full text-right text-[11px]">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                                        <th className="py-1.5 px-2">رقم الإشعار</th>
+                                        <th className="py-1.5 px-2">التاريخ</th>
+                                        <th className="py-1.5 px-2">البنك</th>
+                                        <th className="py-1.5 px-2">المستفيد / المورد</th>
+                                        <th className="py-1.5 px-2 text-left">المبلغ (ج.س)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {activeBankRows.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={5} className="py-3 text-center text-slate-400 font-semibold">
+                                                لا توجد تحويلات بنكية على هذه الفاتورة
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        activeBankRows.map((row, idx) => (
+                                            <tr key={idx} className="hover:bg-slate-50">
+                                                <td className="py-1.5 px-2 font-mono font-bold text-slate-900" dir="ltr">
+                                                    {row.ref || '—'}
+                                                </td>
+                                                <td className="py-1.5 px-2 font-mono text-slate-600">
+                                                    {row.date ? new Date(row.date).toLocaleDateString('en-GB') : '—'}
+                                                </td>
+                                                <td className="py-1.5 px-2 font-bold text-blue-800">{row.bank}</td>
+                                                <td className="py-1.5 px-2 text-slate-700">{row.recipient || 'حساب الشركة'}</td>
+                                                <td className="py-1.5 px-2 text-left font-mono font-black text-slate-900 tabular-nums">
+                                                    {row.amount.toLocaleString('en-US')}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    {/* Left: Multi-Criteria Search Panel (البحث — رقم، زبون/إشعار، تاريخ، مبلغ، نوع السداد) */}
+                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs space-y-2">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-1">
+                            <span className="text-[11px] font-extrabold text-slate-800 flex items-center gap-1">
+                                <Search size={13} className="text-blue-700" />
+                                البحث والتصفية السريعة
+                            </span>
+                            <div className="flex items-center gap-1">
+                                {(
+                                    [
+                                        { id: 'TODAY', label: 'اليوم', fn: setTodayPreset },
+                                        { id: 'YESTERDAY', label: 'أمس', fn: setYesterdayPreset },
+                                        { id: 'THIS_WEEK', label: 'أسبوع', fn: setThisWeekPreset },
+                                        { id: 'THIS_MONTH', label: 'الشهر', fn: setThisMonthPreset },
+                                        { id: 'ALL', label: 'الكل', fn: setAllTimePreset }
+                                    ] as const
+                                ).map(p => (
+                                    <button
+                                        key={p.id}
+                                        type="button"
+                                        onClick={p.fn}
+                                        className={`h-6 px-2 rounded text-[10px] font-bold transition-colors ${
+                                            datePreset === p.id
+                                                ? 'bg-blue-700 text-white'
+                                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                        }`}
+                                    >
+                                        {p.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-12 gap-2 text-xs">
+                            {/* Invoice Number */}
+                            <div className="col-span-4">
+                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">برقم الفاتورة</label>
+                                <input
+                                    type="text"
+                                    value={invoiceNumQuery}
+                                    onChange={e => setInvoiceNumQuery(e.target.value)}
+                                    placeholder="مثال: 1"
+                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-mono font-bold text-xs outline-none"
+                                />
+                            </div>
+
+                            {/* Customer / Item / Bank Ref */}
+                            <div className="col-span-8">
+                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                    بالزبون أو الصنف أو رقم إشعار بنكك
+                                </label>
+                                <input
+                                    type="text"
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    placeholder="اسم العميل، اسم الماسورة، أو آخر 5 أرقام من الإشعار..."
+                                    className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-bold text-xs outline-none"
+                                />
+                            </div>
+
+                            {/* Date From / To */}
+                            <div className="col-span-6 grid grid-cols-2 gap-1.5">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">من تاريخ</label>
+                                    <input
+                                        type="date"
+                                        value={startDate}
+                                        onChange={e => {
+                                            setStartDate(e.target.value)
+                                            setDatePreset(e.target.value || endDate ? 'CUSTOM_RANGE' : 'ALL')
+                                        }}
+                                        className="w-full h-8 px-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">إلى تاريخ</label>
+                                    <input
+                                        type="date"
+                                        value={endDate}
+                                        onChange={e => {
+                                            setEndDate(e.target.value)
+                                            setDatePreset(startDate || e.target.value ? 'CUSTOM_RANGE' : 'ALL')
+                                        }}
+                                        className="w-full h-8 px-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Amount Min / Max */}
+                            <div className="col-span-6 grid grid-cols-2 gap-1.5">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">مبلغ من</label>
+                                    <input
+                                        type="number"
+                                        value={minAmount}
+                                        onChange={e => setMinAmount(e.target.value)}
+                                        placeholder="0"
+                                        className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">إلى مبلغ</label>
+                                    <input
+                                        type="number"
+                                        value={maxAmount}
+                                        onChange={e => setMaxAmount(e.target.value)}
+                                        placeholder="—"
+                                        className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Payment Method + Delivery Filter + Clear */}
+                            <div className="col-span-5">
+                                <select
+                                    value={paymentMethodFilter}
+                                    onChange={e => setPaymentMethodFilter(e.target.value)}
+                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-bold text-[11px] text-slate-800 outline-none"
+                                >
+                                    <option value="ALL">كل طرق السداد</option>
+                                    <option value="CASH">نقداً (كاش)</option>
+                                    <option value="BANK">تحويل بنكي (بنكك)</option>
+                                    <option value="MULTIPLE">سداد مجزأ</option>
+                                    <option value="CUSTOMER_BALANCE">خصم من الرصيد</option>
+                                    <option value="CREDIT">آجل / متبقي</option>
+                                </select>
+                            </div>
+
+                            <div className="col-span-4">
+                                <select
+                                    value={deliveryTab}
+                                    onChange={e => setDeliveryTab(e.target.value as any)}
+                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-bold text-[11px] text-slate-800 outline-none"
+                                >
+                                    <option value="ALL">كل حالات الاستلام</option>
+                                    <option value="PENDING">بانتظار الاستلام</option>
+                                    <option value="PARTIAL">استلام جزئي</option>
+                                    <option value="DELIVERED">تم الاستلام</option>
+                                </select>
+                            </div>
+
+                            <div className="col-span-3">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={resetAllFilters}
+                                    className="w-full h-8 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1"
+                                >
+                                    <X size={13} />
+                                    <span>تنظيف</span>
+                                </Button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
             </div>
 
-            {/* Smart Credit Payment Modal (Supports Fixed, Floating USD, and Floating Item-Price) */}
+            {/* Credit Payment Modal */}
             <CreditPaymentModal
                 isOpen={paymentModalOpen}
-                saleId={selectedSale?.id ?? null}
+                saleId={paymentTargetSale?.id ?? null}
                 onClose={() => {
                     setPaymentModalOpen(false)
-                    setSelectedSale(null)
+                    setPaymentTargetSale(null)
                 }}
                 onSuccess={() => {
                     refreshSales()
@@ -1319,13 +1366,13 @@ export default function SalesList() {
             {/* Delivery Correction Modal */}
             <DeliveryCorrectionModal
                 isOpen={deliveryModalOpen}
-                sale={selectedDeliverySale}
+                sale={deliveryTargetSale}
                 onClose={() => {
                     setDeliveryModalOpen(false)
-                    setSelectedDeliverySale(null)
+                    setDeliveryTargetSale(null)
                 }}
-                onSuccess={(updated) => {
-                    setSales(prev => prev.map(s => s.id === updated.id ? { ...s, ...updated } : s))
+                onSuccess={updated => {
+                    setSales(prev => prev.map(s => (s.id === updated.id ? { ...s, ...updated } : s)))
                 }}
             />
         </main>

@@ -286,6 +286,7 @@ function getBankTransfersList(sale: Sale): BankTransferEntry[] {
 }
 
 type InvoiceViewMode = 'INVOICE' | 'DELIVERY' | 'QUOTATION'
+type PaperSizeMode = 'AUTO' | 'A4' | 'HALF_A4'
 
 export default function InvoiceDetails() {
     const params = useParams()
@@ -298,6 +299,7 @@ export default function InvoiceDetails() {
     const [paymentAmount, setPaymentAmount] = useState('')
     const [paying, setPaying] = useState(false)
     const [viewMode, setViewMode] = useState<InvoiceViewMode>('INVOICE')
+    const [paperSizeMode, setPaperSizeMode] = useState<PaperSizeMode>('AUTO')
     const [deleting, setDeleting] = useState(false)
     const [showDeliveryModal, setShowDeliveryModal] = useState(false)
     const [deliveryBranchFilter, setDeliveryBranchFilter] = useState<string>('ALL')
@@ -328,10 +330,18 @@ export default function InvoiceDetails() {
             .then(([saleData, settingsData]) => {
                 setSale(saleData)
                 setSettings(settingsData)
+                const urlParams = new URLSearchParams(window.location.search)
+                const sizeParam = (urlParams.get('size') || '').toLowerCase()
+                if (sizeParam === 'a4') setPaperSizeMode('A4')
+                else if (sizeParam === 'a5' || sizeParam === 'half' || sizeParam === 'half_a4') setPaperSizeMode('HALF_A4')
+                else setPaperSizeMode('AUTO')
+
+                const branchParam = urlParams.get('branch')
+                if (branchParam) setDeliveryBranchFilter(branchParam)
+
                 if (saleData?.status === 'QUOTATION') {
                     setViewMode('QUOTATION')
                 } else {
-                    const urlParams = new URLSearchParams(window.location.search)
                     const mode = urlParams.get('mode')
                     if (mode === 'delivery') setViewMode('DELIVERY')
                     else if (mode === 'quotation') setViewMode('QUOTATION')
@@ -679,6 +689,11 @@ export default function InvoiceDetails() {
             ? sale.items.filter(it => String(getItemPickupBranchId(it)) === deliveryBranchFilter)
             : sale.items
 
+    // Smart Paper Size: AUTO picks Half-A4 for compact invoices (<= 5 items & <= 3 payment rows), Full A4 for larger invoices!
+    const isHalfA4 =
+        paperSizeMode === 'HALF_A4' ||
+        (paperSizeMode === 'AUTO' && displayedItems.length <= 5 && paymentRows.length <= 3 && (!sale.payments || sale.payments.length <= 2))
+
     const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-v2.vercel.app/sales/${sale.id}`;
     const customerPhone = sale.customerRel?.phone ? sale.customerRel.phone.replace(/[^0-9]/g, '') : '';
     const whatsappPhone = customerPhone ? (customerPhone.startsWith('0') ? `249${customerPhone.substring(1)}` : customerPhone) : '';
@@ -896,12 +911,50 @@ ${invoiceUrl}
                             <span>واتساب</span>
                         </a>
 
+                        {/* Paper Size Switcher: Auto / Full A4 / Half A4 */}
+                        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+                            <button
+                                type="button"
+                                onClick={() => setPaperSizeMode('AUTO')}
+                                className={`px-2 py-1 rounded-md transition-all ${
+                                    paperSizeMode === 'AUTO'
+                                        ? 'bg-blue-700 text-white shadow-2xs'
+                                        : 'text-slate-700 hover:bg-white'
+                                }`}
+                                title="اختيار تلقائي بين نصف A4 و A4 كاملة حسب عدد الأصناف"
+                            >
+                                تلقائي ({isHalfA4 ? 'نصف A4' : 'A4'})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPaperSizeMode('HALF_A4')}
+                                className={`px-2 py-1 rounded-md transition-all ${
+                                    paperSizeMode === 'HALF_A4'
+                                        ? 'bg-blue-700 text-white shadow-2xs'
+                                        : 'text-slate-700 hover:bg-white'
+                                }`}
+                            >
+                                نصف A4
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPaperSizeMode('A4')}
+                                className={`px-2 py-1 rounded-md transition-all ${
+                                    paperSizeMode === 'A4'
+                                        ? 'bg-blue-700 text-white shadow-2xs'
+                                        : 'text-slate-700 hover:bg-white'
+                                }`}
+                            >
+                                A4 كاملة
+                            </button>
+                        </div>
+
                         <Button
                             onClick={handlePrint}
                             className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
                         >
                             <Printer size={15} />
-                            طباعة ({viewMode === 'INVOICE' ? 'فاتورة' : viewMode === 'DELIVERY' ? 'إذن مخزن' : 'عرض سعر'})
+                            طباعة ({isHalfA4 ? 'نصف A4' : 'A4 كاملة'})
                         </Button>
                     </div>
                 </div>
@@ -1040,12 +1093,12 @@ ${invoiceUrl}
                     </div>
                 )}
 
-                {/* Print Layout Styles - Strictly Single Clean A4 Sheet */}
+                {/* Print Layout Styles - Supports both Full A4 and Compact Half-A4 (top 140mm of A4 / A5 landscape) */}
                 <style type="text/css" media="print">
                     {`
                         @page {
                             size: A4 portrait;
-                            margin: 8mm 10mm 8mm 10mm;
+                            margin: ${isHalfA4 ? '5mm 8mm 5mm 8mm' : '8mm 10mm 8mm 10mm'};
                         }
                         @media print {
                             *, *::before, *::after {
@@ -1075,6 +1128,36 @@ ${invoiceUrl}
                                 page-break-inside: avoid !important;
                                 break-inside: avoid !important;
                             }
+                            .invoice-a4-sheet.paper-half-a4 {
+                                max-height: 138mm !important;
+                                font-size: 9.5px !important;
+                                line-height: 1.25 !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 img {
+                                max-height: 36px !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 h1 {
+                                font-size: 13px !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 td,
+                            .invoice-a4-sheet.paper-half-a4 th {
+                                padding-top: 2px !important;
+                                padding-bottom: 2px !important;
+                                font-size: 9.5px !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 .mb-6,
+                            .invoice-a4-sheet.paper-half-a4 .mb-5,
+                            .invoice-a4-sheet.paper-half-a4 .mb-4 {
+                                margin-bottom: 5px !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 .pb-3\\.5,
+                            .invoice-a4-sheet.paper-half-a4 .pb-4 {
+                                padding-bottom: 4px !important;
+                            }
+                            .invoice-a4-sheet.paper-half-a4 .pt-6,
+                            .invoice-a4-sheet.paper-half-a4 .pt-4 {
+                                padding-top: 6px !important;
+                            }
                             table {
                                 width: 100% !important;
                                 border-collapse: collapse !important;
@@ -1087,10 +1170,10 @@ ${invoiceUrl}
                     `}
                 </style>
 
-                {/* CLEAN EXECUTIVE A4 PAPER (Invoice | Delivery Order | Quotation) */}
+                {/* CLEAN EXECUTIVE A4 / HALF-A4 PAPER (Invoice | Delivery Order | Quotation) */}
                 <div
                     ref={componentRef}
-                    className="invoice-a4-sheet bg-white px-7 py-6 sm:px-9 sm:py-8 rounded-xl shadow-sm border border-gray-200 border-t-4 border-t-blue-700 print:border-0 print:border-t-0 print:shadow-none print:p-0 relative mx-auto max-w-[210mm] print:max-w-none print:w-full text-slate-900"
+                    className={`invoice-a4-sheet ${isHalfA4 ? 'paper-half-a4' : ''} bg-white px-7 py-6 sm:px-9 sm:py-8 rounded-xl shadow-sm border border-gray-200 border-t-4 border-t-blue-700 print:border-0 print:border-t-0 print:shadow-none print:p-0 relative mx-auto max-w-[210mm] print:max-w-none print:w-full text-slate-900`}
                     dir="rtl"
                 >
                     {/* 1. Basmala Line */}
