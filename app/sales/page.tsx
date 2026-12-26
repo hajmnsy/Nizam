@@ -535,24 +535,26 @@ export default function SalesMasterDetailWorkbench() {
     const canEdit = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.canEditSales)
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans">
-            <Navbar />
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
+            <div className="shrink-0">
+                <Navbar />
+            </div>
 
-            <div className="max-w-[1460px] mx-auto px-2.5 sm:px-4 py-2.5 space-y-2.5">
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
                 {/* 1. ULTRA-COMPACT TOP WORKBENCH BAR (إدخال / القائمة + KPIs + Quick Tools) */}
-                <div className="bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         {/* Oracle-style Entry / List Switcher */}
-                        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                        <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200">
                             <Link
                                 href="/sales/new"
-                                className="h-7 px-3 rounded-md text-xs font-bold text-slate-700 hover:bg-white hover:text-blue-700 flex items-center gap-1 transition-all"
+                                className="h-6 px-2.5 rounded text-[11px] font-bold text-slate-700 hover:bg-white hover:text-blue-700 flex items-center gap-1 transition-all"
                             >
-                                <Plus size={13} />
-                                <span>إدخال فاتورة</span>
+                                <Plus size={12} />
+                                <span>إدخال</span>
                             </Link>
-                            <span className="h-7 px-3.5 rounded-md bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-2xs">
-                                <FileText size={13} />
+                            <span className="h-6 px-2.5 rounded bg-blue-700 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-2xs">
+                                <FileText size={12} />
                                 <span>القائمة ({kpi.count})</span>
                             </span>
                         </div>
@@ -571,7 +573,7 @@ export default function SalesMasterDetailWorkbench() {
                                     key={t.id}
                                     type="button"
                                     onClick={() => setTab(t.id)}
-                                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 ${
+                                    className={`h-6 px-2 rounded-md text-[10.5px] font-bold transition-all flex items-center gap-1 ${
                                         tab === t.id
                                             ? t.activeCls
                                             : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -587,8 +589,8 @@ export default function SalesMasterDetailWorkbench() {
                     </div>
 
                     {/* Inline Executive Totals + Actions */}
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="hidden xl:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 h-7 text-[11px] font-bold">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="hidden lg:flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 h-6 text-[10.5px] font-bold">
                             <span className="text-slate-500">المبيعات:</span>
                             <span className="font-mono font-black text-slate-900 tabular-nums">{kpi.totalSales.toLocaleString()}</span>
                             <span className="text-slate-300">|</span>
@@ -600,12 +602,12 @@ export default function SalesMasterDetailWorkbench() {
                         </div>
 
                         {currentUser?.role === 'ADMIN' && branches.length > 1 && (
-                            <div className="flex items-center gap-1 h-7 bg-white border border-slate-300 rounded-lg px-2">
-                                <Building2 size={13} className="text-blue-700 shrink-0" />
+                            <div className="flex items-center gap-1 h-6 bg-white border border-slate-300 rounded-md px-1.5">
+                                <Building2 size={12} className="text-blue-700 shrink-0" />
                                 <select
                                     value={selectedBranchId}
                                     onChange={e => setSelectedBranchId(e.target.value)}
-                                    className="bg-transparent text-[11px] font-bold text-slate-800 outline-none cursor-pointer"
+                                    className="bg-transparent text-[10.5px] font-bold text-slate-800 outline-none cursor-pointer"
                                 >
                                     <option value="ALL">كل الفروع</option>
                                     {branches.map(b => (
@@ -618,8 +620,8 @@ export default function SalesMasterDetailWorkbench() {
                         )}
 
                         <Link href="/sales/daily">
-                            <Button variant="secondary" size="sm" className="h-7 px-2.5 rounded-lg text-[11px] font-bold">
-                                <FileText size={13} className="text-blue-700" />
+                            <Button variant="secondary" size="sm" className="h-6 px-2 rounded-md text-[10.5px] font-bold">
+                                <FileText size={12} className="text-blue-700" />
                                 <span>اليومية</span>
                             </Button>
                         </Link>
@@ -628,9 +630,9 @@ export default function SalesMasterDetailWorkbench() {
                             variant="outline"
                             size="sm"
                             onClick={exportToExcel}
-                            className="h-7 px-2.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
+                            className="h-6 px-2 rounded-md text-[10.5px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
                         >
-                            <Download size={13} />
+                            <Download size={12} />
                             <span>Excel</span>
                         </Button>
                         <Button
@@ -638,50 +640,50 @@ export default function SalesMasterDetailWorkbench() {
                             variant="secondary"
                             size="sm"
                             onClick={refreshSales}
-                            className="h-7 px-2 rounded-lg text-[11px] font-bold"
+                            className="h-6 px-1.5 rounded-md text-[10.5px] font-bold"
                             title="تحديث القائمة"
                         >
-                            <RefreshCw size={13} className={loading ? 'animate-spin text-blue-700' : ''} />
+                            <RefreshCw size={12} className={loading ? 'animate-spin text-blue-700' : ''} />
                         </Button>
                     </div>
                 </div>
 
                 {/* 2. MASTER ZONE: Invoice Table (Right 9 cols) + Selected Invoice Action Box (Left 3 cols) */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+                <div className="flex-[1.2] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-1.5">
                     {/* Right: Master Invoice Table (بيانات الفاتورة) */}
-                    <section className="lg:col-span-9 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
-                        <div className="px-3 py-1.5 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between text-[11px]">
-                            <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
-                                <FileText size={13} className="text-blue-700" />
-                                بيانات الفاتورة — اضغط على أي صف لعرض أصنافه وإشعاراته أدناه (↑ ↓ للتنقل)
+                    <section className="lg:col-span-9 min-h-[150px] lg:min-h-0 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+                        <div className="shrink-0 px-2.5 py-1 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between text-[10.5px]">
+                            <span className="font-extrabold text-slate-800 flex items-center gap-1">
+                                <FileText size={12} className="text-blue-700" />
+                                بيانات الفاتورة — اختر صفاً لعرض تفاصيله أدناه (↑ ↓)
                             </span>
                             <span className="font-mono font-bold text-slate-500">{filteredSales.length} فاتورة</span>
                         </div>
 
-                        <div className="overflow-auto max-h-[245px]">
-                            <table className="w-full text-right border-collapse text-xs">
-                                <thead className="sticky top-0 z-10 bg-slate-100/95 border-b border-slate-200 text-[11px] text-slate-700 font-extrabold">
+                        <div className="flex-1 min-h-0 overflow-auto">
+                            <table className="w-full text-right border-collapse text-[11px]">
+                                <thead className="sticky top-0 z-10 bg-slate-100/95 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
                                     <tr>
-                                        <th className="py-2 px-2.5 w-16">الرقم</th>
-                                        <th className="py-2 px-2.5 w-24">التاريخ</th>
-                                        <th className="py-2 px-2.5">الزبون</th>
-                                        <th className="py-2 px-2.5 w-28">نوع السداد</th>
-                                        <th className="py-2 px-2.5 text-left w-28">الإجمالي</th>
-                                        <th className="py-2 px-2.5 text-left w-24">المتبقي</th>
-                                        <th className="py-2 px-2.5 text-center w-24">الاستلام</th>
-                                        <th className="py-2 px-2 text-center w-20">إجراء</th>
+                                        <th className="py-1 px-2 w-14">الرقم</th>
+                                        <th className="py-1 px-2 w-20">التاريخ</th>
+                                        <th className="py-1 px-2">الزبون</th>
+                                        <th className="py-1 px-2 w-24">نوع السداد</th>
+                                        <th className="py-1 px-2 text-left w-24">الإجمالي</th>
+                                        <th className="py-1 px-2 text-left w-20">المتبقي</th>
+                                        <th className="py-1 px-2 text-center w-20">الاستلام</th>
+                                        <th className="py-1 px-1.5 text-center w-16">إجراء</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {loading ? (
                                         <tr>
-                                            <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                            <td colSpan={8} className="py-6 text-center text-slate-400 font-bold">
                                                 جاري تحميل سجل الفواتير...
                                             </td>
                                         </tr>
                                     ) : filteredSales.length === 0 ? (
                                         <tr>
-                                            <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                                            <td colSpan={8} className="py-6 text-center text-slate-400 font-bold">
                                                 لا توجد فواتير مطابقة لمعايير البحث الحالية.
                                             </td>
                                         </tr>
@@ -707,27 +709,27 @@ export default function SalesMasterDetailWorkbench() {
                                                             : 'hover:bg-slate-50/80'
                                                     }`}
                                                 >
-                                                    <td className="py-1.5 px-2.5 font-mono font-black text-blue-800 whitespace-nowrap">
+                                                    <td className="py-1 px-2 font-mono font-black text-blue-800 whitespace-nowrap">
                                                         {sale.status === 'QUOTATION'
                                                             ? `Q-${sale.id}`
                                                             : `#${sale.invoiceNumber || sale.id}`}
                                                     </td>
-                                                    <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                                    <td className="py-1 px-2 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">
                                                         {new Date(sale.createdAt).toLocaleDateString('en-GB')}
                                                     </td>
-                                                    <td className="py-1.5 px-2.5">
-                                                        <div className="font-bold text-slate-900 truncate max-w-[200px]">
+                                                    <td className="py-1 px-2">
+                                                        <span className="font-bold text-slate-900">
                                                             {sale.customer || 'عميل نقدي'}
-                                                        </div>
+                                                        </span>
                                                         {selectedBranchId === 'ALL' && sale.branch?.name && (
-                                                            <span className="text-[10px] font-semibold text-slate-500">
-                                                                {sale.branch.name}
+                                                            <span className="text-[10px] font-semibold text-slate-400 mr-1.5">
+                                                                ({sale.branch.name})
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                    <td className="py-1 px-2 whitespace-nowrap">
                                                         <span
-                                                            className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${
+                                                            className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold ${
                                                                 sale.status === 'QUOTATION'
                                                                     ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
                                                                     : sale.paymentMethod === 'BANK'
@@ -744,17 +746,17 @@ export default function SalesMasterDetailWorkbench() {
                                                             {formatPaymentLabel(sale)}
                                                         </span>
                                                     </td>
-                                                    <td className="py-1.5 px-2.5 text-left font-mono tabular-nums whitespace-nowrap">
+                                                    <td className="py-1 px-2 text-left font-mono tabular-nums whitespace-nowrap">
                                                         {isFX ? (
                                                             <div className="leading-tight">
-                                                                <div className="font-black text-blue-900 text-[11px]" dir="ltr">
+                                                                <span className="font-black text-blue-900" dir="ltr">
                                                                     {sale.currency === 'USD'
                                                                         ? `$${fxTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
                                                                         : `${fxTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.إ`}
-                                                                </div>
-                                                                <div className="text-[10px] text-slate-500">
-                                                                    {sale.total.toLocaleString('en-US')} ج.س
-                                                                </div>
+                                                                </span>
+                                                                <span className="text-[9.5px] text-slate-500 mr-1">
+                                                                    ({sale.total.toLocaleString('en-US')})
+                                                                </span>
                                                             </div>
                                                         ) : (
                                                             <span className="font-black text-slate-900">
@@ -762,18 +764,18 @@ export default function SalesMasterDetailWorkbench() {
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5 px-2.5 text-left font-mono tabular-nums whitespace-nowrap">
+                                                    <td className="py-1 px-2 text-left font-mono tabular-nums whitespace-nowrap">
                                                         {sale.status === 'QUOTATION' ? (
-                                                            <span className="text-slate-400 text-[11px]">—</span>
+                                                            <span className="text-slate-400">—</span>
                                                         ) : rem > 0 ? (
                                                             <span className="font-black text-rose-700">{rem.toLocaleString('en-US')}</span>
                                                         ) : (
-                                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
                                                                 خالص
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                                                    <td className="py-1 px-2 text-center whitespace-nowrap">
                                                         {sale.status === 'QUOTATION' ? (
                                                             <span className="text-slate-400">—</span>
                                                         ) : (
@@ -784,7 +786,7 @@ export default function SalesMasterDetailWorkbench() {
                                                                     setDeliveryTargetSale(sale)
                                                                     setDeliveryModalOpen(true)
                                                                 }}
-                                                                className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors ${
+                                                                className={`px-1.5 py-0.5 rounded border text-[10px] font-bold transition-colors ${
                                                                     sale.deliveryStatus === 'DELIVERED'
                                                                         ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                                                                         : sale.deliveryStatus === 'PARTIAL'
@@ -794,14 +796,14 @@ export default function SalesMasterDetailWorkbench() {
                                                                 title="تأكيد أو تصحيح استلام البضاعة"
                                                             >
                                                                 {sale.deliveryStatus === 'DELIVERED'
-                                                                    ? 'تم الاستلام'
+                                                                    ? 'مستلم'
                                                                     : sale.deliveryStatus === 'PARTIAL'
                                                                     ? 'جزئي'
                                                                     : 'بانتظار'}
                                                             </button>
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                                    <td className="py-1 px-1.5 text-center whitespace-nowrap">
                                                         <div
                                                             className="inline-flex items-center gap-1"
                                                             onClick={e => e.stopPropagation()}
@@ -809,10 +811,10 @@ export default function SalesMasterDetailWorkbench() {
                                                             {canEdit && (
                                                                 <Link
                                                                     href={`/sales/${sale.id}/edit`}
-                                                                    className="p-1 rounded bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-800 transition-colors"
+                                                                    className="p-0.5 rounded bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-800 transition-colors"
                                                                     title="تعديل الفاتورة"
                                                                 >
-                                                                    <Edit size={13} />
+                                                                    <Edit size={12} />
                                                                 </Link>
                                                             )}
                                                             {canDelete && (
@@ -820,10 +822,10 @@ export default function SalesMasterDetailWorkbench() {
                                                                     type="button"
                                                                     disabled={deletingId === sale.id}
                                                                     onClick={() => handleDeleteSale(sale)}
-                                                                    className="p-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors"
+                                                                    className="p-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors"
                                                                     title="حذف الفاتورة"
                                                                 >
-                                                                    <Trash2 size={13} />
+                                                                    <Trash2 size={12} />
                                                                 </button>
                                                             )}
                                                         </div>
@@ -838,14 +840,14 @@ export default function SalesMasterDetailWorkbench() {
                     </section>
 
                     {/* Left: Selected Invoice Summary & 1-Click Print/Action Box (إجمالي السداد) */}
-                    <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs flex flex-col justify-between gap-2">
+                    <aside className="lg:col-span-3 min-h-0 bg-white border border-slate-200 rounded-lg p-2 shadow-2xs flex flex-col justify-between gap-1.5 overflow-hidden">
                         {activeSale ? (
                             <>
-                                <div>
-                                    <div className="flex items-center justify-between text-[11px] mb-1">
-                                        <span className="font-extrabold text-slate-700 truncate">
+                                <div className="space-y-1">
+                                    <div className="flex items-center justify-between text-[10.5px]">
+                                        <span className="font-extrabold text-slate-800 truncate">
                                             {activeSale.status === 'QUOTATION'
-                                                ? `عرض سعر #${activeSale.id}`
+                                                ? `عرض #${activeSale.id}`
                                                 : `فاتورة #${activeSale.invoiceNumber || activeSale.id}`}{' '}
                                             — {activeSale.customer || 'عميل نقدي'}
                                         </span>
@@ -853,29 +855,29 @@ export default function SalesMasterDetailWorkbench() {
                                             href={`/sales/${activeSale.id}`}
                                             className="text-blue-700 hover:underline font-bold shrink-0 flex items-center gap-0.5"
                                         >
-                                            <Eye size={12} />
+                                            <Eye size={11} />
                                             <span>عرض</span>
                                         </Link>
                                     </div>
 
-                                    {/* Prominent Total Paid Box */}
-                                    <div className="bg-slate-900 text-white rounded-lg px-3 py-2 flex items-center justify-between">
-                                        <span className="text-[11px] font-bold text-slate-300">إجمالي السداد</span>
-                                        <span className="font-mono font-black text-base tabular-nums">
+                                    {/* Prominent Compact Total Paid Box */}
+                                    <div className="bg-slate-900 text-white rounded-md px-2.5 py-1 flex items-center justify-between">
+                                        <span className="text-[10.5px] font-bold text-slate-300">إجمالي السداد</span>
+                                        <span className="font-mono font-black text-sm tabular-nums">
                                             {activePaid.toLocaleString('en-US')}{' '}
-                                            <span className="text-[10px] font-sans font-semibold text-slate-400">ج.س</span>
+                                            <span className="text-[9.5px] font-sans font-semibold text-slate-400">ج.س</span>
                                         </span>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-1.5 mt-1.5 text-[11px]">
-                                        <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 flex items-center justify-between">
+                                    <div className="grid grid-cols-2 gap-1 text-[10.5px]">
+                                        <div className="bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 flex items-center justify-between">
                                             <span className="text-slate-500 font-bold">المطلوب</span>
                                             <span className="font-mono font-extrabold text-slate-900">
                                                 {activeSale.total.toLocaleString('en-US')}
                                             </span>
                                         </div>
                                         <div
-                                            className={`border rounded-lg px-2 py-1 flex items-center justify-between ${
+                                            className={`border rounded px-1.5 py-0.5 flex items-center justify-between ${
                                                 activeRemaining > 0
                                                     ? 'bg-rose-50 border-rose-200 text-rose-800'
                                                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -889,15 +891,15 @@ export default function SalesMasterDetailWorkbench() {
                                     </div>
                                 </div>
 
-                                {/* 2-Col Quick Action Buttons (Print Full A4 / Half A4 / Delivery / Statement / Edit / Return) */}
-                                <div className="grid grid-cols-2 gap-1.5">
+                                {/* Compact Quick Action Buttons Grid (Fits cleanly inside 1366x768!) */}
+                                <div className="grid grid-cols-2 gap-1">
                                     <Button
                                         type="button"
                                         size="sm"
                                         onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a4`, '_blank')}
-                                        className="h-8 px-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                                        className="h-6 px-1.5 rounded bg-blue-700 hover:bg-blue-800 text-white text-[10.5px] font-bold flex items-center justify-center gap-1"
                                     >
-                                        <Printer size={13} />
+                                        <Printer size={11} />
                                         <span>طباعة A4</span>
                                     </Button>
 
@@ -906,9 +908,9 @@ export default function SalesMasterDetailWorkbench() {
                                         variant="outline"
                                         size="sm"
                                         onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a5`, '_blank')}
-                                        className="h-8 px-2 rounded-lg bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1"
+                                        className="h-6 px-1.5 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300 text-[10.5px] font-bold flex items-center justify-center gap-1"
                                     >
-                                        <Printer size={13} />
+                                        <Printer size={11} />
                                         <span>نصف A4</span>
                                     </Button>
 
@@ -917,9 +919,9 @@ export default function SalesMasterDetailWorkbench() {
                                         variant="outline"
                                         size="sm"
                                         onClick={() => window.open(`/sales/${activeSale.id}?mode=delivery&print=1`, '_blank')}
-                                        className="h-8 px-2 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border-amber-300 text-[11px] font-bold flex items-center justify-center gap-1"
+                                        className="h-6 px-1.5 rounded bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border-amber-300 text-[10.5px] font-bold flex items-center justify-center gap-1"
                                     >
-                                        <PackageCheck size={13} />
+                                        <PackageCheck size={11} />
                                         <span>إذن استلام</span>
                                     </Button>
 
@@ -929,57 +931,78 @@ export default function SalesMasterDetailWorkbench() {
                                                 ? `/statements?type=CUSTOMER&id=${activeSale.customerId}`
                                                 : '/statements'
                                         }
-                                        className="h-8 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                        className="h-6 px-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors"
                                     >
-                                        <FileSpreadsheet size={13} />
+                                        <FileSpreadsheet size={11} />
                                         <span>كشف حساب</span>
                                     </Link>
 
-                                    <Link
-                                        href={`/sales/${activeSale.id}/edit`}
-                                        className="h-8 px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
-                                    >
-                                        <Edit size={13} />
-                                        <span>تعديل</span>
-                                    </Link>
-
-                                    <Link
-                                        href="/sales/returns/new"
-                                        className="h-8 px-2 rounded-lg bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
-                                    >
-                                        <RotateCcw size={13} />
-                                        <span>مرتجع</span>
-                                    </Link>
+                                    {activeSale.status === 'CREDIT' ? (
+                                        <>
+                                            <div className="grid grid-cols-2 gap-1">
+                                                <Link
+                                                    href={`/sales/${activeSale.id}/edit`}
+                                                    className="h-6 px-1 rounded bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-bold flex items-center justify-center gap-0.5 transition-colors"
+                                                    title="تعديل الفاتورة"
+                                                >
+                                                    <Edit size={11} />
+                                                    <span>تعديل</span>
+                                                </Link>
+                                                <Link
+                                                    href="/sales/returns/new"
+                                                    className="h-6 px-1 rounded bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-bold flex items-center justify-center gap-0.5 transition-colors"
+                                                    title="راجع بضاعة"
+                                                >
+                                                    <RotateCcw size={11} />
+                                                    <span>مرتجع</span>
+                                                </Link>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setPaymentTargetSale(activeSale)
+                                                    setPaymentModalOpen(true)
+                                                }}
+                                                className="h-6 px-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-extrabold flex items-center justify-center gap-1"
+                                            >
+                                                <CreditCard size={11} />
+                                                <span>تحصيل آجل</span>
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Link
+                                                href={`/sales/${activeSale.id}/edit`}
+                                                className="h-6 px-1.5 rounded bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                            >
+                                                <Edit size={11} />
+                                                <span>تعديل</span>
+                                            </Link>
+                                            <Link
+                                                href="/sales/returns/new"
+                                                className="h-6 px-1.5 rounded bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                            >
+                                                <RotateCcw size={11} />
+                                                <span>مرتجع</span>
+                                            </Link>
+                                        </>
+                                    )}
                                 </div>
-
-                                {activeSale.status === 'CREDIT' && (
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        onClick={() => {
-                                            setPaymentTargetSale(activeSale)
-                                            setPaymentModalOpen(true)
-                                        }}
-                                        className="w-full h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-                                    >
-                                        <CreditCard size={14} />
-                                        <span>تحصيل دفعة آجل</span>
-                                    </Button>
-                                )}
                             </>
                         ) : (
-                            <div className="flex-1 flex items-center justify-center text-xs font-bold text-slate-400 py-8">
-                                اختر فاتورة من القائمة لعرض الإجراءات
+                            <div className="flex-1 flex items-center justify-center text-xs font-bold text-slate-400">
+                                اختر فاتورة من القائمة
                             </div>
                         )}
                     </aside>
                 </div>
 
                 {/* 3. MIDDLE DETAIL ZONE: Selected Invoice Items (تفاصيل الفاتورة — NO Tonnage / NO Ton Price!) */}
-                <section className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-                    <div className="px-3 py-1.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
-                            <Layers size={13} className="text-blue-700" />
+                <section className="flex-1 min-h-[120px] lg:min-h-0 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+                    <div className="shrink-0 px-2.5 py-1 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                        <span className="font-extrabold text-slate-800 flex items-center gap-1">
+                            <Layers size={12} className="text-blue-700" />
                             <span>
                                 تفاصيل الفاتورة{' '}
                                 {activeSale
@@ -994,32 +1017,32 @@ export default function SalesMasterDetailWorkbench() {
                                     setDeliveryTargetSale(activeSale)
                                     setDeliveryModalOpen(true)
                                 }}
-                                className="h-6 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                className="h-5 px-2 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 text-[10px] font-bold flex items-center gap-1 transition-colors"
                             >
-                                <PackageCheck size={12} />
+                                <PackageCheck size={11} />
                                 <span>تأكيد / تصحيح الاستلام</span>
                             </button>
                         )}
                     </div>
 
-                    <div className="overflow-x-auto max-h-[175px]">
-                        <table className="w-full text-right border-collapse text-xs">
-                            <thead className="sticky top-0 bg-slate-100/90 border-b border-slate-200 text-[11px] text-slate-700 font-extrabold">
+                    <div className="flex-1 min-h-0 overflow-auto">
+                        <table className="w-full text-right border-collapse text-[11px]">
+                            <thead className="sticky top-0 bg-slate-100/90 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
                                 <tr>
-                                    <th className="py-1.5 px-2.5 w-10 text-center">#</th>
-                                    <th className="py-1.5 px-2.5 w-36">المخزن (الاستلام)</th>
-                                    <th className="py-1.5 px-2.5">الصنف والمواصفات</th>
-                                    <th className="py-1.5 px-2.5 text-center w-20">الكمية</th>
-                                    <th className="py-1.5 px-2.5 text-left w-28">السعر (ج.س)</th>
-                                    <th className="py-1.5 px-2.5 text-left w-28">الجملة (ج.س)</th>
-                                    <th className="py-1.5 px-2.5 text-center w-28">الاستلام</th>
-                                    <th className="py-1.5 px-2.5 text-center w-24">طباعة إذن</th>
+                                    <th className="py-1 px-2 w-8 text-center">#</th>
+                                    <th className="py-1 px-2 w-32">المخزن (الاستلام)</th>
+                                    <th className="py-1 px-2">الصنف والمواصفات</th>
+                                    <th className="py-1 px-2 text-center w-16">الكمية</th>
+                                    <th className="py-1 px-2 text-left w-24">السعر (ج.س)</th>
+                                    <th className="py-1 px-2 text-left w-24">الجملة (ج.س)</th>
+                                    <th className="py-1 px-2 text-center w-20">الاستلام</th>
+                                    <th className="py-1 px-2 text-center w-20">إذن المخزن</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {!activeSale || !activeSale.items?.length ? (
                                     <tr>
-                                        <td colSpan={8} className="py-5 text-center text-slate-400 text-xs font-bold">
+                                        <td colSpan={8} className="py-4 text-center text-slate-400 text-xs font-bold">
                                             لا توجد أصناف معروضة
                                         </td>
                                     </tr>
@@ -1044,12 +1067,12 @@ export default function SalesMasterDetailWorkbench() {
 
                                         return (
                                             <tr key={item.id} className="hover:bg-slate-50/70">
-                                                <td className="py-1.5 px-2.5 text-center font-mono text-slate-500 font-bold">
+                                                <td className="py-1 px-2 text-center font-mono text-slate-500 font-bold">
                                                     {idx + 1}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                <td className="py-1 px-2 whitespace-nowrap">
                                                     <span
-                                                        className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${
+                                                        className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold ${
                                                             isExternal
                                                                 ? 'bg-amber-50 text-amber-900 border-amber-300'
                                                                 : 'bg-slate-100 text-slate-700 border-slate-200'
@@ -1058,36 +1081,36 @@ export default function SalesMasterDetailWorkbench() {
                                                         {pickupBranchName}
                                                     </span>
                                                 </td>
-                                                <td className="py-1.5 px-2.5 font-bold text-slate-900">
+                                                <td className="py-1 px-2 font-bold text-slate-900">
                                                     {item.product?.name || `صنف #${item.productId}`}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 text-center font-mono font-black text-slate-900">
+                                                <td className="py-1 px-2 text-center font-mono font-black text-slate-900">
                                                     {item.quantity}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 text-left font-mono font-bold text-slate-700 tabular-nums">
+                                                <td className="py-1 px-2 text-left font-mono font-bold text-slate-700 tabular-nums">
                                                     {item.price.toLocaleString('en-US')}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 text-left font-mono font-black text-slate-950 tabular-nums">
+                                                <td className="py-1 px-2 text-left font-mono font-black text-slate-950 tabular-nums">
                                                     {(item.price * item.quantity).toLocaleString('en-US')}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                                                <td className="py-1 px-2 text-center whitespace-nowrap">
                                                     {activeSale.status === 'QUOTATION' ? (
                                                         <span className="text-slate-400">—</span>
                                                     ) : isItemDelivered ? (
-                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                                            <CheckCircle size={11} /> مستلم
+                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
+                                                            <CheckCircle size={10} /> مستلم
                                                         </span>
                                                     ) : deliveredQty > 0 ? (
-                                                        <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-mono">
+                                                        <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded font-mono">
                                                             {deliveredQty}/{item.quantity}
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                                                            <Clock size={11} /> معلق
+                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                                                            <Clock size={10} /> معلق
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="py-1.5 px-2.5 text-center">
+                                                <td className="py-1 px-2 text-center">
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -1096,10 +1119,10 @@ export default function SalesMasterDetailWorkbench() {
                                                                 '_blank'
                                                             )
                                                         }
-                                                        className="h-6 px-2 rounded bg-slate-100 hover:bg-blue-700 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+                                                        className="h-5 px-2 rounded bg-slate-100 hover:bg-blue-700 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
                                                         title={`طباعة إذن استلام خاص بـ ${pickupBranchName}`}
                                                     >
-                                                        <Printer size={11} />
+                                                        <Printer size={10} />
                                                         <span>إذن</span>
                                                     </button>
                                                 </td>
@@ -1112,92 +1135,94 @@ export default function SalesMasterDetailWorkbench() {
                     </div>
                 </section>
 
-                {/* 4. BOTTOM DUAL ZONE: Payment Details (Cash + Bankak ONLY) & Multi-Criteria Search Panel */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
-                    {/* Right: Payment Breakdown (تفاصيل النقدية + تفاصيل بنكك — ZERO Cheques, ZERO حساب الورق) */}
-                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs space-y-2">
+                {/* 4. BOTTOM DUAL ZONE: Payment Details (Cash + Bankak ONLY) & Compact Multi-Criteria Search */}
+                <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-stretch">
+                    {/* Right: Payment Breakdown (تفاصيل النقدية + تفاصيل بنكك) */}
+                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-2 shadow-2xs flex flex-col gap-1.5">
                         {/* Cash & Balance Strip */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
-                            <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-[11px]">
+                            <div className="flex items-center gap-1.5">
                                 <span className="inline-flex items-center gap-1 font-extrabold text-emerald-800">
-                                    <Banknote size={14} />
-                                    تفاصيل النقدية:
+                                    <Banknote size={13} />
+                                    النقدية:
                                 </span>
                                 <span className="font-mono font-black text-slate-900">
                                     {activeCashAmount.toLocaleString('en-US')} ج.س
                                 </span>
                                 {activeSale?.branch?.name && (
-                                    <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                                    <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded">
                                         خزنة {activeSale.branch.name}
                                     </span>
                                 )}
                             </div>
 
                             {activeSale && (activeSale.balanceAmount || 0) > 0 && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
-                                    <Wallet size={12} />
-                                    خصم من الرصيد: {(activeSale.balanceAmount || 0).toLocaleString('en-US')} ج.س
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.2 rounded">
+                                    <Wallet size={11} />
+                                    من الرصيد: {(activeSale.balanceAmount || 0).toLocaleString('en-US')} ج.س
                                 </span>
                             )}
                         </div>
 
                         {/* Bank Transfers Details Table (تفاصيل بنكك) */}
-                        <div className="border border-slate-200 rounded-lg overflow-hidden">
-                            <div className="px-2.5 py-1 bg-blue-50/60 border-b border-blue-200 flex items-center justify-between text-[11px]">
+                        <div className="border border-slate-200 rounded-md overflow-hidden flex-1 flex flex-col">
+                            <div className="px-2 py-0.5 bg-blue-50/70 border-b border-blue-200 flex items-center justify-between text-[10.5px]">
                                 <span className="font-extrabold text-blue-900 flex items-center gap-1">
-                                    <Landmark size={13} />
-                                    تفاصيل التحويلات البنكية (بنكك / البنوك)
+                                    <Landmark size={12} />
+                                    تفاصيل بنكك / البنوك
                                 </span>
                                 <span className="font-mono font-black text-blue-900">
                                     جملة بنكك: {activeBankSum.toLocaleString('en-US')} ج.س
                                 </span>
                             </div>
 
-                            <table className="w-full text-right text-[11px]">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                                        <th className="py-1.5 px-2">رقم الإشعار</th>
-                                        <th className="py-1.5 px-2">التاريخ</th>
-                                        <th className="py-1.5 px-2">البنك</th>
-                                        <th className="py-1.5 px-2">المستفيد / المورد</th>
-                                        <th className="py-1.5 px-2 text-left">المبلغ (ج.س)</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {activeBankRows.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={5} className="py-3 text-center text-slate-400 font-semibold">
-                                                لا توجد تحويلات بنكية على هذه الفاتورة
-                                            </td>
+                            <div className="overflow-auto max-h-[82px]">
+                                <table className="w-full text-right text-[10.5px]">
+                                    <thead>
+                                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                                            <th className="py-1 px-2">الإشعار</th>
+                                            <th className="py-1 px-2">التاريخ</th>
+                                            <th className="py-1 px-2">البنك</th>
+                                            <th className="py-1 px-2">المستفيد</th>
+                                            <th className="py-1 px-2 text-left">المبلغ</th>
                                         </tr>
-                                    ) : (
-                                        activeBankRows.map((row, idx) => (
-                                            <tr key={idx} className="hover:bg-slate-50">
-                                                <td className="py-1.5 px-2 font-mono font-bold text-slate-900" dir="ltr">
-                                                    {row.ref || '—'}
-                                                </td>
-                                                <td className="py-1.5 px-2 font-mono text-slate-600">
-                                                    {row.date ? new Date(row.date).toLocaleDateString('en-GB') : '—'}
-                                                </td>
-                                                <td className="py-1.5 px-2 font-bold text-blue-800">{row.bank}</td>
-                                                <td className="py-1.5 px-2 text-slate-700">{row.recipient || 'حساب الشركة'}</td>
-                                                <td className="py-1.5 px-2 text-left font-mono font-black text-slate-900 tabular-nums">
-                                                    {row.amount.toLocaleString('en-US')}
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {activeBankRows.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={5} className="py-2 text-center text-slate-400 font-semibold">
+                                                    لا توجد تحويلات بنكية على هذه الفاتورة
                                                 </td>
                                             </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
+                                        ) : (
+                                            activeBankRows.map((row, idx) => (
+                                                <tr key={idx} className="hover:bg-slate-50">
+                                                    <td className="py-1 px-2 font-mono font-bold text-slate-900" dir="ltr">
+                                                        {row.ref || '—'}
+                                                    </td>
+                                                    <td className="py-1 px-2 font-mono text-slate-600">
+                                                        {row.date ? new Date(row.date).toLocaleDateString('en-GB') : '—'}
+                                                    </td>
+                                                    <td className="py-1 px-2 font-bold text-blue-800">{row.bank}</td>
+                                                    <td className="py-1 px-2 text-slate-700">{row.recipient || 'حساب الشركة'}</td>
+                                                    <td className="py-1 px-2 text-left font-mono font-black text-slate-900 tabular-nums">
+                                                        {row.amount.toLocaleString('en-US')}
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </section>
 
-                    {/* Left: Multi-Criteria Search Panel (البحث — رقم، زبون/إشعار، تاريخ، مبلغ، نوع السداد) */}
-                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs space-y-2">
+                    {/* Left: Compact Multi-Criteria Search Panel (البحث — Fits in 3 tight rows!) */}
+                    <section className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-2 shadow-2xs space-y-1.5">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-1">
-                            <span className="text-[11px] font-extrabold text-slate-800 flex items-center gap-1">
-                                <Search size={13} className="text-blue-700" />
-                                البحث والتصفية السريعة
+                            <span className="text-[10.5px] font-extrabold text-slate-800 flex items-center gap-1">
+                                <Search size={12} className="text-blue-700" />
+                                البحث والتصفية
                             </span>
                             <div className="flex items-center gap-1">
                                 {(
@@ -1213,7 +1238,7 @@ export default function SalesMasterDetailWorkbench() {
                                         key={p.id}
                                         type="button"
                                         onClick={p.fn}
-                                        className={`h-6 px-2 rounded text-[10px] font-bold transition-colors ${
+                                        className={`h-5 px-2 rounded text-[10px] font-bold transition-colors ${
                                             datePreset === p.id
                                                 ? 'bg-blue-700 text-white'
                                                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1225,91 +1250,90 @@ export default function SalesMasterDetailWorkbench() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-12 gap-2 text-xs">
-                            {/* Invoice Number */}
-                            <div className="col-span-4">
-                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">برقم الفاتورة</label>
+                        <div className="grid grid-cols-12 gap-1.5 text-[11px]">
+                            {/* Row 1: Invoice # + Free Search + Clear */}
+                            <div className="col-span-3">
                                 <input
                                     type="text"
                                     value={invoiceNumQuery}
                                     onChange={e => setInvoiceNumQuery(e.target.value)}
-                                    placeholder="مثال: 1"
-                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-mono font-bold text-xs outline-none"
+                                    placeholder="رقم الفاتورة"
+                                    title="البحث برقم الفاتورة"
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-mono font-bold text-[11px] outline-none"
                                 />
                             </div>
-
-                            {/* Customer / Item / Bank Ref */}
-                            <div className="col-span-8">
-                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                    بالزبون أو الصنف أو رقم إشعار بنكك
-                                </label>
+                            <div className="col-span-7">
                                 <input
                                     type="text"
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
-                                    placeholder="اسم العميل، اسم الماسورة، أو آخر 5 أرقام من الإشعار..."
-                                    className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-bold text-xs outline-none"
+                                    placeholder="بحث بالزبون، الصنف، أو آخر 5 أرقام من إشعار بنكك..."
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 font-bold text-[11px] outline-none"
+                                />
+                            </div>
+                            <div className="col-span-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={resetAllFilters}
+                                    className="w-full h-7 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-0.5"
+                                >
+                                    <X size={12} />
+                                    <span>تنظيف</span>
+                                </Button>
+                            </div>
+
+                            {/* Row 2: Date From / To + Amount Min / Max */}
+                            <div className="col-span-3">
+                                <input
+                                    type="date"
+                                    value={startDate}
+                                    title="من تاريخ"
+                                    onChange={e => {
+                                        setStartDate(e.target.value)
+                                        setDatePreset(e.target.value || endDate ? 'CUSTOM_RANGE' : 'ALL')
+                                    }}
+                                    className="w-full h-7 px-1.5 rounded-md border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[10.5px] font-bold outline-none"
+                                />
+                            </div>
+                            <div className="col-span-3">
+                                <input
+                                    type="date"
+                                    value={endDate}
+                                    title="إلى تاريخ"
+                                    onChange={e => {
+                                        setEndDate(e.target.value)
+                                        setDatePreset(startDate || e.target.value ? 'CUSTOM_RANGE' : 'ALL')
+                                    }}
+                                    className="w-full h-7 px-1.5 rounded-md border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[10.5px] font-bold outline-none"
+                                />
+                            </div>
+                            <div className="col-span-3">
+                                <input
+                                    type="number"
+                                    value={minAmount}
+                                    onChange={e => setMinAmount(e.target.value)}
+                                    placeholder="مبلغ من"
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[10.5px] font-bold outline-none"
+                                />
+                            </div>
+                            <div className="col-span-3">
+                                <input
+                                    type="number"
+                                    value={maxAmount}
+                                    onChange={e => setMaxAmount(e.target.value)}
+                                    placeholder="إلى مبلغ"
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[10.5px] font-bold outline-none"
                                 />
                             </div>
 
-                            {/* Date From / To */}
-                            <div className="col-span-6 grid grid-cols-2 gap-1.5">
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">من تاريخ</label>
-                                    <input
-                                        type="date"
-                                        value={startDate}
-                                        onChange={e => {
-                                            setStartDate(e.target.value)
-                                            setDatePreset(e.target.value || endDate ? 'CUSTOM_RANGE' : 'ALL')
-                                        }}
-                                        className="w-full h-8 px-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">إلى تاريخ</label>
-                                    <input
-                                        type="date"
-                                        value={endDate}
-                                        onChange={e => {
-                                            setEndDate(e.target.value)
-                                            setDatePreset(startDate || e.target.value ? 'CUSTOM_RANGE' : 'ALL')
-                                        }}
-                                        className="w-full h-8 px-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Amount Min / Max */}
-                            <div className="col-span-6 grid grid-cols-2 gap-1.5">
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">مبلغ من</label>
-                                    <input
-                                        type="number"
-                                        value={minAmount}
-                                        onChange={e => setMinAmount(e.target.value)}
-                                        placeholder="0"
-                                        className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">إلى مبلغ</label>
-                                    <input
-                                        type="number"
-                                        value={maxAmount}
-                                        onChange={e => setMaxAmount(e.target.value)}
-                                        placeholder="—"
-                                        className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white font-mono text-[11px] font-bold outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Payment Method + Delivery Filter + Clear */}
-                            <div className="col-span-5">
+                            {/* Row 3: Payment Method + Delivery Filter */}
+                            <div className="col-span-6">
                                 <select
                                     value={paymentMethodFilter}
                                     onChange={e => setPaymentMethodFilter(e.target.value)}
-                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-bold text-[11px] text-slate-800 outline-none"
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 font-bold text-[10.5px] text-slate-800 outline-none"
                                 >
                                     <option value="ALL">كل طرق السداد</option>
                                     <option value="CASH">نقداً (كاش)</option>
@@ -1319,31 +1343,17 @@ export default function SalesMasterDetailWorkbench() {
                                     <option value="CREDIT">آجل / متبقي</option>
                                 </select>
                             </div>
-
-                            <div className="col-span-4">
+                            <div className="col-span-6">
                                 <select
                                     value={deliveryTab}
                                     onChange={e => setDeliveryTab(e.target.value as any)}
-                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-bold text-[11px] text-slate-800 outline-none"
+                                    className="w-full h-7 px-2 rounded-md border border-slate-300 bg-slate-50 font-bold text-[10.5px] text-slate-800 outline-none"
                                 >
                                     <option value="ALL">كل حالات الاستلام</option>
                                     <option value="PENDING">بانتظار الاستلام</option>
                                     <option value="PARTIAL">استلام جزئي</option>
                                     <option value="DELIVERED">تم الاستلام</option>
                                 </select>
-                            </div>
-
-                            <div className="col-span-3">
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={resetAllFilters}
-                                    className="w-full h-8 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1"
-                                >
-                                    <X size={13} />
-                                    <span>تنظيف</span>
-                                </Button>
                             </div>
                         </div>
                     </section>
