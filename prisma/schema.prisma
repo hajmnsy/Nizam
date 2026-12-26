@@ -635,7 +635,7 @@ model TruckTrip {
   arrivedAt           DateTime?
   unloadedAt          DateTime?
   notes               String?        @db.Text
-  branchId            Int            @default(4)
+  branchId            Int            @default(1)
   branch              Branch         @relation("TruckOwnerBranch", fields: [branchId], references: [id])
   createdById         Int?
   createdByName       String?
@@ -668,7 +668,7 @@ model TruckPayment {
   expenseId       Int?
   paidByUserId    Int?
   paidByUserName  String?
-  branchId        Int       @default(4)
+  branchId        Int       @default(1)
   createdAt       DateTime  @default(now())
 
   @@index([tripId, paidAt(sort: Desc)])
@@ -686,9 +686,9 @@ model GoodsReceipt {
   supplierId           Int?
   supplierRel          Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   supplierName         String?
-  warehouseBranchId    Int                @default(4)
+  warehouseBranchId    Int                @default(1)
   warehouseBranch      Branch             @relation("GoodsReceiptWarehouseBranch", fields: [warehouseBranchId], references: [id])
-  branchId             Int                @default(4)
+  branchId             Int                @default(1)
   branch               Branch             @relation("GoodsReceiptOwnerBranch", fields: [branchId], references: [id])
   truckPlate           String?
   driverName           String?
@@ -799,7 +799,7 @@ model Cheque {
   customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   supplierId    Int?
   supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  branchId      Int       @default(4)
+  branchId      Int       @default(1)
   branch        Branch    @relation(fields: [branchId], references: [id])
   createdById   Int?
   createdByName String?
@@ -815,7 +815,7 @@ model StocktakeSession {
   id               Int             @id @default(autoincrement())
   sessionNumber    Int
   title            String?
-  branchId         Int             @default(4)
+  branchId         Int             @default(1)
   branch           Branch          @relation(fields: [branchId], references: [id])
   status           String          @default("DRAFT")
   totalItems       Int             @default(0)
