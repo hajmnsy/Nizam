@@ -214,6 +214,7 @@ export default function SalesMasterDetailWorkbench() {
     const [deliveryModalOpen, setDeliveryModalOpen] = useState(false)
     const [deliveryTargetSale, setDeliveryTargetSale] = useState<Sale | null>(null)
     const [deletingId, setDeletingId] = useState<number | null>(null)
+    const [quickDeliverBusy, setQuickDeliverBusy] = useState<string | null>(null)
 
     useEffect(() => {
         Promise.all([
@@ -467,6 +468,60 @@ export default function SalesMasterDetailWorkbench() {
         if (!activeSale || activeSale.status === 'QUOTATION') return 0
         return activeSale.status === 'PAID' ? activeSale.total : activeSale.paidAmount || 0
     }, [activeSale])
+
+    const handleQuickDeliveryAll = async (sale: Sale, markDelivered: boolean) => {
+        if (!sale || sale.status === 'QUOTATION' || !sale.items?.length) return
+        setQuickDeliverBusy(`all-${sale.id}`)
+        try {
+            const res = await fetch(`/api/sales/${sale.id}/delivery`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    items: sale.items.map(it => ({
+                        id: it.id,
+                        deliveredQuantity: markDelivered ? it.quantity : 0
+                    }))
+                })
+            })
+            const updated = await res.json().catch(() => null)
+            if (res.ok && updated) {
+                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updated } : s)))
+            } else {
+                alert(updated?.error || 'تعذر تحديث حالة الاستلام')
+            }
+        } finally {
+            setQuickDeliverBusy(null)
+        }
+    }
+
+    const handleQuickToggleItemDelivery = async (sale: Sale, itemId: number, markDelivered: boolean) => {
+        if (!sale || sale.status === 'QUOTATION' || !sale.items?.length) return
+        setQuickDeliverBusy(`item-${itemId}`)
+        try {
+            const res = await fetch(`/api/sales/${sale.id}/delivery`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    items: sale.items.map(it => {
+                        const currentDelivered =
+                            sale.deliveryStatus === 'DELIVERED' ? it.quantity : it.deliveredQuantity || 0
+                        return {
+                            id: it.id,
+                            deliveredQuantity: it.id === itemId ? (markDelivered ? it.quantity : 0) : currentDelivered
+                        }
+                    })
+                })
+            })
+            const updated = await res.json().catch(() => null)
+            if (res.ok && updated) {
+                setSales(prev => prev.map(s => (s.id === sale.id ? { ...s, ...updated } : s)))
+            } else {
+                alert(updated?.error || 'تعذر تحديث استلام الصنف')
+            }
+        } finally {
+            setQuickDeliverBusy(null)
+        }
+    }
 
     const handleDeleteSale = async (sale: Sale) => {
         if (!confirm(`هل أنت متأكد من حذف الفاتورة #${sale.invoiceNumber || sale.id} للعميل (${sale.customer}) وإعادة كمياتها للمخزن؟`)) {
@@ -891,27 +946,16 @@ export default function SalesMasterDetailWorkbench() {
                                     </div>
                                 </div>
 
-                                {/* Compact Quick Action Buttons Grid (Fits cleanly inside 1366x768!) */}
+                                {/* Compact Quick Action Buttons Grid (No Half-A4; Easy Delivery Correction right here!) */}
                                 <div className="grid grid-cols-2 gap-1">
                                     <Button
                                         type="button"
                                         size="sm"
-                                        onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a4`, '_blank')}
+                                        onClick={() => window.open(`/sales/${activeSale.id}?print=1`, '_blank')}
                                         className="h-6 px-1.5 rounded bg-blue-700 hover:bg-blue-800 text-white text-[10.5px] font-bold flex items-center justify-center gap-1"
                                     >
                                         <Printer size={11} />
                                         <span>طباعة A4</span>
-                                    </Button>
-
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => window.open(`/sales/${activeSale.id}?print=1&size=a5`, '_blank')}
-                                        className="h-6 px-1.5 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300 text-[10.5px] font-bold flex items-center justify-center gap-1"
-                                    >
-                                        <Printer size={11} />
-                                        <span>نصف A4</span>
                                     </Button>
 
                                     <Button
@@ -924,6 +968,34 @@ export default function SalesMasterDetailWorkbench() {
                                         <PackageCheck size={11} />
                                         <span>إذن استلام</span>
                                     </Button>
+
+                                    {activeSale.status !== 'QUOTATION' ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                setDeliveryTargetSale(activeSale)
+                                                setDeliveryModalOpen(true)
+                                            }}
+                                            className={`h-6 px-1.5 rounded text-[10.5px] font-bold flex items-center justify-center gap-1 ${
+                                                activeSale.deliveryStatus === 'DELIVERED'
+                                                    ? 'bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border-emerald-300'
+                                                    : 'bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border-blue-300'
+                                            }`}
+                                        >
+                                            <CheckCircle size={11} />
+                                            <span>تصحيح الاستلام</span>
+                                        </Button>
+                                    ) : (
+                                        <Link
+                                            href={`/sales/${activeSale.id}`}
+                                            className="h-6 px-1.5 rounded bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-300 text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors"
+                                        >
+                                            <Eye size={11} />
+                                            <span>اعتماد العرض</span>
+                                        </Link>
+                                    )}
 
                                     <Link
                                         href={
@@ -1011,17 +1083,46 @@ export default function SalesMasterDetailWorkbench() {
                             </span>
                         </span>
                         {activeSale && activeSale.status !== 'QUOTATION' && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setDeliveryTargetSale(activeSale)
-                                    setDeliveryModalOpen(true)
-                                }}
-                                className="h-5 px-2 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 text-[10px] font-bold flex items-center gap-1 transition-colors"
-                            >
-                                <PackageCheck size={11} />
-                                <span>تأكيد / تصحيح الاستلام</span>
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled={quickDeliverBusy === `all-${activeSale.id}`}
+                                    onClick={() =>
+                                        handleQuickDeliveryAll(activeSale, activeSale.deliveryStatus !== 'DELIVERED')
+                                    }
+                                    className={`h-5 px-2.5 rounded text-[10px] font-extrabold flex items-center gap-1 transition-colors ${
+                                        activeSale.deliveryStatus === 'DELIVERED'
+                                            ? 'bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-900 border border-slate-300'
+                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                    }`}
+                                    title={
+                                        activeSale.deliveryStatus === 'DELIVERED'
+                                            ? 'إعادة تعيين الاستلام إلى معلق بضغطة واحدة'
+                                            : 'تأكيد استلام جميع أصناف الفاتورة بضغطة واحدة'
+                                    }
+                                >
+                                    <CheckCircle size={11} />
+                                    <span>
+                                        {quickDeliverBusy === `all-${activeSale.id}`
+                                            ? 'جاري الحفظ...'
+                                            : activeSale.deliveryStatus === 'DELIVERED'
+                                            ? 'إلغاء تسليم الكل'
+                                            : 'تسليم الكل بضغطة'}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDeliveryTargetSale(activeSale)
+                                        setDeliveryModalOpen(true)
+                                    }}
+                                    className="h-5 px-2 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border border-blue-300 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                                    title="تصحيح جزئي أو تغيير مخزن الاستلام"
+                                >
+                                    <PackageCheck size={11} />
+                                    <span>تصحيح / تغيير مخزن</span>
+                                </button>
+                            </div>
                         )}
                     </div>
 
@@ -1035,14 +1136,13 @@ export default function SalesMasterDetailWorkbench() {
                                     <th className="py-1 px-2 text-center w-16">الكمية</th>
                                     <th className="py-1 px-2 text-left w-24">السعر (ج.س)</th>
                                     <th className="py-1 px-2 text-left w-24">الجملة (ج.س)</th>
-                                    <th className="py-1 px-2 text-center w-20">الاستلام</th>
-                                    <th className="py-1 px-2 text-center w-20">إذن المخزن</th>
+                                    <th className="py-1 px-2 text-center w-28">الاستلام (ضغطة)</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {!activeSale || !activeSale.items?.length ? (
                                     <tr>
-                                        <td colSpan={8} className="py-4 text-center text-slate-400 text-xs font-bold">
+                                        <td colSpan={7} className="py-4 text-center text-slate-400 text-xs font-bold">
                                             لا توجد أصناف معروضة
                                         </td>
                                     </tr>
@@ -1064,6 +1164,7 @@ export default function SalesMasterDetailWorkbench() {
                                                 ? item.quantity
                                                 : item.deliveredQuantity || 0
                                         const isItemDelivered = deliveredQty >= item.quantity
+                                        const itemBusy = quickDeliverBusy === `item-${item.id}`
 
                                         return (
                                             <tr key={item.id} className="hover:bg-slate-50/70">
@@ -1096,35 +1197,45 @@ export default function SalesMasterDetailWorkbench() {
                                                 <td className="py-1 px-2 text-center whitespace-nowrap">
                                                     {activeSale.status === 'QUOTATION' ? (
                                                         <span className="text-slate-400">—</span>
-                                                    ) : isItemDelivered ? (
-                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                                                            <CheckCircle size={10} /> مستلم
-                                                        </span>
-                                                    ) : deliveredQty > 0 ? (
-                                                        <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded font-mono">
-                                                            {deliveredQty}/{item.quantity}
-                                                        </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
-                                                            <Clock size={10} /> معلق
-                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            disabled={itemBusy}
+                                                            onClick={() =>
+                                                                handleQuickToggleItemDelivery(
+                                                                    activeSale,
+                                                                    item.id,
+                                                                    !isItemDelivered
+                                                                )
+                                                            }
+                                                            className={`px-2 py-0.5 rounded border text-[10px] font-bold inline-flex items-center gap-1 transition-colors ${
+                                                                isItemDelivered
+                                                                    ? 'bg-emerald-50 hover:bg-amber-50 text-emerald-800 hover:text-amber-900 border-emerald-300'
+                                                                    : deliveredQty > 0
+                                                                    ? 'bg-blue-50 hover:bg-emerald-600 text-blue-800 hover:text-white border-blue-300 font-mono'
+                                                                    : 'bg-amber-50 hover:bg-emerald-600 text-amber-900 hover:text-white border-amber-300'
+                                                            }`}
+                                                            title={
+                                                                isItemDelivered
+                                                                    ? 'اضغط لإعادة الصنف إلى معلق'
+                                                                    : 'اضغط لتأكيد استلام الصنف فوراً'
+                                                            }
+                                                        >
+                                                            {isItemDelivered ? (
+                                                                <>
+                                                                    <CheckCircle size={10} />
+                                                                    <span>{itemBusy ? '...' : 'مستلم ✓'}</span>
+                                                                </>
+                                                            ) : deliveredQty > 0 ? (
+                                                                <span>{itemBusy ? '...' : `${deliveredQty}/${item.quantity}`}</span>
+                                                            ) : (
+                                                                <>
+                                                                    <Clock size={10} />
+                                                                    <span>{itemBusy ? '...' : 'معلق — اضغط للتسليم'}</span>
+                                                                </>
+                                                            )}
+                                                        </button>
                                                     )}
-                                                </td>
-                                                <td className="py-1 px-2 text-center">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            window.open(
-                                                                `/sales/${activeSale.id}?mode=delivery&branch=${pickupBranchId}&print=1`,
-                                                                '_blank'
-                                                            )
-                                                        }
-                                                        className="h-5 px-2 rounded bg-slate-100 hover:bg-blue-700 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
-                                                        title={`طباعة إذن استلام خاص بـ ${pickupBranchName}`}
-                                                    >
-                                                        <Printer size={10} />
-                                                        <span>إذن</span>
-                                                    </button>
                                                 </td>
                                             </tr>
                                         )

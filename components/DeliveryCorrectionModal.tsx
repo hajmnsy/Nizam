@@ -98,7 +98,7 @@ export default function DeliveryCorrectionModal({
         }
 
         const isFullyDelivered = sale.deliveryStatus === 'DELIVERED'
-        const fallbackBranchId = sale.dispatchBranchId || sale.branchId || 4
+        const fallbackBranchId = sale.dispatchBranchId || sale.branchId || 1
 
         if (Array.isArray(sale.items) && sale.items.length > 0) {
             setItemStates(
