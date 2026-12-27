@@ -516,6 +516,11 @@ export default function SuperAdminPage() {
                                                                         FD32
                                                                     </span>
                                                                 )}
+                                                                {t.enabledModules?.manufacturing && (
+                                                                    <span dir="ltr" className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200/70 text-[9px] font-mono font-bold">
+                                                                        PP/BOM
+                                                                    </span>
+                                                                )}
                                                                 {t.enabledModules?.logistics && (
                                                                     <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9px] font-bold">
                                                                         لوجستيات

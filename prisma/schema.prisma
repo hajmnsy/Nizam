@@ -50,6 +50,8 @@ model Tenant {
   employeeLoans        EmployeeLoan[]
   employeeCustodies    EmployeeCustody[]
   approvalRequests     ApprovalRequest[]
+  billsOfMaterials     BillOfMaterials[]
+  productionOrders     ProductionOrder[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -113,6 +115,10 @@ model Product {
   transferSourceItems StockTransferItem[] @relation("TransferSourceProduct")
   transferTargetItems StockTransferItem[] @relation("TransferTargetProduct")
   stocktakeItems      StocktakeItem[]
+  bomOutputs          BillOfMaterials[]   @relation("BomOutputProduct")
+  bomRawUsages        BomItem[]           @relation("BomRawProduct")
+  productionOutputs   ProductionOrder[]   @relation("ProdOrderOutputProduct")
+  productionRawUsages ProductionOrderMaterial[] @relation("ProdOrderRawProduct")
   branchId            Int                 @default(1)
   branch           Branch           @relation(fields: [branchId], references: [id])
 
@@ -686,6 +692,8 @@ model Branch {
   employeeLoans            EmployeeLoan[]
   employeeCustodies        EmployeeCustody[]
   approvalRequests         ApprovalRequest[]
+  billsOfMaterials         BillOfMaterials[]
+  productionOrders         ProductionOrder[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1230,4 +1238,103 @@ model ApprovalRequest {
   @@unique([tenantId, requestNumber])
   @@index([tenantId, status, createdAt(sort: Desc)])
   @@index([branchId, status])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP PP MANUFACTURING (BOM & Production Orders)
+// ============================================================================
+
+model BillOfMaterials {
+  id                   Int               @id @default(autoincrement())
+  tenantId             Int               @default(1)
+  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId             Int               @default(1)
+  branch               Branch            @relation(fields: [branchId], references: [id])
+  code                 String
+  name                 String
+  outputProductId      Int
+  outputProduct        Product           @relation("BomOutputProduct", fields: [outputProductId], references: [id])
+  outputQuantity       Float             @default(1)
+  expectedScrapPct     Float             @default(2)
+  laborCostPerBatch    Float             @default(0)
+  overheadCostPerBatch Float             @default(0)
+  notes                String?           @db.Text
+  isActive             Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  items                BomItem[]
+  orders               ProductionOrder[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, branchId])
+  @@index([outputProductId])
+}
+
+model BomItem {
+  id               Int             @id @default(autoincrement())
+  bomId            Int
+  bom              BillOfMaterials @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  rawProductId     Int
+  rawProduct       Product         @relation("BomRawProduct", fields: [rawProductId], references: [id])
+  quantityPerBatch Float
+  notes            String?
+
+  @@index([bomId])
+  @@index([rawProductId])
+}
+
+model ProductionOrder {
+  id                  Int                       @id @default(autoincrement())
+  tenantId            Int                       @default(1)
+  tenant              Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId            Int                       @default(1)
+  branch              Branch                    @relation(fields: [branchId], references: [id])
+  orderNumber         Int
+  bomId               Int?
+  bom                 BillOfMaterials?          @relation(fields: [bomId], references: [id], onDelete: SetNull)
+  outputProductId     Int
+  outputProduct       Product                   @relation("ProdOrderOutputProduct", fields: [outputProductId], references: [id])
+  outputProductName   String
+  plannedQuantity     Int
+  producedQuantity    Int                       @default(0)
+  scrapQuantity       Int                       @default(0)
+  scrapValue          Float                     @default(0)
+  rawMaterialsCost    Float                     @default(0)
+  laborCost           Float                     @default(0)
+  overheadCost        Float                     @default(0)
+  totalProductionCost Float                     @default(0)
+  unitCost            Float                     @default(0)
+  status              String                    @default("PLANNED") // PLANNED | IN_PROGRESS | COMPLETED | CANCELLED
+  workCenter          String?
+  supervisorName      String?
+  plannedDate         DateTime                  @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  notes               String?                   @db.Text
+  createdById         Int?
+  createdByName       String?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  materials           ProductionOrderMaterial[]
+
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@index([branchId, status])
+  @@index([outputProductId])
+}
+
+model ProductionOrderMaterial {
+  id              Int             @id @default(autoincrement())
+  orderId         Int
+  order           ProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rawProductId    Int
+  rawProduct      Product         @relation("ProdOrderRawProduct", fields: [rawProductId], references: [id])
+  rawProductName  String
+  plannedQuantity Float
+  actualQuantity  Float           @default(0)
+  unitCost        Float           @default(0)
+  totalCost       Float           @default(0)
+
+  @@index([orderId])
+  @@index([rawProductId])
 }

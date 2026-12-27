@@ -68,7 +68,7 @@ export default function InvoiceBarcode({
         if (typeof window !== 'undefined' && window.location?.origin) {
             return `${window.location.origin}/warehouse?scan=${encodeURIComponent(code)}`
         }
-        return `https://nizam-v2.vercel.app/warehouse?scan=${encodeURIComponent(code)}`
+        return `https://nizam-saas.vercel.app/warehouse?scan=${encodeURIComponent(code)}`
     }, [code])
 
     useEffect(() => {

@@ -27,6 +27,7 @@ import {
     ShieldAlert,
     Shield,
     BookOpen,
+    Cog,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -65,7 +66,8 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'الموردين والمصانع', path: '/suppliers', icon: Factory, hideForWarehouse: true },
             { name: 'فواتير المشتريات', path: '/purchases', icon: ShoppingBag, hideForWarehouse: true },
             { name: 'العربات واللوجستيات', path: '/logistics', icon: Truck, moduleKey: 'logistics' },
-            { name: 'فواتير الاستلام', path: '/goods-receipts', icon: ClipboardCheck, moduleKey: 'goodsReceipts' }
+            { name: 'فواتير الاستلام', path: '/goods-receipts', icon: ClipboardCheck, moduleKey: 'goodsReceipts' },
+            { name: 'التصنيع وأوامر الإنتاج (PP)', path: '/manufacturing', icon: Cog, moduleKey: 'manufacturing' }
         ]
     },
     {

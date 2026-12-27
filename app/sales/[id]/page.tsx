@@ -15,6 +15,8 @@ import { useParams, useRouter } from 'next/navigation'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import CreditPaymentModal from '@/components/CreditPaymentModal'
 import InvoiceBarcode from '@/components/InvoiceBarcode'
+import ZatcaQrBadge from '@/components/ZatcaQrBadge'
+import { useTenant } from '@/components/TenantProvider'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
 
 function numberToArabicWords(number: number): string {
@@ -290,8 +292,10 @@ type InvoiceViewMode = 'INVOICE' | 'DELIVERY' | 'QUOTATION'
 export default function InvoiceDetails() {
     const params = useParams()
     const router = useRouter()
+    const { tenant } = useTenant()
     const [sale, setSale] = useState<Sale | null>(null)
     const [settings, setSettings] = useState<any>(null)
+    const [showZatcaQr, setShowZatcaQr] = useState(true)
     const [loading, setLoading] = useState(true)
     const [converting, setConverting] = useState(false)
     const [showPaymentModal, setShowPaymentModal] = useState(false)
@@ -655,8 +659,12 @@ export default function InvoiceDetails() {
             ? sale.items.filter(it => String(getItemPickupBranchId(it)) === deliveryBranchFilter)
             : sale.items
 
-    const invoiceBrandName = settings?.companyName || 'نظام إدارة الأعمال'
-    const invoiceLogoUrl = settings?.logoUrl || null
+    const invoiceBrandName = tenant?.name || settings?.companyName || 'نظام إدارة الأعمال'
+    const invoiceLogoUrl = tenant?.logoUrl || settings?.logoUrl || null
+    const invoiceTaxNumber = tenant?.taxNumber || ''
+    const vatRatePct = Number(settings?.vatRate || 0)
+    const vatAmountCalc = vatRatePct > 0 ? Math.round(((sale.total * vatRatePct) / (100 + vatRatePct)) * 100) / 100 : 0
+    const hasZatcaConfig = Boolean(invoiceTaxNumber || vatRatePct > 0)
     const invoiceUrl = typeof window !== 'undefined' ? `${window.location.origin}/sales/${sale.id}` : `https://nizam-saas.vercel.app/sales/${sale.id}`;
     const customerPhone = sale.customerRel?.phone ? sale.customerRel.phone.replace(/[^0-9]/g, '') : '';
     const whatsappPhone = customerPhone ? (customerPhone.startsWith('0') ? `249${customerPhone.substring(1)}` : customerPhone) : '';
@@ -665,17 +673,17 @@ export default function InvoiceDetails() {
         .map(it => `• ${it.product?.name} (${it.quantity}) ⬅️ الاستلام: *${getItemPickupBranchName(it)}*`)
         .join('\n')
 
-    const whatsappMessage = `*${invoiceBrandName}*
+    const whatsappMessage = `*${invoiceBrandName}*${invoiceTaxNumber ? `\nالرقم الضريبي: ${invoiceTaxNumber}` : ''}
 *${viewMode === 'DELIVERY' ? 'إذن استلام مخزن' : viewMode === 'QUOTATION' ? 'عرض سعر' : 'فاتورة مبيعات'}* رقم #${sale.invoiceNumber || sale.id}
 الفرع: ${branchDisplayName}
 العميل: ${sale.customer || 'عميل نقدي'}
 التاريخ: ${new Date(sale.createdAt).toLocaleDateString('ar-SD')}
 *الأصناف ومواقع الاستلام:*
 ${itemsPickupSummaryLines}
-${totalWeightKg > 0 ? `وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}
+${totalWeightKg > 0 ? `وزن البضاعة: ${totalWeightTons >= 1 ? `${totalWeightTons.toFixed(2)} طن ` : ''}(${totalWeightKg.toLocaleString()} كجم)\n` : ''}الإجمالي: ${sale.total.toLocaleString()} ${currencySymbol}${vatAmountCalc > 0 ? `\nضريبة القيمة المضافة (${vatRatePct}%): ${vatAmountCalc.toLocaleString()} ${currencySymbol}` : ''}
 ${paidSDG > 0 ? `المدفوع: ${paidSDG.toLocaleString()} ${currencySymbol}\n` : ''}${remainingSDG > 0 ? `المتبقي: ${remainingSDG.toLocaleString()} ${currencySymbol}\n` : ''}رابط الفاتورة:
 ${invoiceUrl}
-شكراً لتعاملكم معنا.`;
+${tenant?.invoiceFooter || 'شكراً لتعاملكم معنا.'}`;
 
     const whatsappHref = whatsappPhone 
         ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(whatsappMessage)}`
@@ -823,6 +831,22 @@ ${invoiceUrl}
                             <Trash2 size={15} />
                             {deleting ? 'جاري الحذف...' : 'حذف'}
                         </Button>
+
+                        {viewMode === 'INVOICE' && sale.status !== 'QUOTATION' && (
+                            <button
+                                type="button"
+                                onClick={() => setShowZatcaQr(prev => !prev)}
+                                className={`px-2.5 py-2 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                                    showZatcaQr
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                                }`}
+                                title="إظهار أو إخفاء رمز الفوترة الإلكترونية ZATCA Phase 1 TLV"
+                            >
+                                <ShieldCheck size={14} />
+                                <span>ZATCA QR</span>
+                            </button>
+                        )}
 
                         <a
                             href={whatsappHref}
@@ -1251,11 +1275,21 @@ ${invoiceUrl}
                             )}
                         </div>
 
-                        {/* Unique Scannable Delivery Barcode (QR + Code128) for Warehouse Verification */}
+                        {/* Unique Scannable Delivery Barcode + ZATCA Phase-1 E-Invoice QR */}
                         {sale.status !== 'QUOTATION' && (
-                            <div className="shrink-0 flex items-center justify-center sm:justify-end">
+                            <div className="shrink-0 flex flex-wrap items-center justify-center sm:justify-end gap-2">
+                                {viewMode === 'INVOICE' && showZatcaQr && (hasZatcaConfig || true) && (
+                                    <ZatcaQrBadge
+                                        sellerName={invoiceBrandName}
+                                        vatNumber={invoiceTaxNumber || '300000000000003'}
+                                        timestamp={sale.createdAt}
+                                        invoiceTotal={sale.total}
+                                        vatTotal={vatAmountCalc}
+                                        compact
+                                    />
+                                )}
                                 <InvoiceBarcode
-                                    code={sale.deliveryCode || `SMF-B${sale.branchId || 4}-I${sale.invoiceNumber || sale.id}`}
+                                    code={sale.deliveryCode || `MZ-B${sale.branchId || 1}-I${sale.invoiceNumber || sale.id}`}
                                     saleId={sale.id}
                                     compact
                                 />

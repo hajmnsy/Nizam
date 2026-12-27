@@ -108,7 +108,8 @@ export default function SettingsPage() {
         weighbridge: true,
         bankReceipts: true,
         accounting: true,
-        approvals: true
+        approvals: true,
+        manufacturing: true
     })
 
     // Tab 3: New / Edit Branch

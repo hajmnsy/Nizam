@@ -196,6 +196,11 @@ export default function BillingPage() {
                                                     الاعتمادات وسقف الائتمان FD32
                                                 </span>
                                             )}
+                                            {tenant.enabledModules?.manufacturing && (
+                                                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold">
+                                                    التصنيع وأوامر الإنتاج PP/BOM
+                                                </span>
+                                            )}
                                             {tenant.enabledModules?.logistics && (
                                                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
                                                     العربات والوارد والإسكراب
@@ -317,6 +322,11 @@ export default function BillingPage() {
                                                     {plan.entitledModules?.accounting && (
                                                         <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-bold">
                                                             FI/CO
+                                                        </span>
+                                                    )}
+                                                    {plan.entitledModules?.manufacturing && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/70 text-[10px] font-bold">
+                                                            PP/BOM
                                                         </span>
                                                     )}
                                                     {plan.entitledModules?.logistics && (

@@ -192,6 +192,7 @@ export interface CreateJournalEntryInput {
         | 'SUPPLIER_DEPOSIT'
         | 'EMPLOYEE_LOAN'
         | 'EMPLOYEE_LOAN_REPAYMENT'
+        | 'PRODUCTION_ORDER'
         | 'OPENING_BALANCE'
         | 'REVERSAL'
     sourceId?: number | null
@@ -758,6 +759,96 @@ export async function postEmployeeLoanRepaymentJournal(repaymentId: number, opti
     }
 }
 
+export async function postProductionOrderJournal(
+    orderId: number,
+    options?: { skipPeriodCheck?: boolean; upsert?: boolean }
+) {
+    try {
+        const order = await prisma.productionOrder.findUnique({
+            where: { id: orderId },
+            include: { branch: true, outputProduct: true }
+        })
+        if (!order || order.status !== 'COMPLETED' || !order.branch) return null
+
+        const rawCost = round2(Math.max(0, order.rawMaterialsCost || 0))
+        const laborCost = round2(Math.max(0, order.laborCost || 0))
+        const overheadCost = round2(Math.max(0, order.overheadCost || 0))
+        const totalCost = round2(rawCost + laborCost + overheadCost)
+        if (totalCost <= 0.01) return null
+
+        const scrapVal = round2(Math.min(totalCost, Math.max(0, order.scrapValue || 0)))
+        const goodVal = round2(totalCost - scrapVal)
+        const orderRef = `#MO-${String(order.orderNumber).padStart(4, '0')}`
+        const cc = order.workCenter ? `${order.branch.name} — ${order.workCenter}` : order.branch.name
+
+        const lines: JournalLineInput[] = []
+        if (goodVal > 0.01) {
+            lines.push({
+                accountCode: '1150',
+                debit: goodVal,
+                memo: `استلام منتج تام (${order.outputProductName} × ${order.producedQuantity}) — ${orderRef}`,
+                costCenter: cc,
+                branchId: order.branchId
+            })
+        }
+        if (scrapVal > 0.01) {
+            lines.push({
+                accountCode: '1150',
+                debit: scrapVal,
+                memo: `إسكراب وهالك إنتاج قابل للبيع (${order.scrapQuantity}) — ${orderRef}`,
+                costCenter: cc,
+                branchId: order.branchId
+            })
+        }
+        if (rawCost > 0.01) {
+            lines.push({
+                accountCode: '1150',
+                credit: rawCost,
+                memo: `صرف خامات ومواد لأمر الإنتاج ${orderRef}`,
+                costCenter: cc,
+                branchId: order.branchId
+            })
+        }
+        if (laborCost > 0.01) {
+            lines.push({
+                accountCode: '5210',
+                credit: laborCost,
+                memo: `أجور تصنيع مباشرة محمّلة على تكلفة الإنتاج ${orderRef}`,
+                costCenter: cc,
+                branchId: order.branchId
+            })
+        }
+        if (overheadCost > 0.01) {
+            lines.push({
+                accountCode: '5240',
+                credit: overheadCost,
+                memo: `تكاليف تشغيل ومصنع محمّلة على تكلفة الإنتاج ${orderRef}`,
+                costCenter: cc,
+                branchId: order.branchId
+            })
+        }
+
+        if (lines.length < 2) return null
+
+        return await createBalancedJournalEntry({
+            tenantId: order.tenantId,
+            entryDate: order.completedAt || order.updatedAt || new Date(),
+            sourceType: 'PRODUCTION_ORDER',
+            sourceId: order.id,
+            sourceRef: `أمر إنتاج ${orderRef}`,
+            description: `قيد تكلفة وإغلاق أمر إنتاج ${orderRef} — ${order.outputProductName} (كمية: ${order.producedQuantity}${order.scrapQuantity > 0 ? `، هالك: ${order.scrapQuantity}` : ''})`,
+            branchId: order.branchId,
+            createdById: order.createdById,
+            createdByName: order.createdByName || 'إدارة التصنيع',
+            lines,
+            skipPeriodCheck: options?.skipPeriodCheck,
+            upsert: options?.upsert
+        })
+    } catch {
+        return null
+    }
+}
+
 export async function syncAllHistoricalJournals(tenantId: number, tenantBranchIds: number[]) {
     await ensureChartOfAccounts(tenantId)
 
@@ -777,11 +868,12 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
         supplierDepositsPosted: 0,
         employeeLoansPosted: 0,
         employeeLoanRepaymentsPosted: 0,
+        productionOrdersPosted: 0,
         totalCreated: 0
     }
 
     const branchScope = { branchId: { in: tenantBranchIds } }
-    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps] =
+    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps, prodOrders] =
         await Promise.all([
             prisma.sale.findMany({ where: { ...branchScope, status: { not: 'QUOTATION' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
             prisma.payment.findMany({ where: { sale: branchScope }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
@@ -791,7 +883,8 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
             prisma.customerDeposit.findMany({ where: { ...branchScope, paymentMethod: { not: 'SALE_SURPLUS' } }, select: { id: true }, orderBy: { date: 'asc' } }),
             prisma.supplierDeposit.findMany({ where: { ...branchScope, expenseId: null, sourceType: { not: 'CUSTOMER_DIRECT_TRANSFER' } }, select: { id: true }, orderBy: { date: 'asc' } }),
             prisma.employeeLoan.findMany({ where: { tenantId, status: { not: 'CANCELLED' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
-            prisma.employeeLoanRepayment.findMany({ where: { loan: { tenantId } }, select: { id: true }, orderBy: { paidAt: 'asc' } })
+            prisma.employeeLoanRepayment.findMany({ where: { loan: { tenantId } }, select: { id: true }, orderBy: { paidAt: 'asc' } }),
+            prisma.productionOrder.findMany({ where: { tenantId, status: 'COMPLETED' }, select: { id: true }, orderBy: { completedAt: 'asc' } })
         ])
 
     for (const s of sales) { if (!postedKeys.has(`SALE:${s.id}`) && (await postSaleJournal(s.id, { skipPeriodCheck: true }))) summary.salesPosted++ }
@@ -803,11 +896,13 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
     for (const sd of supDeposits) { if (!postedKeys.has(`SUPPLIER_DEPOSIT:${sd.id}`) && (await postSupplierDepositJournal(sd.id, { skipPeriodCheck: true }))) summary.supplierDepositsPosted++ }
     for (const ln of empLoans) { if (!postedKeys.has(`EMPLOYEE_LOAN:${ln.id}`) && (await postEmployeeLoanJournal(ln.id, { skipPeriodCheck: true }))) summary.employeeLoansPosted++ }
     for (const rep of empLoanReps) { if (!postedKeys.has(`EMPLOYEE_LOAN_REPAYMENT:${rep.id}`) && (await postEmployeeLoanRepaymentJournal(rep.id, { skipPeriodCheck: true }))) summary.employeeLoanRepaymentsPosted++ }
+    for (const mo of prodOrders) { if (!postedKeys.has(`PRODUCTION_ORDER:${mo.id}`) && (await postProductionOrderJournal(mo.id, { skipPeriodCheck: true }))) summary.productionOrdersPosted++ }
 
     summary.totalCreated =
         summary.salesPosted + summary.paymentsPosted + summary.returnsPosted +
         summary.purchasesPosted + summary.expensesPosted + summary.customerDepositsPosted +
-        summary.supplierDepositsPosted + summary.employeeLoansPosted + summary.employeeLoanRepaymentsPosted
+        summary.supplierDepositsPosted + summary.employeeLoansPosted + summary.employeeLoanRepaymentsPosted +
+        summary.productionOrdersPosted
 
     return summary
 }

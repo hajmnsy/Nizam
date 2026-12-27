@@ -14,6 +14,7 @@ export interface TenantModules {
     bankReceipts: boolean
     accounting: boolean
     approvals: boolean
+    manufacturing: boolean
 }
 
 export const DEFAULT_ALL_MODULES: TenantModules = {
@@ -28,7 +29,8 @@ export const DEFAULT_ALL_MODULES: TenantModules = {
     weighbridge: true,
     bankReceipts: true,
     accounting: true,
-    approvals: true
+    approvals: true,
+    manufacturing: true
 }
 
 export const MODULE_CATALOG: Array<{
@@ -108,6 +110,12 @@ export const MODULE_CATALOG: Array<{
         label: 'المحاسبة العامة والقوائم المالية (SAP FI/CO)',
         description: 'شجرة حسابات، دفتر يومية بالقيد المزدوج، قفل فترات محاسبية، ميزان مراجعة وميزانية عمومية',
         minPlan: 'ENTERPRISE'
+    },
+    {
+        key: 'manufacturing',
+        label: 'التصنيع وأوامر الإنتاج وقوائم المواد (SAP PP / BOM)',
+        description: 'قوائم مواد (BOM)، أوامر إنتاج، صرف خامات آلي، احتساب الهالك والتكلفة الفعلية والترحيل المحاسبي',
+        minPlan: 'ENTERPRISE'
     }
 ]
 
@@ -170,7 +178,8 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             weighbridge: false,
             bankReceipts: true,
             accounting: false,
-            approvals: false
+            approvals: false,
+            manufacturing: false
         }
     },
     BUSINESS: {
@@ -204,7 +213,8 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             weighbridge: false,
             bankReceipts: true,
             accounting: false,
-            approvals: true
+            approvals: true,
+            manufacturing: false
         }
     },
     ENTERPRISE: {
@@ -222,8 +232,8 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             'وحدة العربات واللوجستيات: النولون، الوقود، الميزان، إذن الدخول، النثرية',
             'فواتير الوارد المستلم ومقارنتها بالمشتريات مع تتبع الإسكراب والتالف',
             'حساب التكلفة الحقيقية للطن بعد الترحيل ومقارنة فروقات الميزان',
-            'المحاسبة العامة والقوائم المالية (FI/CO) + الموارد البشرية الشاملة (HCM) + الاعتمادات والذكاء التنفيذي (BI/MRP)',
-            'أولوية الدعم الفني المباشر وتخصيص الهوية البصرية الكاملة'
+            'المحاسبة العامة والقوائم المالية (FI/CO) + التصنيع وقوائم المواد (PP/BOM) + الموارد البشرية (HCM) + الاعتمادات (FD32) و BI/MRP',
+            'فوترة إلكترونية (ZATCA QR) ومشاركة واتساب فورية وتخصيص الهوية البصرية الكاملة'
         ],
         entitledModules: { ...DEFAULT_ALL_MODULES }
     }
@@ -274,7 +284,8 @@ export const INDUSTRY_PRESETS: Record<
             ...DEFAULT_ALL_MODULES,
             logistics: false,
             scrap: false,
-            weighbridge: false
+            weighbridge: false,
+            manufacturing: false
         }
     },
     GENERAL: {
@@ -295,7 +306,8 @@ export const INDUSTRY_PRESETS: Record<
             weighbridge: false,
             bankReceipts: true,
             accounting: true,
-            approvals: true
+            approvals: true,
+            manufacturing: false
         }
     }
 }
