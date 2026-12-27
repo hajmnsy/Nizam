@@ -30,6 +30,8 @@ import {
     Cog,
     Landmark,
     Target,
+    Handshake,
+    Scale,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -66,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'الإمداد والمشتريات',
         items: [
             { name: 'الموردين والمصانع', path: '/suppliers', icon: Factory, hideForWarehouse: true },
+            { name: 'مقارنة عروض الموردين (RFQ)', path: '/rfq', icon: Scale, hideForWarehouse: true },
             { name: 'فواتير المشتريات', path: '/purchases', icon: ShoppingBag, hideForWarehouse: true },
             { name: 'العربات واللوجستيات', path: '/logistics', icon: Truck, moduleKey: 'logistics' },
             { name: 'فواتير الاستلام', path: '/goods-receipts', icon: ClipboardCheck, moduleKey: 'goodsReceipts' },
@@ -91,6 +94,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'سجل المبيعات', path: '/sales', icon: Receipt },
             { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, hideForWarehouse: true },
             { name: 'العملاء والحسابات', path: '/customers', icon: Users, hideForWarehouse: true },
+            { name: 'الفرص البيعية (CRM)', path: '/crm', icon: Handshake, hideForWarehouse: true },
             { name: 'أعمار الديون', path: '/aging', icon: Clock, hideForWarehouse: true }
         ]
     },

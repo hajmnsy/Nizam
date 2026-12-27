@@ -55,6 +55,8 @@ model Tenant {
   fixedAssets          FixedAsset[]
   assetDepreciations   AssetDepreciation[]
   budgetItems          BudgetItem[]
+  crmLeads             CrmLead[]
+  supplierRfqs         SupplierRfq[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -701,6 +703,8 @@ model Branch {
   fixedAssets              FixedAsset[]
   assetDepreciations       AssetDepreciation[]
   budgetItems              BudgetItem[]
+  crmLeads                 CrmLead[]
+  supplierRfqs             SupplierRfq[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1432,4 +1436,88 @@ model BudgetItem {
 
   @@unique([tenantId, periodKey, accountCode, scopeKey])
   @@index([tenantId, periodKey])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT CRM PIPELINE (SD) & SUPPLIER RFQ (MM)
+// ============================================================================
+
+model CrmLead {
+  id              Int       @id @default(autoincrement())
+  tenantId        Int       @default(1)
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId        Int       @default(1)
+  branch          Branch    @relation(fields: [branchId], references: [id])
+  leadNumber      Int
+  title           String
+  contactName     String
+  company         String?
+  phone           String?
+  customerId      Int?
+  stage           String    @default("LEAD") // LEAD | QUOTED | NEGOTIATION | WON | LOST
+  source          String    @default("DIRECT") // DIRECT | WHATSAPP | REFERRAL | WEBSITE | TENDER
+  expectedValue   Float     @default(0)
+  probability     Int       @default(30)
+  nextFollowUp    DateTime?
+  assignedToName  String?
+  lostReason      String?
+  notes           String?   @db.Text
+  convertedSaleId Int?
+  createdById     Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, leadNumber])
+  @@index([tenantId, stage])
+  @@index([branchId, stage])
+}
+
+model SupplierRfq {
+  id                  Int                @id @default(autoincrement())
+  tenantId            Int                @default(1)
+  tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId            Int                @default(1)
+  branch              Branch             @relation(fields: [branchId], references: [id])
+  rfqNumber           Int
+  title               String
+  productId           Int?
+  productName         String
+  quantity            Int                @default(1)
+  unitLabel           String             @default("وحدة")
+  targetBudget        Float              @default(0)
+  currency            String             @default("SDG")
+  deadline            DateTime?
+  status              String             @default("OPEN") // OPEN | AWARDED | CANCELLED
+  awardedQuoteId      Int?
+  convertedPurchaseId Int?
+  notes               String?            @db.Text
+  createdById         Int?
+  createdByName       String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  quotes              SupplierRfqQuote[]
+
+  @@unique([tenantId, rfqNumber])
+  @@index([tenantId, status])
+  @@index([branchId, status])
+}
+
+model SupplierRfqQuote {
+  id           Int         @id @default(autoincrement())
+  rfqId        Int
+  rfq          SupplierRfq @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplierId   Int?
+  supplierName String
+  unitPrice    Float
+  totalPrice   Float
+  currency     String      @default("SDG")
+  exchangeRate Float       @default(1)
+  totalLocal   Float
+  deliveryDays Int         @default(3)
+  paymentTerms String?
+  isWinner     Boolean     @default(false)
+  notes        String?
+  createdAt    DateTime    @default(now())
+
+  @@index([rfqId])
 }
