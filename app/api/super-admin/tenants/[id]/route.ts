@@ -122,52 +122,73 @@ export async function DELETE(
         })
         const branchIds = branches.map(b => b.id)
 
-        await prisma.$transaction(async tx => {
-            // Clean SAP Enterprise tables (FI/CO, HCM, Approvals) first to avoid Branch FK constraints
-            await tx.approvalRequest.deleteMany({ where: { tenantId } })
-            await tx.employeeAttendance.deleteMany({ where: { tenantId } })
-            await tx.employeeLeave.deleteMany({ where: { tenantId } })
-            await tx.employeeLoan.deleteMany({ where: { tenantId } })
-            await tx.employeeCustody.deleteMany({ where: { tenantId } })
-            await tx.journalLine.deleteMany({ where: { tenantId } })
-            await tx.journalEntry.deleteMany({ where: { tenantId } })
-            await tx.glAccount.deleteMany({ where: { tenantId } })
-            await tx.fiscalPeriod.deleteMany({ where: { tenantId } })
-            await tx.monthlyPayrollRate.deleteMany({ where: { tenantId } })
-            await tx.subscriptionPayment.deleteMany({ where: { tenantId } })
+        await prisma.$transaction(
+            async tx => {
+                // Batch 1: Leaf & transactional child tables (parallelized for low-latency cloud DBs)
+                await Promise.all([
+                    tx.approvalRequest.deleteMany({ where: { tenantId } }),
+                    tx.employeeAttendance.deleteMany({ where: { tenantId } }),
+                    tx.employeeLeave.deleteMany({ where: { tenantId } }),
+                    tx.employeeLoan.deleteMany({ where: { tenantId } }),
+                    tx.employeeCustody.deleteMany({ where: { tenantId } }),
+                    tx.journalLine.deleteMany({ where: { tenantId } }),
+                    tx.monthlyPayrollRate.deleteMany({ where: { tenantId } }),
+                    tx.subscriptionPayment.deleteMany({ where: { tenantId } }),
+                    tx.bankReceiptRegistry.deleteMany({ where: { tenantId } }),
+                    ...(branchIds.length > 0
+                        ? [
+                              tx.saleReturn.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.goodsReceipt.deleteMany({
+                                  where: { OR: [{ branchId: { in: branchIds } }, { warehouseBranchId: { in: branchIds } }] }
+                              }),
+                              tx.stockTransfer.deleteMany({
+                                  where: { OR: [{ fromBranchId: { in: branchIds } }, { toBranchId: { in: branchIds } }] }
+                              }),
+                              tx.truckTrip.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.stocktakeSession.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.cheque.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.shiftClose.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.auditLog.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.duplicateReceiptAttempt.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.expense.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.customerDeposit.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.supplierDeposit.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.setting.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.notification.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.exchangeRateHistory.deleteMany({ where: { branchId: { in: branchIds } } })
+                          ]
+                        : [])
+                ])
 
-            if (branchIds.length > 0) {
-                await tx.saleReturn.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.goodsReceipt.deleteMany({
-                    where: { OR: [{ branchId: { in: branchIds } }, { warehouseBranchId: { in: branchIds } }] }
-                })
-                await tx.stockTransfer.deleteMany({
-                    where: { OR: [{ fromBranchId: { in: branchIds } }, { toBranchId: { in: branchIds } }] }
-                })
-                await tx.truckTrip.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.stocktakeSession.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.cheque.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.shiftClose.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.auditLog.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.duplicateReceiptAttempt.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.bankReceiptRegistry.deleteMany({ where: { tenantId } })
-                await tx.expense.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.employee.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.sale.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.purchase.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.customerDeposit.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.supplierDeposit.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.customer.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.supplier.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.product.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.category.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.setting.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.notification.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.exchangeRateHistory.deleteMany({ where: { branchId: { in: branchIds } } })
-            }
-            await tx.user.deleteMany({ where: { tenantId, role: { not: 'SUPER_ADMIN' } } })
-            await tx.tenant.delete({ where: { id: tenantId } })
-        })
+                // Batch 2: Journals, CoA, Periods, Employees, Sales, Purchases
+                await Promise.all([
+                    tx.journalEntry.deleteMany({ where: { tenantId } }),
+                    tx.glAccount.deleteMany({ where: { tenantId } }),
+                    tx.fiscalPeriod.deleteMany({ where: { tenantId } }),
+                    ...(branchIds.length > 0
+                        ? [
+                              tx.employee.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.sale.deleteMany({ where: { branchId: { in: branchIds } } }),
+                              tx.purchase.deleteMany({ where: { branchId: { in: branchIds } } })
+                          ]
+                        : [])
+                ])
+
+                // Batch 3: Customers, Suppliers, Products
+                if (branchIds.length > 0) {
+                    await Promise.all([
+                        tx.customer.deleteMany({ where: { branchId: { in: branchIds } } }),
+                        tx.supplier.deleteMany({ where: { branchId: { in: branchIds } } }),
+                        tx.product.deleteMany({ where: { branchId: { in: branchIds } } })
+                    ])
+                    await tx.category.deleteMany({ where: { branchId: { in: branchIds } } })
+                }
+
+                await tx.user.deleteMany({ where: { tenantId, role: { not: 'SUPER_ADMIN' } } })
+                await tx.tenant.delete({ where: { id: tenantId } })
+            },
+            { maxWait: 15000, timeout: 30000 }
+        )
 
         return NextResponse.json({ success: true })
     } catch (error: any) {
