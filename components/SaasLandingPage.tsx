@@ -364,10 +364,10 @@ export default function SaasLandingPage() {
                         {[
                             {
                                 icon: BookOpen,
-                                badge: 'FI / CO',
+                                badge: 'FI / CO + AA',
                                 color: 'text-blue-700 bg-blue-50',
-                                title: 'المحاسبة العامة والقوائم المالية',
-                                desc: 'شجرة حسابات من 28 حساباً، دفتر يومية بالقيد المزدوج، قفل فترات (OB52)، ميزان مراجعة، قائمة دخل وميزانية عمومية.'
+                                title: 'المحاسبة، القوائم، والأصول الثابتة',
+                                desc: 'شجرة حسابات من 31 حساباً، قيد مزدوج، قفل فترات (OB52)، ميزان مراجعة، ميزانية عمومية، وسجل الأصول والإهلاك الشهري (FI-AA).'
                             },
                             {
                                 icon: Users,
@@ -413,10 +413,10 @@ export default function SaasLandingPage() {
                             },
                             {
                                 icon: Palette,
-                                badge: 'ZATCA + SaaS',
+                                badge: 'ZATCA + Portal',
                                 color: 'text-violet-700 bg-violet-50',
-                                title: 'فوترة إلكترونية ZATCA وهوية كاملة',
-                                desc: 'رمز QR مشفّر بمعيار ZATCA، مشاركة واتساب فورية، شعارك وألوانك وعملتك على كل فاتورة A4 وعزل كامل للبيانات.'
+                                title: 'ZATCA QR، بوابة العميل، وهوية كاملة',
+                                desc: 'فوترة إلكترونية ZATCA، رابط بوابة عميل ذاتية لكشف الحساب والاستلام عبر واتساب، وهويتك وشعارك على كل شاشة.'
                             }
                         ].map((f, i) => (
                             <div

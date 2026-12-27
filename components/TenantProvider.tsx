@@ -102,7 +102,11 @@ export default function TenantProvider({ children }: { children: React.ReactNode
         }
     }, [])
 
-    const isPublicRoute = pathname === '/welcome' || pathname === '/login' || pathname === '/register'
+    const isPublicRoute =
+        pathname === '/welcome' ||
+        pathname === '/login' ||
+        pathname === '/register' ||
+        pathname.startsWith('/portal/')
 
     useEffect(() => {
         setMobileNavOpen(false)

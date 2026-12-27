@@ -214,6 +214,43 @@ export default function CustomersPage() {
     const [loadingDetails, setLoadingDetails] = useState(false)
     const [customerDetails, setCustomerDetails] = useState<any>(null)
 
+    // Customer Self-Service Portal Link Modal
+    const [portalModal, setPortalModal] = useState<{
+        customerName: string
+        customerPhone?: string | null
+        portalUrl: string
+        copied?: boolean
+    } | null>(null)
+    const [openingPortalId, setOpeningPortalId] = useState<number | null>(null)
+
+    const handleOpenPortalLink = async (customer: Customer, regenerate = false) => {
+        setOpeningPortalId(customer.id)
+        try {
+            const res = await fetch(`/api/customers/${customer.id}/portal-token`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ regenerate })
+            })
+            const data = await res.json()
+            if (res.ok && data.portalPath) {
+                const fullUrl =
+                    typeof window !== 'undefined'
+                        ? `${window.location.origin}${data.portalPath}`
+                        : `https://nizam-saas.vercel.app${data.portalPath}`
+                setPortalModal({
+                    customerName: customer.name,
+                    customerPhone: customer.phone,
+                    portalUrl: fullUrl,
+                    copied: false
+                })
+            } else {
+                alert(data.error || 'تعذر تجهيز رابط بوابة العميل')
+            }
+        } finally {
+            setOpeningPortalId(null)
+        }
+    }
+
     // Collect previously used receiving accounts for quick suggestions
     const recentRecipientAccounts = useMemo(() => {
         const set = new Set<string>()
@@ -1300,6 +1337,16 @@ export default function CustomersPage() {
                                                             <FileText size={14} />
                                                             <span>كشف الحساب</span>
                                                         </Button>
+                                                        <Button
+                                                            onClick={() => handleOpenPortalLink(customer)}
+                                                            disabled={openingPortalId === customer.id}
+                                                            size="sm"
+                                                            className="bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-sky-200/80 shadow-sm flex items-center gap-1"
+                                                            title="فتح أو مشاركة رابط بوابة العميل الذاتية عبر واتساب"
+                                                        >
+                                                            <ExternalLink size={13} />
+                                                            <span>{openingPortalId === customer.id ? '...' : 'بوابة العميل'}</span>
+                                                        </Button>
                                                         <button
                                                             onClick={() => openEditModal(customer)}
                                                             title="تعديل بيانات العميل"
@@ -1324,6 +1371,68 @@ export default function CustomersPage() {
                         </div>
                     )}
                 </Card>
+
+                {/* Customer Self-Service Portal Link Modal */}
+                {portalModal && (
+                    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <Card className="w-full max-w-lg bg-white rounded-xl p-5 shadow-2xl space-y-4">
+                            <div className="flex items-center justify-between border-b pb-3">
+                                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                    <ExternalLink className="text-blue-700" size={18} />
+                                    <span>رابط بوابة العميل الذاتية — {portalModal.customerName}</span>
+                                </h3>
+                                <button onClick={() => setPortalModal(null)} className="text-slate-400 hover:text-slate-800">
+                                    <X size={18} />
+                                </button>
+                            </div>
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                                يستطيع العميل عبر هذا الرابط المشفّر متابعة رصيده، فواتيره، دفعاته، كشف حسابه A4، وحالة استلام البضاعة لحظياً دون الحاجة لتسجيل دخول.
+                            </p>
+                            <div className="flex items-center gap-2 bg-slate-50 border border-gray-200 rounded-lg p-2">
+                                <input
+                                    type="text"
+                                    readOnly
+                                    dir="ltr"
+                                    value={portalModal.portalUrl}
+                                    className="flex-1 bg-transparent text-xs font-mono text-slate-800 outline-none select-all"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        navigator.clipboard?.writeText(portalModal.portalUrl)
+                                        setPortalModal(prev => (prev ? { ...prev, copied: true } : prev))
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shrink-0"
+                                >
+                                    {portalModal.copied ? 'تم النسخ ✓' : 'نسخ الرابط'}
+                                </button>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                                <a
+                                    href={portalModal.portalUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+                                >
+                                    <ExternalLink size={13} />
+                                    <span>معاينة البوابة الآن</span>
+                                </a>
+                                <a
+                                    href={buildWhatsAppUrl(
+                                        portalModal.customerPhone || '',
+                                        `مرحباً أ/ ${portalModal.customerName}،\nيمكنك متابعة رصيدك وفواتيرك وكشف حسابك وحالة استلام بضاعتك لحظياً عبر بوابة العميل الخاصة بك:\n${portalModal.portalUrl}`
+                                    )}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+                                >
+                                    <MessageCircle size={14} />
+                                    <span>إرسال للعميل عبر واتساب</span>
+                                </a>
+                            </div>
+                        </Card>
+                    </div>
+                )}
 
                 {/* Add Customer Modal */}
                 {showAddModal && (

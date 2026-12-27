@@ -26,6 +26,8 @@ export const DEFAULT_CHART_OF_ACCOUNTS: GlAccountSeed[] = [
     { code: '1150', name: 'المخزون والبضاعة', nameEn: 'Merchandise Inventory', type: 'ASSET', subType: 'INVENTORY', normalSide: 'DEBIT', parentCode: '1100', description: 'رصيد البضاعة والمخزون بالمستودعات' },
     { code: '1160', name: 'دفعات مقدمة للموردين والمصانع', nameEn: 'Supplier Advances', type: 'ASSET', subType: 'PREPAYMENT', normalSide: 'DEBIT', parentCode: '1100', description: 'الأرصدة المودعة مقدماً لدى الموردين والمصانع' },
     { code: '1170', name: 'سلف وقروض الموظفين', nameEn: 'Employee Loans Receivable', type: 'ASSET', subType: 'RECEIVABLE', normalSide: 'DEBIT', parentCode: '1100', description: 'القروض المجدولة طويلة الأجل الممنوحة للموظفين' },
+    { code: '1210', name: 'الأصول الثابتة والآلات والمعدات', nameEn: 'Fixed Assets & Equipment', type: 'ASSET', subType: 'FIXED_ASSET', normalSide: 'DEBIT', parentCode: '1200', description: 'الآلات وخطوط الإنتاج والشاحنات والمباني والمعدات' },
+    { code: '1290', name: 'مجمع إهلاك الأصول الثابتة', nameEn: 'Accumulated Depreciation', type: 'ASSET', subType: 'CONTRA_ASSET', normalSide: 'CREDIT', parentCode: '1200', description: 'حساب مقابل يخفض القيمة الدفترية للأصول الثابتة' },
 
     // 2000 — الالتزامات (Liabilities)
     { code: '2110', name: 'ذمم الموردين الدائنة', nameEn: 'Accounts Payable', type: 'LIABILITY', subType: 'PAYABLE', normalSide: 'CREDIT', parentCode: '2100', description: 'فواتير المشتريات الآجلة المستحقة للموردين' },
@@ -50,6 +52,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS: GlAccountSeed[] = [
     { code: '5230', name: 'النثريات والحوافز والأوفرتايم', nameEn: 'Allowances & Overtime', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'النثريات اليومية وحوافز السائقين والموظفين' },
     { code: '5240', name: 'مصروفات تشغيلية وإدارية', nameEn: 'Operating & Admin Expenses', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'الإيجارات والكهرباء والصيانة والمصروفات العامة' },
     { code: '5250', name: 'خسائر فروقات الصرف والعجز', nameEn: 'FX Loss & Variances', type: 'EXPENSE', subType: 'FX_DIFF', normalSide: 'DEBIT', parentCode: '5200', description: 'فروقات العملة وفروقات جرد الخزينة' },
+    { code: '5260', name: 'مصروف إهلاك الأصول الثابتة', nameEn: 'Depreciation Expense', type: 'EXPENSE', subType: 'DEPRECIATION', normalSide: 'DEBIT', parentCode: '5200', description: 'قسط الإهلاك الشهري للآلات والشاحنات والمعدات' },
     { code: '5290', name: 'مصروفات أخرى', nameEn: 'Other Expenses', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'مصروفات متنوعة غير مصنفة' }
 ]
 
@@ -193,6 +196,9 @@ export interface CreateJournalEntryInput {
         | 'EMPLOYEE_LOAN'
         | 'EMPLOYEE_LOAN_REPAYMENT'
         | 'PRODUCTION_ORDER'
+        | 'FIXED_ASSET_ACQUISITION'
+        | 'ASSET_DEPRECIATION'
+        | 'FIXED_ASSET_DISPOSAL'
         | 'OPENING_BALANCE'
         | 'REVERSAL'
     sourceId?: number | null
@@ -849,6 +855,141 @@ export async function postProductionOrderJournal(
     }
 }
 
+export async function postFixedAssetAcquisitionJournal(
+    assetId: number,
+    options?: { skipPeriodCheck?: boolean; upsert?: boolean }
+) {
+    try {
+        const asset = await prisma.fixedAsset.findUnique({
+            where: { id: assetId },
+            include: { branch: true }
+        })
+        if (!asset || !asset.branch || (asset.purchaseCost || 0) <= 0) return null
+
+        const cost = round2(asset.purchaseCost)
+        let creditCode = '3100'
+        let creditMemo = `رسملة أصل ثابت ضمن الأرصدة الافتتاحية (${asset.assetCode})`
+        if (asset.fundingSource === 'CASH') {
+            creditCode = '1110'
+            creditMemo = `شراء أصل ثابت نقداً (${asset.assetCode})`
+        } else if (asset.fundingSource === 'BANK') {
+            creditCode = resolveBankAccountCode(asset.bankName)
+            creditMemo = `شراء أصل ثابت بتحويل بنكي (${asset.bankName || 'بنك'})`
+        } else if (asset.fundingSource === 'CREDIT_PAYABLE') {
+            creditCode = '2110'
+            creditMemo = `شراء أصل ثابت بالآجل على الموردين (${asset.assetCode})`
+        }
+
+        return await createBalancedJournalEntry({
+            tenantId: asset.tenantId,
+            entryDate: asset.purchaseDate || asset.createdAt,
+            sourceType: 'FIXED_ASSET_ACQUISITION',
+            sourceId: asset.id,
+            sourceRef: `أصل ثابت ${asset.assetCode}`,
+            description: `اقتناء ورسملة أصل ثابت (${asset.assetCode}) — ${asset.name}`,
+            branchId: asset.branchId,
+            createdById: asset.createdById,
+            createdByName: asset.createdByName || 'إدارة الأصول',
+            lines: [
+                { accountCode: '1210', debit: cost, memo: `أصل ثابت: ${asset.name} (${asset.assetCode})`, costCenter: asset.branch.name, branchId: asset.branchId },
+                { accountCode: creditCode, credit: cost, memo: creditMemo, costCenter: asset.branch.name, branchId: asset.branchId }
+            ],
+            skipPeriodCheck: options?.skipPeriodCheck,
+            upsert: options?.upsert
+        })
+    } catch {
+        return null
+    }
+}
+
+export async function postDepreciationJournal(
+    depreciationId: number,
+    options?: { skipPeriodCheck?: boolean; upsert?: boolean }
+) {
+    try {
+        const dep = await prisma.assetDepreciation.findUnique({
+            where: { id: depreciationId },
+            include: { asset: true, branch: true }
+        })
+        if (!dep || !dep.asset || !dep.branch || (dep.amount || 0) <= 0) return null
+
+        const amt = round2(dep.amount)
+        const periodLabel = formatArabicPeriodLabel(dep.periodKey)
+
+        return await createBalancedJournalEntry({
+            tenantId: dep.tenantId,
+            entryDate: dep.postedAt || new Date(),
+            sourceType: 'ASSET_DEPRECIATION',
+            sourceId: dep.id,
+            sourceRef: `إهلاك ${dep.asset.assetCode} (${dep.periodKey})`,
+            description: `قيد إهلاك شهري (${periodLabel}) — ${dep.asset.name} (${dep.asset.assetCode})`,
+            branchId: dep.branchId,
+            createdById: dep.postedById,
+            createdByName: dep.postedByName || 'محرك الإهلاك (FI-AA)',
+            lines: [
+                { accountCode: '5260', debit: amt, memo: `مصروف إهلاك ${dep.asset.name} — ${periodLabel}`, costCenter: dep.branch.name, branchId: dep.branchId },
+                { accountCode: '1290', credit: amt, memo: `مجمع إهلاك ${dep.asset.assetCode} — ${periodLabel}`, costCenter: dep.branch.name, branchId: dep.branchId }
+            ],
+            skipPeriodCheck: options?.skipPeriodCheck,
+            upsert: options?.upsert
+        })
+    } catch {
+        return null
+    }
+}
+
+export async function postFixedAssetDisposalJournal(
+    assetId: number,
+    options?: { skipPeriodCheck?: boolean; upsert?: boolean; paymentMethod?: string; bankName?: string }
+) {
+    try {
+        const asset = await prisma.fixedAsset.findUnique({
+            where: { id: assetId },
+            include: { branch: true }
+        })
+        if (!asset || asset.status !== 'DISPOSED' || !asset.branch) return null
+
+        const origCost = round2(asset.purchaseCost)
+        const accumDep = round2(Math.min(origCost, asset.accumulatedDepreciation || 0))
+        const proceeds = round2(Math.max(0, asset.disposalAmount || 0))
+        const nbv = round2(origCost - accumDep)
+        const gainOrLoss = round2(proceeds - nbv) // > 0 gain (Credit 4200), < 0 loss (Debit 5290)
+
+        const lines: JournalLineInput[] = []
+        if (proceeds > 0.01) {
+            const cashOrBank = options?.paymentMethod === 'BANK' ? resolveBankAccountCode(options?.bankName) : '1110'
+            lines.push({ accountCode: cashOrBank, debit: proceeds, memo: `متحصلات بيع/استبعاد أصل ثابت (${asset.assetCode})`, costCenter: asset.branch.name, branchId: asset.branchId })
+        }
+        if (accumDep > 0.01) {
+            lines.push({ accountCode: '1290', debit: accumDep, memo: `إقفال مجمع إهلاك الأصل المستبعد (${asset.assetCode})`, costCenter: asset.branch.name, branchId: asset.branchId })
+        }
+        if (gainOrLoss < -0.01) {
+            lines.push({ accountCode: '5290', debit: round2(-gainOrLoss), memo: `خسارة استبعاد أصل ثابت (${asset.assetCode})`, costCenter: asset.branch.name, branchId: asset.branchId })
+        }
+        lines.push({ accountCode: '1210', credit: origCost, memo: `استبعاد أصل ثابت من الدفاتر (${asset.name})`, costCenter: asset.branch.name, branchId: asset.branchId })
+        if (gainOrLoss > 0.01) {
+            lines.push({ accountCode: '4200', credit: gainOrLoss, memo: `أرباح رأسمالية من بيع أصل ثابت (${asset.assetCode})`, costCenter: asset.branch.name, branchId: asset.branchId })
+        }
+
+        return await createBalancedJournalEntry({
+            tenantId: asset.tenantId,
+            entryDate: asset.disposedAt || new Date(),
+            sourceType: 'FIXED_ASSET_DISPOSAL',
+            sourceId: asset.id,
+            sourceRef: `استبعاد أصل ${asset.assetCode}`,
+            description: `قيد استبعاد/بيع أصل ثابت (${asset.assetCode}) — ${asset.name}`,
+            branchId: asset.branchId,
+            createdById: asset.createdById,
+            createdByName: asset.createdByName || 'إدارة الأصول',
+            lines,
+            skipPeriodCheck: options?.skipPeriodCheck,
+            upsert: options?.upsert
+        })
+    } catch {
+        return null
+    }
+}
+
 export async function syncAllHistoricalJournals(tenantId: number, tenantBranchIds: number[]) {
     await ensureChartOfAccounts(tenantId)
 
@@ -869,11 +1010,13 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
         employeeLoansPosted: 0,
         employeeLoanRepaymentsPosted: 0,
         productionOrdersPosted: 0,
+        fixedAssetsPosted: 0,
+        depreciationsPosted: 0,
         totalCreated: 0
     }
 
     const branchScope = { branchId: { in: tenantBranchIds } }
-    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps, prodOrders] =
+    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps, prodOrders, fixedAssets, assetDeps] =
         await Promise.all([
             prisma.sale.findMany({ where: { ...branchScope, status: { not: 'QUOTATION' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
             prisma.payment.findMany({ where: { sale: branchScope }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
@@ -884,7 +1027,9 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
             prisma.supplierDeposit.findMany({ where: { ...branchScope, expenseId: null, sourceType: { not: 'CUSTOMER_DIRECT_TRANSFER' } }, select: { id: true }, orderBy: { date: 'asc' } }),
             prisma.employeeLoan.findMany({ where: { tenantId, status: { not: 'CANCELLED' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
             prisma.employeeLoanRepayment.findMany({ where: { loan: { tenantId } }, select: { id: true }, orderBy: { paidAt: 'asc' } }),
-            prisma.productionOrder.findMany({ where: { tenantId, status: 'COMPLETED' }, select: { id: true }, orderBy: { completedAt: 'asc' } })
+            prisma.productionOrder.findMany({ where: { tenantId, status: 'COMPLETED' }, select: { id: true }, orderBy: { completedAt: 'asc' } }),
+            prisma.fixedAsset.findMany({ where: { tenantId }, select: { id: true, status: true }, orderBy: { purchaseDate: 'asc' } }),
+            prisma.assetDepreciation.findMany({ where: { tenantId }, select: { id: true }, orderBy: { postedAt: 'asc' } })
         ])
 
     for (const s of sales) { if (!postedKeys.has(`SALE:${s.id}`) && (await postSaleJournal(s.id, { skipPeriodCheck: true }))) summary.salesPosted++ }
@@ -897,12 +1042,17 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
     for (const ln of empLoans) { if (!postedKeys.has(`EMPLOYEE_LOAN:${ln.id}`) && (await postEmployeeLoanJournal(ln.id, { skipPeriodCheck: true }))) summary.employeeLoansPosted++ }
     for (const rep of empLoanReps) { if (!postedKeys.has(`EMPLOYEE_LOAN_REPAYMENT:${rep.id}`) && (await postEmployeeLoanRepaymentJournal(rep.id, { skipPeriodCheck: true }))) summary.employeeLoanRepaymentsPosted++ }
     for (const mo of prodOrders) { if (!postedKeys.has(`PRODUCTION_ORDER:${mo.id}`) && (await postProductionOrderJournal(mo.id, { skipPeriodCheck: true }))) summary.productionOrdersPosted++ }
+    for (const fa of fixedAssets) {
+        if (!postedKeys.has(`FIXED_ASSET_ACQUISITION:${fa.id}`) && (await postFixedAssetAcquisitionJournal(fa.id, { skipPeriodCheck: true }))) summary.fixedAssetsPosted++
+        if (fa.status === 'DISPOSED' && !postedKeys.has(`FIXED_ASSET_DISPOSAL:${fa.id}`) && (await postFixedAssetDisposalJournal(fa.id, { skipPeriodCheck: true }))) summary.fixedAssetsPosted++
+    }
+    for (const dep of assetDeps) { if (!postedKeys.has(`ASSET_DEPRECIATION:${dep.id}`) && (await postDepreciationJournal(dep.id, { skipPeriodCheck: true }))) summary.depreciationsPosted++ }
 
     summary.totalCreated =
         summary.salesPosted + summary.paymentsPosted + summary.returnsPosted +
         summary.purchasesPosted + summary.expensesPosted + summary.customerDepositsPosted +
         summary.supplierDepositsPosted + summary.employeeLoansPosted + summary.employeeLoanRepaymentsPosted +
-        summary.productionOrdersPosted
+        summary.productionOrdersPosted + summary.fixedAssetsPosted + summary.depreciationsPosted
 
     return summary
 }

@@ -52,6 +52,8 @@ model Tenant {
   approvalRequests     ApprovalRequest[]
   billsOfMaterials     BillOfMaterials[]
   productionOrders     ProductionOrder[]
+  fixedAssets          FixedAsset[]
+  assetDepreciations   AssetDepreciation[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -510,6 +512,7 @@ model Customer {
   company     String?
   notes       String?
   creditLimit Float             @default(0)
+  portalToken String?           @unique
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   branchId    Int               @default(1)
@@ -694,6 +697,8 @@ model Branch {
   approvalRequests         ApprovalRequest[]
   billsOfMaterials         BillOfMaterials[]
   productionOrders         ProductionOrder[]
+  fixedAssets              FixedAsset[]
+  assetDepreciations       AssetDepreciation[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1337,4 +1342,65 @@ model ProductionOrderMaterial {
 
   @@index([orderId])
   @@index([rawProductId])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP FI-AA FIXED ASSETS & DEPRECIATION
+// ============================================================================
+
+model FixedAsset {
+  id                      Int                 @id @default(autoincrement())
+  tenantId                Int                 @default(1)
+  tenant                  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId                Int                 @default(1)
+  branch                  Branch              @relation(fields: [branchId], references: [id])
+  assetCode               String
+  name                    String
+  category                String              @default("MACHINERY") // MACHINERY | VEHICLES | BUILDINGS | COMPUTERS | FURNITURE | EQUIPMENT
+  serialNumber            String?
+  location                String?
+  purchaseDate            DateTime            @default(now())
+  purchaseCost            Float
+  salvageValue            Float               @default(0)
+  usefulLifeMonths        Int                 @default(60)
+  depreciationMethod      String              @default("STRAIGHT_LINE")
+  monthlyDepreciation     Float               @default(0)
+  accumulatedDepreciation Float               @default(0)
+  netBookValue            Float               @default(0)
+  fundingSource           String              @default("OPENING_EQUITY") // OPENING_EQUITY | CASH | BANK | CREDIT_PAYABLE
+  bankName                String?
+  status                  String              @default("ACTIVE") // ACTIVE | FULLY_DEPRECIATED | DISPOSED
+  disposedAt              DateTime?
+  disposalAmount          Float               @default(0)
+  notes                   String?             @db.Text
+  createdById             Int?
+  createdByName           String?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+  depreciations           AssetDepreciation[]
+
+  @@unique([tenantId, assetCode])
+  @@index([tenantId, status])
+  @@index([branchId, status])
+}
+
+model AssetDepreciation {
+  id                Int        @id @default(autoincrement())
+  tenantId          Int        @default(1)
+  tenant            Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assetId           Int
+  asset             FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  branchId          Int        @default(1)
+  branch            Branch     @relation(fields: [branchId], references: [id])
+  periodKey         String // YYYY-MM
+  amount            Float
+  accumulatedAfter  Float
+  netBookValueAfter Float
+  journalEntryId    Int?
+  postedById        Int?
+  postedByName      String?
+  postedAt          DateTime   @default(now())
+
+  @@unique([assetId, periodKey])
+  @@index([tenantId, periodKey])
 }
