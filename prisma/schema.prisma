@@ -57,6 +57,8 @@ model Tenant {
   budgetItems          BudgetItem[]
   crmLeads             CrmLead[]
   supplierRfqs         SupplierRfq[]
+  apiKeys              TenantApiKey[]
+  webhooks             TenantWebhook[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -1520,4 +1522,46 @@ model SupplierRfqQuote {
   createdAt    DateTime    @default(now())
 
   @@index([rfqId])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — OPEN INTEGRATION HUB (API KEYS & WEBHOOKS)
+// ============================================================================
+
+model TenantApiKey {
+  id           Int       @id @default(autoincrement())
+  tenantId     Int       @default(1)
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name         String
+  keyPrefix    String    // e.g. "mz_live_a4f9c2"
+  keyHash      String    @unique // SHA-256 hex digest of full key
+  scopes       String    @default("read:summary,read:inventory,read:sales,read:accounting")
+  isActive     Boolean   @default(true)
+  requestCount Int       @default(0)
+  lastUsedAt   DateTime?
+  createdById  Int?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, isActive])
+}
+
+model TenantWebhook {
+  id               Int       @id @default(autoincrement())
+  tenantId         Int       @default(1)
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  targetUrl        String
+  secret           String    // HMAC-SHA256 signing secret (whsec_...)
+  events           String    @default("sale.created,production.completed,rfq.awarded,depreciation.posted")
+  isActive         Boolean   @default(true)
+  lastStatusCode   Int?
+  lastError        String?
+  lastDeliveredAt  DateTime?
+  deliveryCount    Int       @default(0)
+  createdById      Int?
+  createdBy        String?
+  createdAt        DateTime  @default(now())
+
+  @@index([tenantId, isActive])
 }

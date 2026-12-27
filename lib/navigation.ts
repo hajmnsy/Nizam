@@ -32,6 +32,7 @@ import {
     Target,
     Handshake,
     Scale,
+    Plug,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -119,6 +120,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'الإدارة والتخصيص',
         items: [
             { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'الرادار والتكاملات (API)', path: '/integrations', icon: Plug, adminOnly: true },
             { name: 'التخصيص والهوية', path: '/settings', icon: Settings, adminOnly: true },
             { name: 'المستخدمين والصلاحيات', path: '/users', icon: UserCheck, adminOnly: true },
             { name: 'الباقة والاشتراك', path: '/billing', icon: Crown, adminOnly: true },

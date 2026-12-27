@@ -24,6 +24,12 @@ export default function Navbar() {
     const [scrolled, setScrolled] = useState(false)
 
     const [notifications, setNotifications] = useState<any[]>([])
+    const [radarAlerts, setRadarAlerts] = useState<any[]>([])
+    const [radarCounts, setRadarCounts] = useState<{ total: number; critical: number; warning: number }>({
+        total: 0,
+        critical: 0,
+        warning: 0
+    })
     const [showNotifications, setShowNotifications] = useState(false)
     const notificationsPopupRef = useRef<HTMLDivElement>(null)
 
@@ -87,6 +93,16 @@ export default function Navbar() {
                 if (Array.isArray(data)) setNotifications(data)
             })
             .catch(console.error)
+
+        fetch('/api/alerts/radar', { cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => {
+                if (data && Array.isArray(data.alerts)) {
+                    setRadarAlerts(data.alerts)
+                    setRadarCounts(data.counts || { total: data.alerts.length, critical: 0, warning: 0 })
+                }
+            })
+            .catch(() => {})
 
         fetch('/api/auth/me', { cache: 'no-store' })
             .then(res => (res.ok ? res.json() : null))
@@ -510,43 +526,80 @@ export default function Navbar() {
                                     if (!showNotifications) markAsRead()
                                 }}
                                 className="relative p-1.5 text-slate-500 hover:text-slate-900 bg-white hover:bg-gray-50 rounded-lg transition-colors border border-gray-200"
-                                title="الإشعارات"
+                                title="الإشعارات ورادار التنبيهات الذكية"
                             >
                                 <Bell size={15} />
-                                {unreadCount > 0 && (
-                                    <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white" />
+                                {(unreadCount > 0 || radarCounts.total > 0) && (
+                                    <span
+                                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-bold text-white flex items-center justify-center ring-2 ring-white ${
+                                            radarCounts.critical > 0 || unreadCount > 0 ? 'bg-rose-600' : 'bg-amber-500'
+                                        }`}
+                                    >
+                                        {radarCounts.total + unreadCount}
+                                    </span>
                                 )}
                             </button>
 
                             {showNotifications && (
-                                <div className="absolute left-0 mt-2 w-[310px] bg-white border border-gray-200 rounded-xl shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14)] overflow-hidden z-50 animate-fade-in-up">
+                                <div className="absolute left-0 mt-2 w-[340px] bg-white border border-gray-200 rounded-xl shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14)] overflow-hidden z-50 animate-fade-in-up">
                                     <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex justify-between items-center">
-                                        <span className="font-semibold text-slate-900 text-xs">الإشعارات والتنبيهات</span>
-                                        {unreadCount > 0 && (
-                                            <span className="text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 px-2 py-0.5 rounded-full">
-                                                {unreadCount} جديد
-                                            </span>
-                                        )}
+                                        <span className="font-semibold text-slate-900 text-xs">رادار التنبيهات والإشعارات</span>
+                                        <Link
+                                            href="/integrations"
+                                            onClick={() => setShowNotifications(false)}
+                                            className="text-[11px] font-bold text-blue-700 hover:underline"
+                                        >
+                                            عرض الرادار الكامل
+                                        </Link>
                                     </div>
-                                    <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-gray-100">
-                                        {notifications.length === 0 ? (
+                                    <div className="max-h-80 overflow-y-auto custom-scrollbar divide-y divide-gray-100">
+                                        {radarAlerts.length > 0 && (
+                                            <div className="p-2 bg-slate-50/70 space-y-1.5">
+                                                <div className="px-1.5 text-[10px] font-bold text-slate-500">
+                                                    تنبيهات تشغيلية فورية ({radarAlerts.length})
+                                                </div>
+                                                {radarAlerts.slice(0, 5).map(al => (
+                                                    <Link
+                                                        key={al.id}
+                                                        href={al.href}
+                                                        onClick={() => setShowNotifications(false)}
+                                                        className={`block p-2 rounded-lg border text-right transition-colors ${
+                                                            al.severity === 'CRITICAL'
+                                                                ? 'bg-rose-50/80 border-rose-200 hover:bg-rose-100/70'
+                                                                : al.severity === 'WARNING'
+                                                                ? 'bg-amber-50/80 border-amber-200 hover:bg-amber-100/70'
+                                                                : 'bg-white border-gray-200 hover:bg-blue-50/50'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-1.5">
+                                                            <span className="text-[11px] font-bold text-slate-900 truncate">{al.title}</span>
+                                                            <span dir="ltr" className="text-[9px] font-mono font-bold px-1 rounded bg-white/80 text-slate-600 border border-gray-200 shrink-0">
+                                                                {al.module}
+                                                            </span>
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-600 mt-0.5 truncate">{al.detail}</div>
+                                                    </Link>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {notifications.length === 0 && radarAlerts.length === 0 ? (
                                             <div className="p-6 text-center text-slate-400 font-medium text-xs flex flex-col items-center gap-2">
                                                 <Bell size={18} className="opacity-35" />
                                                 <span>لا توجد إشعارات حالياً</span>
                                             </div>
                                         ) : (
-                                            notifications.map(notification => (
+                                            notifications.slice(0, 6).map(notification => (
                                                 <div
                                                     key={notification.id}
-                                                    className={`p-3.5 hover:bg-gray-50 transition-colors ${
+                                                    className={`p-3 hover:bg-gray-50 transition-colors ${
                                                         !notification.isRead ? 'bg-blue-50/40' : ''
                                                     }`}
                                                 >
                                                     <h4 className="text-xs font-semibold text-slate-900">{notification.title}</h4>
-                                                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                                                    <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
                                                         {notification.message}
                                                     </p>
-                                                    <span className="text-[10px] text-slate-400 mt-1.5 block font-medium">
+                                                    <span className="text-[10px] text-slate-400 mt-1 block font-medium">
                                                         {new Date(notification.createdAt).toLocaleDateString('ar-SD')}
                                                     </span>
                                                 </div>
