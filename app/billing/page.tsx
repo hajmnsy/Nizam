@@ -180,6 +180,28 @@ export default function BillingPage() {
                                                 ? `متبقي ${tenant.daysLeft} يوم — حتى ${new Date(tenant.expiryDate).toLocaleDateString('ar-SD')}`
                                                 : 'اشتراك مفعل'}
                                         </p>
+                                        <div className="flex flex-wrap gap-1.5 pt-1">
+                                            {tenant.enabledModules?.accounting && (
+                                                <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold">
+                                                    المحاسبة والقوائم FI/CO
+                                                </span>
+                                            )}
+                                            {tenant.enabledModules?.payroll && (
+                                                <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold">
+                                                    الموارد البشرية HCM
+                                                </span>
+                                            )}
+                                            {tenant.enabledModules?.approvals && (
+                                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold">
+                                                    الاعتمادات وسقف الائتمان FD32
+                                                </span>
+                                            )}
+                                            {tenant.enabledModules?.logistics && (
+                                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                                                    العربات والوارد والإسكراب
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
 
                                     <div className="bg-gray-50/90 rounded-lg p-3.5 border border-gray-200/80 space-y-2">
@@ -275,6 +297,33 @@ export default function BillingPage() {
                                                     <span className="text-xs font-medium text-slate-500">
                                                         دولار / {billingCycle === 'ANNUAL' ? 'سنة' : 'شهر'}
                                                     </span>
+                                                </div>
+                                                <div className="flex flex-wrap gap-1">
+                                                    {plan.entitledModules?.bankReceipts && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-bold">
+                                                            رقابة بنكك
+                                                        </span>
+                                                    )}
+                                                    {plan.entitledModules?.payroll && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200/70 text-[10px] font-bold">
+                                                            HCM
+                                                        </span>
+                                                    )}
+                                                    {plan.entitledModules?.approvals && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/70 text-[10px] font-bold">
+                                                            FD32
+                                                        </span>
+                                                    )}
+                                                    {plan.entitledModules?.accounting && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-bold">
+                                                            FI/CO
+                                                        </span>
+                                                    )}
+                                                    {plan.entitledModules?.logistics && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                                                            اللوجستيات والإسكراب
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <ul className="space-y-2 text-xs text-slate-600">
                                                     {plan.featuresAr.map((f, i) => (

@@ -4,7 +4,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-    Layers,
     CheckCircle2,
     ShieldCheck,
     Truck,
@@ -22,7 +21,11 @@ import {
     Package,
     Wheat,
     Store,
-    TrendingUp
+    TrendingUp,
+    BookOpen,
+    Users,
+    Scale,
+    Sparkles
 } from 'lucide-react'
 import { INDUSTRY_PRESETS, SAAS_PLANS } from '@/lib/tenant'
 import { MizanLogoMark, MizanWordmark } from './MizanLogo'
@@ -109,9 +112,10 @@ export default function SaasLandingPage() {
                         <MizanWordmark size={36} />
                     </Link>
 
-                    <nav className="hidden md:flex items-center gap-7 text-xs font-medium text-slate-600">
-                        <a href="#features" className="hover:text-blue-700 transition-colors">المزايا المالية والتشغيلية</a>
-                        <a href="#industries" className="hover:text-blue-700 transition-colors">الأنشطة المدعومة</a>
+                    <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-600">
+                        <a href="#features" className="hover:text-blue-700 transition-colors">القدرات المؤسسية</a>
+                        <a href="#comparison" className="hover:text-blue-700 transition-colors">لماذا ميزان؟</a>
+                        <a href="#industries" className="hover:text-blue-700 transition-colors">القطاعات</a>
                         <a href="#whitelabel" className="hover:text-blue-700 transition-colors">تخصيص الهوية</a>
                         <a href="#pricing" className="hover:text-blue-700 transition-colors">الباقات والأسعار</a>
                     </nav>
@@ -140,19 +144,19 @@ export default function SaasLandingPage() {
                     <div className="lg:col-span-6 space-y-5 text-center lg:text-right">
                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-slate-700 text-xs font-medium">
                             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            <span>نظام محاسبي ومخزني متكامل بشعارك وهويتك الخاصة</span>
+                            <span>منصة ERP سحابية بمعمارية مؤسسية — جاهزة بهويتك خلال 60 ثانية</span>
                         </div>
 
                         <h1 className="text-3xl sm:text-4xl xl:text-[42px] font-bold text-slate-900 leading-[1.24] tracking-tight">
-                            أدِر مصنعك، مخازنك، فروعك، وعرباتك
+                            أدِر مصنعك، محاسبتك، مواردك البشرية وفروعك
                             <span className="text-blue-700 block mt-1.5">
-                                من منصة مالية واحدة متعددة العملات
+                                من منصة ERP واحدة متعددة العملات
                             </span>
                         </h1>
 
                         <p className="text-slate-600 text-sm sm:text-[15px] leading-relaxed max-w-xl mx-auto lg:mx-0">
-                            مُصمّم لواقع المصانع، تجار الحديد ومواد البناء، وشركات الجملة والتوزيع:
-                            حساب فوري للربح المحقق وغير المحقق، رقابة إشعارات بنكك، التحويل المباشر لحساب الموردين، اللوجستيات والميزان والإسكراب، والمرتبات بالدولار.
+                            قوة المحاسبة المؤسسية (قيد مزدوج آلي، قوائم مالية، قفل فترات، موارد بشرية HCM، سقوف ائتمان FD32، وتوقعات سيولة BI/MRP)
+                            مبنية خصيصاً لواقع المصانع والتجارة العربية: رقابة إشعارات بنكك، تعدد العملات، العربات، الوارد المستلم، والإسكراب.
                         </p>
 
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
@@ -241,7 +245,15 @@ export default function SaasLandingPage() {
                                         </div>
                                     </div>
                                     <div className="space-y-0.5 text-[10px] font-medium">
-                                        {['لوحة التحكم', 'المبيعات والفواتير', 'الموردين والمشتريات', 'العربات واللوجستيات', 'فواتير الاستلام', 'المخزن والفروع', 'الخزنة والبنوك'].map((item, idx) => (
+                                        {[
+                                            'لوحة القيادة BI / MRP',
+                                            'المحاسبة والقوائم FI/CO',
+                                            'الموارد البشرية HCM',
+                                            'مركز الاعتمادات FD32',
+                                            'المبيعات والباركود',
+                                            'العربات والوارد والإسكراب',
+                                            'المخازن والفروع'
+                                        ].map((item, idx) => (
                                             <div
                                                 key={item}
                                                 className={`px-2 py-1.5 rounded-md truncate transition-colors ${
@@ -297,8 +309,8 @@ export default function SaasLandingPage() {
                                     {/* Smooth SVG Area Sparkline Preview */}
                                     <div className="bg-white border border-gray-200/90 rounded-lg p-3 space-y-1.5">
                                         <div className="flex justify-between items-center text-[10px] font-medium text-slate-500">
-                                            <span>منحنى التدفق النقدي والتحصيل</span>
-                                            <span className="text-emerald-700 font-semibold">إشعارات بنكك مفحوصة 100%</span>
+                                            <span>توقع السيولة 30 يوماً (BI/MRP)</span>
+                                            <span className="text-emerald-700 font-semibold">ميزان المراجعة: متوازن 100%</span>
                                         </div>
                                         <svg viewBox="0 0 320 76" className="w-full h-16">
                                             <defs>
@@ -322,6 +334,11 @@ export default function SaasLandingPage() {
                                             />
                                             <circle cx="316" cy="12" r="3.5" fill={activePreview.color} />
                                         </svg>
+                                        <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-gray-100 text-[9px] font-semibold text-slate-500">
+                                            <span>قيد مزدوج آلي (FI/CO)</span>
+                                            <span>رقابة سقف ائتمان (FD32)</span>
+                                            <span className="text-blue-700">إشعارات بنكك مفحوصة</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -330,69 +347,163 @@ export default function SaasLandingPage() {
                 </div>
             </section>
 
-            {/* 6 Practical Differentiators */}
+            {/* 8 Enterprise ERP Pillars */}
             <section id="features" className="py-16 lg:py-20 bg-white">
                 <div className="container mx-auto max-w-7xl px-4 space-y-10">
                     <div className="text-center max-w-2xl mx-auto space-y-2">
-                        <span className="text-xs font-semibold text-blue-700">قدرات النظام المالية والتشغيلية</span>
+                        <span className="text-xs font-semibold text-blue-700">معمارية ERP مؤسسية شاملة</span>
                         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                            مزايا عملية مبنية على واقع السوق الحقيقي
+                            ثماني منظومات مترابطة تعمل كقلب مالي واحد
                         </h2>
                         <p className="text-slate-500 text-sm">
-                            كل تفصيلة مصممة لإغلاق ثغرات الخسارة، فروقات العملة، وتضارب الإشعارات البنكية والمخازن.
+                            كل فاتورة بيع أو مشتريات أو سلفة أو شحنة تترحّل تلقائياً إلى دفتر الأستاذ العام، مراكز التكلفة، وتوقعات السيولة.
                         </p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         {[
                             {
-                                icon: Coins,
+                                icon: BookOpen,
+                                badge: 'FI / CO',
                                 color: 'text-blue-700 bg-blue-50',
-                                title: 'تعدد العملات والربح المحقق وغير المحقق',
-                                desc: 'تعامل بالجنيه والدولار والدرهم والريال مع تسعير آجل متحرك بسعر يوم السداد وفصل فوري للربح المحقق عن الربح غير المحقق.'
+                                title: 'المحاسبة العامة والقوائم المالية',
+                                desc: 'شجرة حسابات من 28 حساباً، دفتر يومية بالقيد المزدوج، قفل فترات (OB52)، ميزان مراجعة، قائمة دخل وميزانية عمومية.'
                             },
                             {
-                                icon: ShieldCheck,
-                                color: 'text-emerald-700 bg-emerald-50',
-                                title: 'رقابة إشعارات بنكك وتوريد الموردين',
-                                desc: 'فحص تلقائي لآخر 5 أرقام من إشعار التحويل لمنع التكرار، مع دعم تعدد الإشعارات وتوجيه تحويل الزبون مباشرةً لحساب المورد.'
+                                icon: Users,
+                                badge: 'HCM',
+                                color: 'text-teal-700 bg-teal-50',
+                                title: 'الموارد البشرية والرواتب الشاملة',
+                                desc: 'رواتب بالدولار بسعر أول الشهر، حضور وانصراف، إجازات، سلف مجدولة (GL-1170)، عهد، نهاية الخدمة، وقسيمة A4 وواتساب.'
                             },
                             {
-                                icon: Truck,
-                                color: 'text-indigo-700 bg-indigo-50',
-                                title: 'اللوجستيات، الوارد المستلم، والإسكراب',
-                                desc: 'تتبع تحرك العربات والنولون والوقود والميزان وإذن الدخول، ثم مطابقة فاتورة الوارد المستلم وفصل الإسكراب تلقائياً.'
-                            },
-                            {
-                                icon: Palette,
-                                color: 'text-violet-700 bg-violet-50',
-                                title: 'تخصيص كامل بهوية نشاطك (White-Label)',
-                                desc: 'غيّر اسم الشركة، ارفع شعارك، اختر ألوانك وعملتك الأساسية، وفعّل أو أخفِ الوحدات لتظهر هويتك على كل شاشة وفاتورة.'
-                            },
-                            {
-                                icon: Building2,
-                                color: 'text-slate-700 bg-gray-100',
-                                title: 'فروع متعددة + تحويل مخزني + باركود',
-                                desc: 'تحويل البضاعة بين المخازن مع قيد أجرة السائق تحت العتالة والترحيل، وتسليم الفواتير بالباركود مع إمكانية صرف العميل من أي فرع.'
+                                icon: Scale,
+                                badge: 'FD32',
+                                color: 'text-rose-700 bg-rose-50',
+                                title: 'الاعتمادات وسقوف الائتمان',
+                                desc: 'حماية سقف ائتمان العميل والحد الأدنى للربح، موافقة المدير الفورية والتنفيذ التلقائي، ومطابقة المشتريات الثلاثية (3-Way Match).'
                             },
                             {
                                 icon: BarChart3,
+                                badge: 'BI / MRP',
                                 color: 'text-amber-700 bg-amber-50',
-                                title: 'مرتبات بالدولار + رقابة وتقفيل يومي',
-                                desc: 'احتساب المرتبات بالدولار بسعر أول الشهر، صرف الأوفرتايم والحوافز تحت النثريات دون خصم من الراتب، وتقفيل وردية يومي.'
+                                title: 'الذكاء التنفيذي وتخطيط المخزون',
+                                desc: 'توقعات السيولة لـ 30 يوماً مباشرة من دفاتر الأستاذ، اقتراحات إعادة الطلب وتوازن الفروع، وتحليل ربحية الأصناف (ABC).'
+                            },
+                            {
+                                icon: Coins,
+                                badge: 'Multi-FX',
+                                color: 'text-indigo-700 bg-indigo-50',
+                                title: 'تعدد العملات والربح غير المحقق',
+                                desc: 'الجنيه والدولار والدرهم والريال مع بيع آجل متحرك بسعر يوم السداد وفصل فوري للربح المحقق عن غير المحقق.'
+                            },
+                            {
+                                icon: ShieldCheck,
+                                badge: 'Anti-Fraud',
+                                color: 'text-emerald-700 bg-emerald-50',
+                                title: 'رقابة إشعارات بنكك وتوريد المورد',
+                                desc: 'فحص تلقائي لآخر 5 أرقام لمنع تكرار الإشعار، تعدد الإشعارات، وتوجيه تحويل الزبون مباشرةً لحساب المورد.'
+                            },
+                            {
+                                icon: Truck,
+                                badge: 'Logistics',
+                                color: 'text-slate-700 bg-gray-100',
+                                title: 'العربات، الوارد المستلم والإسكراب',
+                                desc: 'تتبع تحرك العربات والنولون والوقود والميزان وإذن الدخول، ومطابقة فاتورة الوارد المستلم مع فصل الإسكراب.'
+                            },
+                            {
+                                icon: Palette,
+                                badge: 'White-Label',
+                                color: 'text-violet-700 bg-violet-50',
+                                title: 'هوية كاملة لنشاطك وعزل تام',
+                                desc: 'شعارك واسمك وألوانك وعملتك على كل شاشة وفاتورة A4 بباركود، مع تفعيل وإخفاء الوحدات وعزل كامل للبيانات.'
                             }
                         ].map((f, i) => (
                             <div
                                 key={i}
-                                className="bg-white hover:border-gray-300 border border-gray-200/90 rounded-xl p-6 space-y-3 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.08)]"
+                                className="bg-white hover:border-blue-300 border border-gray-200/90 rounded-xl p-5 space-y-3 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.08)]"
                             >
-                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${f.color}`}>
-                                    <f.icon size={19} />
+                                <div className="flex items-center justify-between">
+                                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${f.color}`}>
+                                        <f.icon size={18} />
+                                    </div>
+                                    <span dir="ltr" className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-50 text-slate-500 border border-gray-200">
+                                        {f.badge}
+                                    </span>
                                 </div>
-                                <h3 className="text-[15px] font-bold text-slate-900">{f.title}</h3>
+                                <h3 className="text-sm font-bold text-slate-900">{f.title}</h3>
                                 <p className="text-xs text-slate-600 leading-relaxed">{f.desc}</p>
                             </div>
                         ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* Executive Comparison: Mizan ERP vs Legacy Heavy ERPs */}
+            <section id="comparison" className="py-14 bg-[#f6f8fa] border-t border-gray-200/80">
+                <div className="container mx-auto max-w-6xl px-4 space-y-8">
+                    <div className="text-center max-w-2xl mx-auto space-y-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
+                            <Sparkles size={13} />
+                            <span>قيمة مؤسسية بدون تعقيد أو استشارات بملايين</span>
+                        </span>
+                        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                            لماذا تختار الشركات ميزان ERP؟
+                        </h2>
+                    </div>
+
+                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-right text-xs">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-gray-200 text-slate-700 font-bold">
+                                        <th className="p-3.5 w-[26%]">المعيار التشغيلي والمالي</th>
+                                        <th className="p-3.5 w-[37%] bg-blue-50/70 text-blue-900 border-x border-blue-100">ميزان (Mizan ERP)</th>
+                                        <th className="p-3.5 w-[37%] text-slate-500">الأنظمة المؤسسية التقليدية</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100 text-slate-700">
+                                    {[
+                                        {
+                                            label: 'زمن التشغيل والانطلاق',
+                                            mizan: '60 ثانية — تجهيز آلي لشجرة الحسابات (28 حساباً) والفروع والقالب',
+                                            legacy: '6 إلى 18 شهراً مع فرق تنفيذ واستشارات مطوّلة'
+                                        },
+                                        {
+                                            label: 'تكلفة الترخيص والتنفيذ',
+                                            mizan: 'اشتراك سحابي شفاف يبدأ من 29 دولاراً شهرياً بدون رسوم خفية',
+                                            legacy: 'تراخيص وتنفيذ وصيانة سنوية بمئات الآلاف أو الملايين'
+                                        },
+                                        {
+                                            label: 'واقع السوق المحلي والبنوك',
+                                            mizan: 'بنكك وفوري، البيع الآجل المتحرك، العربات والميزان والإسكراب جاهزة مسبقاً',
+                                            legacy: 'تتطلب برمجة وتخصيصاً خارجياً مكلفاً لكل تفصيلة محلية'
+                                        },
+                                        {
+                                            label: 'سرعة الاستخدام اليومي',
+                                            mizan: 'واجهات مبسطة بدون تمرير (Zero-Scroll) يتقنها الموظف في أول يوم',
+                                            legacy: 'شاشات معقدة تتطلب دورات تدريبية طويلة لكل مستخدم'
+                                        },
+                                        {
+                                            label: 'الضبط المالي والرقابة',
+                                            mizan: 'قيد مزدوج، قفل فترات OB52، سقوف ائتمان FD32، وتوقعات سيولة BI',
+                                            legacy: 'متوفرة لكنها مجزأة كوحدات إضافية بتكاليف منفصلة'
+                                        }
+                                    ].map((row, idx) => (
+                                        <tr key={idx} className="hover:bg-slate-50/50">
+                                            <td className="p-3.5 font-bold text-slate-900">{row.label}</td>
+                                            <td className="p-3.5 bg-blue-50/25 border-x border-blue-100/70 font-semibold text-slate-900">
+                                                <span className="inline-flex items-start gap-2">
+                                                    <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                                    <span>{row.mizan}</span>
+                                                </span>
+                                            </td>
+                                            <td className="p-3.5 text-slate-500">{row.legacy}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </section>

@@ -12,6 +12,7 @@ import {
     sanitizeSlug,
     serializeTenantPublic
 } from '@/lib/tenant'
+import { ensureChartOfAccounts, formatArabicPeriodLabel, toPeriodKey } from '@/lib/accounting'
 
 export async function GET() {
     try {
@@ -20,7 +21,7 @@ export async function GET() {
             return NextResponse.json({ error: 'هذه الصلاحية مخصصة لمدير المنصة (Super Admin) فقط' }, { status: 403 })
         }
 
-        const [tenants, payments, salesByBranch] = await Promise.all([
+        const [tenants, payments, salesByBranch, employeesByBranch, journalsByTenant] = await Promise.all([
             prisma.tenant.findMany({
                 include: {
                     branches: { select: { id: true, name: true, code: true }, orderBy: { id: 'asc' } },
@@ -38,6 +39,15 @@ export async function GET() {
             prisma.sale.groupBy({
                 by: ['branchId'],
                 _count: { id: true }
+            }),
+            prisma.employee.groupBy({
+                by: ['branchId'],
+                _count: { id: true }
+            }),
+            prisma.journalEntry.groupBy({
+                by: ['tenantId'],
+                where: { status: 'POSTED' },
+                _count: { id: true }
             })
         ])
 
@@ -45,10 +55,20 @@ export async function GET() {
         for (const row of salesByBranch) {
             branchSaleCount.set(row.branchId, row._count.id)
         }
+        const branchEmpCount = new Map<number, number>()
+        for (const row of employeesByBranch) {
+            branchEmpCount.set(row.branchId, row._count.id)
+        }
+        const tenantJournalCount = new Map<number, number>()
+        for (const row of journalsByTenant) {
+            tenantJournalCount.set(row.tenantId, row._count.id)
+        }
 
         const enrichedTenants = tenants.map(t => {
             const pub = serializeTenantPublic(t)
             const totalSalesCount = t.branches.reduce((sum, b) => sum + (branchSaleCount.get(b.id) || 0), 0)
+            const employeesCount = t.branches.reduce((sum, b) => sum + (branchEmpCount.get(b.id) || 0), 0)
+            const journalsCount = tenantJournalCount.get(t.id) || 0
             return {
                 ...pub,
                 ownerName: t.ownerName,
@@ -61,7 +81,9 @@ export async function GET() {
                 branches: t.branches,
                 branchesCount: t._count.branches,
                 usersCount: t._count.users,
-                totalSalesCount
+                totalSalesCount,
+                employeesCount,
+                journalsCount
             }
         })
 
@@ -201,6 +223,24 @@ export async function POST(request: Request) {
 
             return { tenant, branch, adminUser }
         })
+
+        // Auto-provision SAP FI/CO Chart of Accounts (28 accounts) & current open Fiscal Period
+        try {
+            await ensureChartOfAccounts(created.tenant.id)
+            const currentPeriodKey = toPeriodKey(new Date())
+            await prisma.fiscalPeriod.upsert({
+                where: { tenantId_periodKey: { tenantId: created.tenant.id, periodKey: currentPeriodKey } },
+                create: {
+                    tenantId: created.tenant.id,
+                    periodKey: currentPeriodKey,
+                    label: formatArabicPeriodLabel(currentPeriodKey),
+                    status: 'OPEN'
+                },
+                update: {}
+            })
+        } catch (coaErr) {
+            console.error('Super admin CoA auto-provision warning:', coaErr)
+        }
 
         return NextResponse.json(
             {

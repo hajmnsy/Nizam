@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
-import { normalizePlanKey, SAAS_PLANS, serializeTenantPublic } from '@/lib/tenant'
+import { normalizePlanKey, parseTenantModules, SAAS_PLANS, serializeTenantPublic } from '@/lib/tenant'
 
 export async function PUT(
     request: Request,
@@ -24,16 +24,24 @@ export async function PUT(
         const body = await request.json()
         const updateData: any = {}
 
+        const effectivePlan = body.plan ? normalizePlanKey(body.plan) : normalizePlanKey(existing.plan)
+
         if (body.plan) {
-            const nextPlan = normalizePlanKey(body.plan)
-            const planCfg = SAAS_PLANS[nextPlan]
-            updateData.plan = nextPlan
+            const planCfg = SAAS_PLANS[effectivePlan]
+            updateData.plan = effectivePlan
             updateData.maxBranches = body.maxBranches ? parseInt(String(body.maxBranches), 10) : planCfg.maxBranches
             updateData.maxUsers = body.maxUsers ? parseInt(String(body.maxUsers), 10) : planCfg.maxUsers
-            updateData.enabledModules = JSON.stringify(planCfg.entitledModules)
+            updateData.enabledModules = JSON.stringify(
+                body.enabledModules && typeof body.enabledModules === 'object'
+                    ? parseTenantModules(body.enabledModules, effectivePlan)
+                    : planCfg.entitledModules
+            )
         } else {
             if (body.maxBranches !== undefined) updateData.maxBranches = Math.max(1, parseInt(String(body.maxBranches), 10) || 1)
             if (body.maxUsers !== undefined) updateData.maxUsers = Math.max(1, parseInt(String(body.maxUsers), 10) || 1)
+            if (body.enabledModules && typeof body.enabledModules === 'object') {
+                updateData.enabledModules = JSON.stringify(parseTenantModules(body.enabledModules, effectivePlan))
+            }
         }
 
         if (body.subscriptionStatus) {
@@ -115,10 +123,27 @@ export async function DELETE(
         const branchIds = branches.map(b => b.id)
 
         await prisma.$transaction(async tx => {
+            // Clean SAP Enterprise tables (FI/CO, HCM, Approvals) first to avoid Branch FK constraints
+            await tx.approvalRequest.deleteMany({ where: { tenantId } })
+            await tx.employeeAttendance.deleteMany({ where: { tenantId } })
+            await tx.employeeLeave.deleteMany({ where: { tenantId } })
+            await tx.employeeLoan.deleteMany({ where: { tenantId } })
+            await tx.employeeCustody.deleteMany({ where: { tenantId } })
+            await tx.journalLine.deleteMany({ where: { tenantId } })
+            await tx.journalEntry.deleteMany({ where: { tenantId } })
+            await tx.glAccount.deleteMany({ where: { tenantId } })
+            await tx.fiscalPeriod.deleteMany({ where: { tenantId } })
+            await tx.monthlyPayrollRate.deleteMany({ where: { tenantId } })
+            await tx.subscriptionPayment.deleteMany({ where: { tenantId } })
+
             if (branchIds.length > 0) {
                 await tx.saleReturn.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.goodsReceipt.deleteMany({ where: { branchId: { in: branchIds } } })
-                await tx.stockTransfer.deleteMany({ where: { fromBranchId: { in: branchIds } } })
+                await tx.goodsReceipt.deleteMany({
+                    where: { OR: [{ branchId: { in: branchIds } }, { warehouseBranchId: { in: branchIds } }] }
+                })
+                await tx.stockTransfer.deleteMany({
+                    where: { OR: [{ fromBranchId: { in: branchIds } }, { toBranchId: { in: branchIds } }] }
+                })
                 await tx.truckTrip.deleteMany({ where: { branchId: { in: branchIds } } })
                 await tx.stocktakeSession.deleteMany({ where: { branchId: { in: branchIds } } })
                 await tx.cheque.deleteMany({ where: { branchId: { in: branchIds } } })

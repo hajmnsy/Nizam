@@ -77,6 +77,7 @@ export default function RegisterTenantPage() {
     const [phone, setPhone] = useState('')
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
+    const [seedStarterData, setSeedStarterData] = useState(true)
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search)
@@ -124,7 +125,8 @@ export default function RegisterTenantPage() {
                     ownerName: ownerName.trim() || companyName.trim(),
                     phone: phone.trim() || null,
                     username: username.trim(),
-                    password
+                    password,
+                    seedStarterData
                 })
             })
             const data = await res.json()
@@ -430,27 +432,49 @@ export default function RegisterTenantPage() {
                     {/* STEP 3 */}
                     {step === 3 && (
                         <div className="space-y-5 animate-fade-in">
-                            <div className="bg-emerald-50/80 border border-emerald-200 p-3.5 rounded-lg flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                    {logoUrl ? (
-                                        <img src={logoUrl} alt="Logo" className="w-10 h-10 rounded-lg bg-white p-1 object-contain border border-emerald-200" />
-                                    ) : (
-                                        <div
-                                            className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white"
-                                            style={{ backgroundColor: primaryColor }}
-                                        >
-                                            {companyName.trim()?.[0] || 'ن'}
-                                        </div>
-                                    )}
-                                    <div>
-                                        <div className="text-sm font-bold text-slate-900">{companyName}</div>
-                                        <div className="text-[11px] text-emerald-700 font-medium">
-                                            {branchNames.filter(b => b.trim()).length} فروع • العملة: {baseCurrency} • تجربة 14 يوماً شاملة
+                            <div className="bg-emerald-50/80 border border-emerald-200 p-3.5 rounded-lg space-y-2.5">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                        {logoUrl ? (
+                                            <img src={logoUrl} alt="Logo" className="w-10 h-10 rounded-lg bg-white p-1 object-contain border border-emerald-200" />
+                                        ) : (
+                                            <div
+                                                className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white"
+                                                style={{ backgroundColor: primaryColor }}
+                                            >
+                                                {companyName.trim()?.[0] || 'ن'}
+                                            </div>
+                                        )}
+                                        <div>
+                                            <div className="text-sm font-bold text-slate-900">{companyName}</div>
+                                            <div className="text-[11px] text-emerald-700 font-medium">
+                                                {branchNames.filter(b => b.trim()).length} فروع • العملة: {baseCurrency} • تجربة 14 يوماً شاملة
+                                            </div>
                                         </div>
                                     </div>
+                                    <CheckCircle2 className="text-emerald-600 shrink-0" size={18} />
                                 </div>
-                                <CheckCircle2 className="text-emerald-600 shrink-0" size={18} />
+                                <div className="text-[11px] text-emerald-800 bg-white/80 border border-emerald-200/80 rounded-md px-2.5 py-1.5 font-medium">
+                                    يتم تلقائياً إنشاء شجرة الحسابات القياسية (28 حساباً) وفتح الفترة المحاسبية الحالية لتعمل المحاسبة والقوائم المالية من اللحظة الأولى.
+                                </div>
                             </div>
+
+                            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/60 border border-blue-200/80 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={seedStarterData}
+                                    onChange={e => setSeedStarterData(e.target.checked)}
+                                    className="mt-0.5 h-4 w-4 rounded border-blue-300 text-blue-700 focus:ring-blue-600"
+                                />
+                                <div className="text-xs">
+                                    <div className="font-bold text-slate-900">
+                                        تجهيز بيانات تجريبية أولية للتجربة الفورية (مُوصى به)
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5">
+                                        يضيف 3 أصناف متوافقة مع نشاطك + عميل + موظف + فاتورة مبيعات وقيد افتتاحي متوازن لتشاهد الميزان والتقارير واللوحة التنفيذية مباشرة.
+                                    </div>
+                                </div>
+                            </label>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
