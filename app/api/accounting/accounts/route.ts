@@ -2,27 +2,54 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext, assertTenantWritable } from '@/lib/auth'
+import { getAuthContext, assertTenantWritable, isBranchInTenant } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { ensureChartOfAccounts } from '@/lib/accounting'
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
         if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-        if (!hasPermission(auth, 'canViewAuditAndExecutive')) {
+        if (!auth.isAdmin && !hasPermission(auth, 'canViewAuditAndExecutive')) {
             return NextResponse.json({ error: 'صلاحية غير كافية' }, { status: 403 })
         }
 
         await ensureChartOfAccounts(auth.tenantId)
-        const accounts = await prisma.glAccount.findMany({
-            where: { tenantId: auth.tenantId },
-            orderBy: { code: 'asc' },
-            include: {
-                _count: { select: { lines: true } }
-            }
+        const { searchParams } = new URL(request.url)
+        const branchParam = searchParams.get('branchId')
+        const parsedBranch =
+            branchParam && branchParam !== 'ALL' && !isNaN(parseInt(branchParam, 10)) && isBranchInTenant(auth, parseInt(branchParam, 10))
+                ? parseInt(branchParam, 10)
+                : null
+
+        const [accounts, lines] = await Promise.all([
+            prisma.glAccount.findMany({ where: { tenantId: auth.tenantId }, orderBy: { code: 'asc' } }),
+            prisma.journalLine.findMany({
+                where: {
+                    tenantId: auth.tenantId,
+                    entry: { tenantId: auth.tenantId, status: 'POSTED' },
+                    ...(parsedBranch ? { branchId: parsedBranch } : {})
+                },
+                select: { accountId: true, debit: true, credit: true }
+            })
+        ])
+
+        const agg = new Map<number, { debit: number; credit: number; count: number }>()
+        for (const l of lines) {
+            const c = agg.get(l.accountId) || { debit: 0, credit: 0, count: 0 }
+            c.debit += l.debit
+            c.credit += l.credit
+            c.count += 1
+            agg.set(l.accountId, c)
+        }
+
+        const enriched = accounts.map(acc => {
+            const t = agg.get(acc.id) || { debit: 0, credit: 0, count: 0 }
+            const balance = acc.normalSide === 'DEBIT' ? Math.round(t.debit - t.credit) : Math.round(t.credit - t.debit)
+            return { ...acc, balance, lineCount: t.count }
         })
-        return NextResponse.json({ accounts })
+
+        return NextResponse.json(enriched)
     } catch (error) {
         console.error('Error loading accounts:', error)
         return NextResponse.json({ error: 'تعذر تحميل شجرة الحسابات' }, { status: 500 })

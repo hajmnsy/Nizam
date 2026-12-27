@@ -151,9 +151,23 @@ export default function MizanAccountingCenterPage() {
                 }
             }
             if (repRes.ok) setReports(await repRes.json())
-            if (jRes.ok) setJournalsData(await jRes.json())
-            if (accRes.ok) setAccounts(await accRes.json())
-            if (perRes.ok) setPeriods(await perRes.json())
+            if (jRes.ok) {
+                const jd = await jRes.json()
+                setJournalsData({
+                    entries: Array.isArray(jd?.entries) ? jd.entries : [],
+                    totalCount: Number(jd?.totalCount || 0),
+                    totalDebit: Number(jd?.totalDebit || 0),
+                    totalCredit: Number(jd?.totalCredit || 0)
+                })
+            }
+            if (accRes.ok) {
+                const ad = await accRes.json()
+                setAccounts(Array.isArray(ad) ? ad : Array.isArray(ad?.accounts) ? ad.accounts : [])
+            }
+            if (perRes.ok) {
+                const pd = await perRes.json()
+                setPeriods(Array.isArray(pd) ? pd : Array.isArray(pd?.periods) ? pd.periods : [])
+            }
         } catch (err) {
             console.error('Failed to load accounting data:', err)
         } finally {

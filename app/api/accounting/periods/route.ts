@@ -10,7 +10,7 @@ export async function GET() {
     try {
         const auth = await getAuthContext()
         if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-        if (!hasPermission(auth, 'canViewAuditAndExecutive')) {
+        if (!auth.isAdmin && !hasPermission(auth, 'canViewAuditAndExecutive')) {
             return NextResponse.json({ error: 'صلاحية غير كافية' }, { status: 403 })
         }
 
@@ -21,11 +21,29 @@ export async function GET() {
             update: {}
         })
 
-        const periods = await prisma.fiscalPeriod.findMany({
-            where: { tenantId: auth.tenantId },
-            orderBy: { periodKey: 'desc' }
-        })
-        return NextResponse.json({ periods })
+        const [periods, entries] = await Promise.all([
+            prisma.fiscalPeriod.findMany({ where: { tenantId: auth.tenantId }, orderBy: { periodKey: 'desc' } }),
+            prisma.journalEntry.findMany({
+                where: { tenantId: auth.tenantId, status: 'POSTED' },
+                select: { periodKey: true, totalDebit: true }
+            })
+        ])
+
+        const stats = new Map<string, { count: number; volume: number }>()
+        for (const e of entries) {
+            const c = stats.get(e.periodKey) || { count: 0, volume: 0 }
+            c.count += 1
+            c.volume += e.totalDebit || 0
+            stats.set(e.periodKey, c)
+        }
+
+        const enriched = periods.map(p => ({
+            ...p,
+            entriesCount: stats.get(p.periodKey)?.count || 0,
+            totalVolume: Math.round(stats.get(p.periodKey)?.volume || 0)
+        }))
+
+        return NextResponse.json(enriched)
     } catch {
         return NextResponse.json({ error: 'تعذر تحميل الفترات المحاسبية' }, { status: 500 })
     }

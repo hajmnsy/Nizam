@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     try {
         const auth = await getAuthContext()
         if (!auth) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-        if (!hasPermission(auth, 'canViewAuditAndExecutive')) {
+        if (!auth.isAdmin && !hasPermission(auth, 'canViewAuditAndExecutive')) {
             return NextResponse.json({ error: 'صلاحية غير كافية' }, { status: 403 })
         }
 
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
         const periodKey = searchParams.get('periodKey')
         const branchIdParam = searchParams.get('branchId')
         const sourceType = searchParams.get('sourceType')
-        const search = searchParams.get('q')?.trim()
+        const search = (searchParams.get('search') || searchParams.get('q') || '').trim()
 
         const where: any = { tenantId: auth.tenantId }
         if (periodKey && periodKey !== 'ALL') where.periodKey = periodKey
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         const json = await request.json()
         if (json.action === 'REVERSE' && json.entryId) {
             const rev = await reverseJournalEntry(auth!.tenantId, parseInt(String(json.entryId), 10), auth, json.reason)
-            return NextResponse.json({ success: true, entry: rev })
+            return NextResponse.json({ success: true, reversal: rev, entry: rev })
         }
 
         const targetBranchId =
@@ -94,5 +94,23 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, entry }, { status: 201 })
     } catch (error: any) {
         return NextResponse.json({ error: error?.message || 'تعذر تسجيل القيد' }, { status: 400 })
+    }
+}
+
+export async function PATCH(request: Request) {
+    try {
+        const auth = await getAuthContext()
+        const writeGuard = assertTenantWritable(auth)
+        if (writeGuard) return writeGuard
+        if (!auth!.isAdmin) return NextResponse.json({ error: 'عكس القيود للمدير العام فقط' }, { status: 403 })
+
+        const json = await request.json()
+        const entryId = parseInt(String(json.entryId), 10)
+        if (isNaN(entryId)) return NextResponse.json({ error: 'رقم القيد غير صالح' }, { status: 400 })
+
+        const reversal = await reverseJournalEntry(auth!.tenantId, entryId, auth, json.reason)
+        return NextResponse.json({ success: true, reversal })
+    } catch (error: any) {
+        return NextResponse.json({ error: error?.message || 'تعذر عكس القيد' }, { status: 400 })
     }
 }
