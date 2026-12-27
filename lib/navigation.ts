@@ -26,6 +26,7 @@ import {
     Crown,
     ShieldAlert,
     Shield,
+    BookOpen,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -53,7 +54,8 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'القيادة والرقابة',
         items: [
             { name: 'لوحة التحكم', path: '/', icon: LayoutDashboard, hideForWarehouse: true },
-            { name: 'لوحة الفروع الموحدة', path: '/executive', icon: BarChart3, requiresExecutiveAudit: true, hideForWarehouse: true }
+            { name: 'لوحة الفروع الموحدة (BI/MRP)', path: '/executive', icon: BarChart3, requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'مركز الاعتمادات والائتمان', path: '/approvals', icon: ShieldCheck, moduleKey: 'approvals', hideForWarehouse: true }
         ]
     },
     {
@@ -97,7 +99,8 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck, moduleKey: 'bankReceipts', hideForWarehouse: true },
             { name: 'الشيكات', path: '/cheques', icon: CreditCard, moduleKey: 'cheques', hideForWarehouse: true },
             { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, hideForWarehouse: true },
-            { name: 'الموظفين والرواتب', path: '/employees', icon: UserCog, moduleKey: 'payroll', hideForWarehouse: true },
+            { name: 'الموارد البشرية والرواتب', path: '/employees', icon: UserCog, moduleKey: 'payroll', hideForWarehouse: true },
+            { name: 'المحاسبة والقوائم المالية', path: '/accounting', icon: BookOpen, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'التقارير والأرباح', path: '/reports', icon: BarChart3, hideForWarehouse: true }
         ]
     },

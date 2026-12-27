@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postExpenseJournal } from '@/lib/accounting'
 
 export async function GET(request: Request) {
     try {
@@ -62,11 +63,18 @@ export async function POST(request: Request) {
             payrollMonth,
             amountUSD,
             exchangeRateUsed,
-            paymentMethod
+            paymentMethod,
+            bankName
         } = json
 
         if (!description || !amount) {
             return NextResponse.json({ error: 'الوصف والمبلغ مطلوبان' }, { status: 400 })
+        }
+
+        const expDate = date ? new Date(date) : new Date()
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, expDate)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
         }
 
         const expense = await prisma.expense.create({
@@ -80,8 +88,9 @@ export async function POST(request: Request) {
                         : null,
                 payrollMonth: payrollMonth ? String(payrollMonth).slice(0, 7) : null,
                 paymentMethod: paymentMethod === 'BANK' ? 'BANK' : 'CASH',
+                bankName: paymentMethod === 'BANK' && bankName ? String(bankName).trim() : null,
                 category: category || 'تشغيلية',
-                date: date ? new Date(date) : new Date(),
+                date: expDate,
                 employeeId: employeeId ? parseInt(employeeId) : null,
                 supplierId: supplierId ? parseInt(supplierId) : null,
                 createdById: auth?.userId ?? null,
@@ -89,6 +98,9 @@ export async function POST(request: Request) {
             },
             include: { employee: true, supplier: true }
         })
+
+        // SAP FI Automatic Journal Entry for Expense
+        await postExpenseJournal(expense.id)
 
         await recordAuditLog({
             action: 'CREATE_EXPENSE',

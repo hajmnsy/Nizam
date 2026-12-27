@@ -13,7 +13,9 @@ const ALL_MODULES = JSON.stringify({
     multiCurrency: true,
     scrap: true,
     weighbridge: true,
-    bankReceipts: true
+    bankReceipts: true,
+    accounting: true,
+    approvals: true
 })
 
 async function main() {

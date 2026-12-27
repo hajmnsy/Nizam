@@ -12,6 +12,8 @@ export interface TenantModules {
     scrap: boolean
     weighbridge: boolean
     bankReceipts: boolean
+    accounting: boolean
+    approvals: boolean
 }
 
 export const DEFAULT_ALL_MODULES: TenantModules = {
@@ -24,7 +26,9 @@ export const DEFAULT_ALL_MODULES: TenantModules = {
     multiCurrency: true,
     scrap: true,
     weighbridge: true,
-    bankReceipts: true
+    bankReceipts: true,
+    accounting: true,
+    approvals: true
 }
 
 export const MODULE_CATALOG: Array<{
@@ -92,6 +96,18 @@ export const MODULE_CATALOG: Array<{
         label: 'ربط الميزان واحتساب الأطنان',
         description: 'احتساب أوزان الشحنات بالأطنان ومقارنة وزن العربة بالمستلم الفعلي',
         minPlan: 'ENTERPRISE'
+    },
+    {
+        key: 'approvals',
+        label: 'مركز الاعتمادات وسقوف الائتمان (FD32)',
+        description: 'رقابة سقف ائتمان العملاء ومسار اعتماد المدير الفوري لتجاوز السقف أو الخصومات',
+        minPlan: 'BUSINESS'
+    },
+    {
+        key: 'accounting',
+        label: 'المحاسبة العامة والقوائم المالية (SAP FI/CO)',
+        description: 'شجرة حسابات، دفتر يومية بالقيد المزدوج، قفل فترات محاسبية، ميزان مراجعة وميزانية عمومية',
+        minPlan: 'ENTERPRISE'
     }
 ]
 
@@ -152,7 +168,9 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             multiCurrency: false,
             scrap: false,
             weighbridge: false,
-            bankReceipts: true
+            bankReceipts: true,
+            accounting: false,
+            approvals: false
         }
     },
     BUSINESS: {
@@ -183,7 +201,9 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             multiCurrency: true,
             scrap: false,
             weighbridge: false,
-            bankReceipts: true
+            bankReceipts: true,
+            accounting: false,
+            approvals: true
         }
     },
     ENTERPRISE: {
@@ -201,6 +221,7 @@ export const SAAS_PLANS: Record<PlanKey, SaasPlanConfig> = {
             'وحدة العربات واللوجستيات: النولون، الوقود، الميزان، إذن الدخول، النثرية',
             'فواتير الوارد المستلم ومقارنتها بالمشتريات مع تتبع الإسكراب والتالف',
             'حساب التكلفة الحقيقية للطن بعد الترحيل ومقارنة فروقات الميزان',
+            'المحاسبة العامة والقوائم المالية (FI/CO) + الموارد البشرية الشاملة (HCM) + الاعتمادات والذكاء التنفيذي (BI/MRP)',
             'أولوية الدعم الفني المباشر وتخصيص الهوية البصرية الكاملة'
         ],
         entitledModules: { ...DEFAULT_ALL_MODULES }
@@ -271,7 +292,9 @@ export const INDUSTRY_PRESETS: Record<
             multiCurrency: true,
             scrap: false,
             weighbridge: false,
-            bankReceipts: true
+            bankReceipts: true,
+            accounting: true,
+            approvals: true
         }
     }
 }

@@ -934,6 +934,39 @@ export default function NewSale() {
                     setServerDuplicateError(errorData)
                     setShowCheckoutModal(true)
                 }
+                if (errorData.code === 'CREDIT_LIMIT_EXCEEDED' || errorData.code === 'BELOW_COST_FORBIDDEN') {
+                    const sendApproval = confirm(
+                        `${errorData.error}\n\nهل تريد إرسال هذه الفاتورة تلقائياً إلى (مركز الاعتمادات) لموافقة المدير وإصدارها بضغطة واحدة؟`
+                    )
+                    if (sendApproval) {
+                        const reqNotes = prompt('أدخل ملاحظة سريعة للمدير (اختياري):') || ''
+                        const apprRes = await fetch('/api/approvals', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                type: errorData.code === 'CREDIT_LIMIT_EXCEEDED' ? 'CREDIT_LIMIT_OVERRIDE' : 'BELOW_MIN_MARGIN_SALE',
+                                priority: 'URGENT',
+                                title:
+                                    errorData.code === 'CREDIT_LIMIT_EXCEEDED'
+                                        ? `تجاوز سقف ائتمان للعميل (${submitPayload.customer})`
+                                        : `بيع بأقل من التكلفة للعميل (${submitPayload.customer})`,
+                                summary: errorData.error,
+                                amount: finalTotal,
+                                customerId: submitPayload.customerId,
+                                customerName: submitPayload.customer,
+                                requesterNotes: reqNotes,
+                                payload: submitPayload
+                            })
+                        })
+                        if (apprRes.ok) {
+                            const apprData = await apprRes.json()
+                            setShowCheckoutModal(false)
+                            alert(`تم إرسال طلب الاعتماد #APR-${String(apprData.request?.requestNumber || '').padStart(4, '0')} لمركز الاعتمادات بنجاح!`)
+                            return
+                        }
+                    }
+                    return
+                }
                 alert(`${errorData.error || 'حدث خطأ أثناء الحفظ'}\n${errorData.details || ''}`)
                 console.error('Save error details:', errorData)
             }

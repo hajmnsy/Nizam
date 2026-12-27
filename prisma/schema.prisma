@@ -41,6 +41,15 @@ model Tenant {
   payrollRates         MonthlyPayrollRate[]
   bankReceipts         BankReceiptRegistry[]
   subscriptionPayments SubscriptionPayment[]
+  glAccounts           GlAccount[]
+  journalEntries       JournalEntry[]
+  journalLines         JournalLine[]
+  fiscalPeriods        FiscalPeriod[]
+  employeeAttendances  EmployeeAttendance[]
+  employeeLeaves       EmployeeLeave[]
+  employeeLoans        EmployeeLoan[]
+  employeeCustodies    EmployeeCustody[]
+  approvalRequests     ApprovalRequest[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -191,6 +200,7 @@ model SaleItem {
   deliveredQuantity   Int     @default(0)
   deliveredByUserName String?
   price               Float
+  catalogPriceAtSale  Float?
   unitCostUSD         Float   @default(0)
   transportCostUSD    Float   @default(0)
   exchangeRateAtSale  Float   @default(0)
@@ -371,6 +381,7 @@ model Expense {
   exchangeRateUsed Float?
   payrollMonth     String?
   paymentMethod    String    @default("CASH")
+  bankName         String?
   category         String    @default("تشغيلية")
   date             DateTime  @default(now())
   employeeId       Int?
@@ -386,20 +397,39 @@ model Expense {
 }
 
 model Employee {
-  id               Int       @id @default(autoincrement())
-  name             String
-  jobTitle         String?
-  phone            String?
-  monthlySalaryUSD Float     @default(0)
-  monthlySalary    Float     @default(0)
-  isActive         Boolean   @default(true)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  expenses         Expense[]
-  branchId         Int       @default(1)
-  branch           Branch    @relation(fields: [branchId], references: [id])
+  id                    Int                  @id @default(autoincrement())
+  employeeCode          String?
+  name                  String
+  jobTitle              String?
+  department            String?
+  phone                 String?
+  nationalId            String?
+  hireDate              DateTime?
+  contractType          String               @default("FULL_TIME") // FULL_TIME | CONTRACT | DAILY
+  monthlySalaryUSD      Float                @default(0)
+  housingAllowanceUSD   Float                @default(0)
+  transportAllowanceUSD Float                @default(0)
+  otherAllowanceUSD     Float                @default(0)
+  monthlySalary         Float                @default(0)
+  annualLeaveQuota      Int                  @default(21)
+  bankName              String?
+  bankAccountNumber     String?
+  emergencyContact      String?
+  notes                 String?              @db.Text
+  isActive              Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  expenses              Expense[]
+  attendances           EmployeeAttendance[]
+  leaves                EmployeeLeave[]
+  loans                 EmployeeLoan[]
+  custodies             EmployeeCustody[]
+  branchId              Int                  @default(1)
+  branch                Branch               @relation(fields: [branchId], references: [id])
 
   @@index([branchId])
+  @@index([department])
+  @@index([employeeCode])
 }
 
 model User {
@@ -435,7 +465,8 @@ model Setting {
   initialBalanceRate        Float     @default(0)
   fixedMonthlyExpenses      Float     @default(0)
   expectedMonthlySupplyTons Float     @default(0)
-  targetNetProfitMargin     Float     @default(0)
+  targetNetProfitMargin     Float     @default(15)
+  minProfitMargin           Float     @default(10)
   updatedAt                 DateTime  @updatedAt
   branchId                  Int       @unique @default(1)
   branch                    Branch    @relation(fields: [branchId], references: [id])
@@ -648,6 +679,13 @@ model Branch {
   incomingTransfers        StockTransfer[]           @relation("TransferToBranch")
   cheques                  Cheque[]
   stocktakeSessions        StocktakeSession[]
+  journalEntries           JournalEntry[]
+  journalLines             JournalLine[]
+  employeeAttendances      EmployeeAttendance[]
+  employeeLeaves           EmployeeLeave[]
+  employeeLoans            EmployeeLoan[]
+  employeeCustodies        EmployeeCustody[]
+  approvalRequests         ApprovalRequest[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -919,4 +957,277 @@ model StocktakeItem {
 
   @@index([sessionId])
   @@index([productId])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP FI/CO CORE (Universal Journal & OB52)
+// ============================================================================
+
+model GlAccount {
+  id          Int           @id @default(autoincrement())
+  tenantId    Int           @default(1)
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  nameEn      String?
+  type        String // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE
+  subType     String        @default("GENERAL")
+  normalSide  String        @default("DEBIT") // DEBIT | CREDIT
+  parentCode  String?
+  bankKey     String?
+  isSystem    Boolean       @default(true)
+  isActive    Boolean       @default(true)
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  lines       JournalLine[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, type])
+  @@index([bankKey])
+}
+
+model JournalEntry {
+  id            Int           @id @default(autoincrement())
+  tenantId      Int           @default(1)
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entryNumber   Int
+  entryDate     DateTime      @default(now())
+  periodKey     String // YYYY-MM
+  status        String        @default("POSTED") // POSTED | REVERSED
+  sourceType    String        @default("MANUAL")
+  sourceId      Int?
+  sourceRef     String?
+  description   String
+  currency      String        @default("SDG")
+  exchangeRate  Float         @default(1)
+  totalDebit    Float         @default(0)
+  totalCredit   Float         @default(0)
+  reversedById  Int?
+  reversalOfId  Int?
+  branchId      Int           @default(1)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  lines         JournalLine[]
+
+  @@unique([tenantId, entryNumber])
+  @@unique([tenantId, sourceType, sourceId])
+  @@index([tenantId, entryDate(sort: Desc)])
+  @@index([tenantId, periodKey, status])
+  @@index([branchId, entryDate(sort: Desc)])
+}
+
+model JournalLine {
+  id            Int          @id @default(autoincrement())
+  tenantId      Int          @default(1)
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entryId       Int
+  entry         JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId     Int
+  account       GlAccount    @relation(fields: [accountId], references: [id])
+  debit         Float        @default(0)
+  credit        Float        @default(0)
+  currency      String       @default("SDG")
+  amountForeign Float?
+  exchangeRate  Float        @default(1)
+  memo          String?
+  costCenter    String?
+  partyType     String? // CUSTOMER | SUPPLIER | EMPLOYEE | BANK
+  partyId       Int?
+  partyName     String?
+  branchId      Int          @default(1)
+  branch        Branch       @relation(fields: [branchId], references: [id])
+
+  @@index([entryId])
+  @@index([tenantId, accountId])
+  @@index([branchId, accountId])
+}
+
+model FiscalPeriod {
+  id             Int       @id @default(autoincrement())
+  tenantId       Int       @default(1)
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  periodKey      String // YYYY-MM
+  label          String
+  status         String    @default("OPEN") // OPEN | CLOSED
+  closedAt       DateTime?
+  closedById     Int?
+  closedByName   String?
+  reopenedAt     DateTime?
+  reopenedByName String?
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, periodKey])
+  @@index([tenantId, status])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP HCM CORE (Attendance, Leaves, Loans, Custody)
+// ============================================================================
+
+model EmployeeAttendance {
+  id             Int      @id @default(autoincrement())
+  tenantId       Int      @default(1)
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId     Int
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int      @default(1)
+  branch         Branch   @relation(fields: [branchId], references: [id])
+  dateStr        String // YYYY-MM-DD
+  monthKey       String // YYYY-MM
+  status         String   @default("PRESENT") // PRESENT | LATE | HALF_DAY | ABSENT | LEAVE | OFF
+  checkIn        String?
+  checkOut       String?
+  overtimeHours  Float    @default(0)
+  deductionDays  Float    @default(0)
+  notes          String?
+  recordedById   Int?
+  recordedByName String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([employeeId, dateStr])
+  @@index([tenantId, monthKey])
+  @@index([tenantId, dateStr])
+}
+
+model EmployeeLeave {
+  id             Int       @id @default(autoincrement())
+  tenantId       Int       @default(1)
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId     Int
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int       @default(1)
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  leaveType      String    @default("ANNUAL") // ANNUAL | SICK | EMERGENCY | UNPAID
+  startDate      String
+  endDate        String
+  days           Int       @default(1)
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  reason         String?   @db.Text
+  approvedById   Int?
+  approvedByName String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, status])
+  @@index([employeeId, status])
+}
+
+model EmployeeLoan {
+  id                 Int                     @id @default(autoincrement())
+  tenantId           Int                     @default(1)
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  loanNumber         Int
+  employeeId         Int
+  employee           Employee                @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId           Int                     @default(1)
+  branch             Branch                  @relation(fields: [branchId], references: [id])
+  principalAmount    Float
+  currency           String                  @default("SDG")
+  exchangeRate       Float                   @default(1)
+  amountSDG          Float
+  installmentsCount  Int                     @default(1)
+  monthlyInstallment Float
+  paidAmount         Float                   @default(0)
+  remainingAmount    Float
+  startMonth         String // YYYY-MM
+  status             String                  @default("ACTIVE") // ACTIVE | PAID | PAUSED | CANCELLED
+  paymentMethod      String                  @default("CASH")
+  bankName           String?
+  reason             String?                 @db.Text
+  approvedById       Int?
+  approvedByName     String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  repayments         EmployeeLoanRepayment[]
+
+  @@unique([tenantId, loanNumber])
+  @@index([tenantId, status])
+  @@index([employeeId, status])
+}
+
+model EmployeeLoanRepayment {
+  id            Int          @id @default(autoincrement())
+  loanId        Int
+  loan          EmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  monthKey      String
+  amount        Float
+  amountSDG     Float
+  source        String       @default("PAYROLL_DEDUCTION") // PAYROLL_DEDUCTION | CASH_REPAYMENT
+  paymentMethod String       @default("PAYROLL")
+  bankName      String?
+  notes         String?
+  recordedById  Int?
+  recordedBy    String?
+  paidAt        DateTime     @default(now())
+
+  @@index([loanId, monthKey])
+}
+
+model EmployeeCustody {
+  id             Int       @id @default(autoincrement())
+  tenantId       Int       @default(1)
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId     Int
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branchId       Int       @default(1)
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  itemName       String
+  category       String    @default("ASSET")
+  serialNumber   String?
+  estimatedValue Float     @default(0)
+  assignedDate   DateTime  @default(now())
+  returnedDate   DateTime?
+  status         String    @default("ASSIGNED") // ASSIGNED | RETURNED | LOST
+  notes          String?   @db.Text
+  assignedByName String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, status])
+  @@index([employeeId, status])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP APPROVALS & CREDIT CONTROL (FD32)
+// ============================================================================
+
+model ApprovalRequest {
+  id              Int       @id @default(autoincrement())
+  tenantId        Int       @default(1)
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  requestNumber   Int
+  type            String // CREDIT_LIMIT_OVERRIDE | BELOW_MIN_MARGIN_SALE | PURCHASE_ORDER | LARGE_EXPENSE | GENERAL
+  status          String    @default("PENDING") // PENDING | APPROVED | EXECUTED | REJECTED
+  priority        String    @default("HIGH")
+  title           String
+  summary         String?   @db.Text
+  amount          Float     @default(0)
+  currency        String    @default("SDG")
+  customerId      Int?
+  customerName    String?
+  requesterNotes  String?   @db.Text
+  payloadJson     String?   @db.Text
+  resultSaleId    Int?
+  branchId        Int       @default(1)
+  branch          Branch    @relation(fields: [branchId], references: [id])
+  requestedById   Int?
+  requestedByName String?
+  reviewedById    Int?
+  reviewedByName  String?
+  reviewedAt      DateTime?
+  reviewNotes     String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, requestNumber])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@index([branchId, status])
 }

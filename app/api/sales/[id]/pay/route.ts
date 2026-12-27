@@ -6,6 +6,7 @@ import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { getSudanDateStr, normalizeBankKey, normalizeBankRef } from '@/lib/bankReceipt'
 import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
+import { checkFiscalPeriodLocked, postSalePaymentJournal } from '@/lib/accounting'
 
 async function getCurrentRates(branchId: number, tenantBranchIds: number[]): Promise<{ usdRate: number; aedRate: number }> {
     const branchSetting = await prisma.setting.findFirst({
@@ -119,6 +120,11 @@ export async function POST(
 
         if (isNaN(rawInputAmount) || rawInputAmount <= 0) {
             return NextResponse.json({ error: 'يرجى إدخال مبلغ سداد صحيح أكبر من صفر' }, { status: 400 })
+        }
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, json.date || new Date())
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
         }
 
         const sale = await prisma.sale.findUnique({
@@ -362,6 +368,7 @@ export async function POST(
                 : ''
         const finalNote = [userNotes, supplierDirectNote, autoNote].filter(Boolean).join(' — ') || null
 
+        let createdPaymentId: number | null = null
         const updatedSale = await prisma.$transaction(async tx => {
             const payment = await tx.payment.create({
                 data: {
@@ -382,6 +389,7 @@ export async function POST(
                     createdById: auth?.userId ?? null
                 }
             })
+            createdPaymentId = payment.id
 
             // Update unpaidQuantity per item for FLOATING_ITEM_PRICE
             for (const u of itemUnpaidUpdates) {
@@ -526,6 +534,11 @@ export async function POST(
                 }
             })
         })
+
+        // SAP FI Automatic Journal Entry for credit installment
+        if (createdPaymentId) {
+            await postSalePaymentJournal(createdPaymentId)
+        }
 
         const modeLabel =
             mode === 'FLOATING_USD'

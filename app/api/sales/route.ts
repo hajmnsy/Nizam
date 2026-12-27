@@ -9,14 +9,20 @@ import { recordAuditLog } from '@/lib/audit'
 import { computeLiveCreditValuation, normalizeCreditPricingMode } from '@/lib/creditPricing'
 import { generateDeliveryCode } from '@/lib/barcode'
 import { computeCustomerAccountSummary } from '@/lib/customerBalance'
+import { checkFiscalPeriodLocked, postSaleJournal } from '@/lib/accounting'
+import { computeProductLandedCost } from '@/lib/costing'
 
 export async function POST(request: Request) {
     try {
         const auth = await getAuthContext()
         const writeErr = assertTenantWritable(auth)
         if (writeErr) return writeErr
-        const branchId = auth!.activeBranchId
         const json = await request.json()
+        const parsedTargetBranch = json.targetBranchId ? parseInt(String(json.targetBranchId), 10) : NaN
+        const branchId =
+            auth!.isAdmin && !isNaN(parsedTargetBranch) && auth!.tenantBranchIds.includes(parsedTargetBranch)
+                ? parsedTargetBranch
+                : auth!.activeBranchId
 
         // 1. Offline Sync Idempotency Check
         const clientLocalId = json.clientLocalId ? String(json.clientLocalId).trim() : null
@@ -48,6 +54,14 @@ export async function POST(request: Request) {
                 finalCreatedAt = new Date(json.createdAt)
             } else {
                 finalCreatedAt = new Date(`${json.createdAt}T00:00:00.000+02:00`)
+            }
+        }
+
+        // SAP FI Period Lock Check (OB52)
+        if (status !== 'QUOTATION') {
+            const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, finalCreatedAt || new Date())
+            if (periodCheck.locked) {
+                return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
             }
         }
 
@@ -457,10 +471,28 @@ export async function POST(request: Request) {
             fallbackSetting?.aedExchangeRate ||
             0
         const productMap = new Map(productRecords.map(p => [p.id, p]))
+        const allowBelowCostOverride = auth!.isAdmin && Boolean(json.overrideBelowCost)
         for (const item of json.items || []) {
             const pId = parseInt(item.productId)
-            if (!productMap.has(pId)) {
+            const prod = productMap.get(pId)
+            if (!prod) {
                 return NextResponse.json({ error: `الصنف المحدد (#${pId}) غير موجود داخل منشأتك` }, { status: 404 })
+            }
+            if (finalStatus !== 'QUOTATION' && !allowBelowCostOverride && activeRate > 0) {
+                const landed = computeProductLandedCost(prod, activeRate)
+                const enteredPrice = Math.round(parseFloat(item.price) || 0)
+                if (landed.hasValidCost && landed.landedUnitCostSDG > 0 && enteredPrice < Math.floor(landed.landedUnitCostSDG * 0.99)) {
+                    return NextResponse.json(
+                        {
+                            code: 'BELOW_COST_FORBIDDEN',
+                            error: `لا يمكن بيع الصنف (${prod.name}) بسعر (${enteredPrice.toLocaleString()}) أقل من التكلفة الواصلة (${Math.round(landed.landedUnitCostSDG).toLocaleString()}). يمكنك طلب اعتماد المدير.`,
+                            productName: prod.name,
+                            enteredPrice,
+                            landedCost: Math.round(landed.landedUnitCostSDG)
+                        },
+                        { status: 400 }
+                    )
+                }
             }
         }
 
@@ -559,6 +591,7 @@ export async function POST(request: Request) {
                             : 0,
                     deliveredQuantity: plan.deliveredQuantity,
                     price: plan.price,
+                    catalogPriceAtSale: plan.originalProduct?.price ?? plan.price,
                     unitCostUSD: plan.unitCostUSD,
                     transportCostUSD: plan.transportCostUSD,
                     exchangeRateAtSale: plan.exchangeRateAtSale,
@@ -817,6 +850,11 @@ export async function POST(request: Request) {
 
             return sale
         })
+
+        // SAP FI Automatic Universal Journal Entry
+        if (finalStatus !== 'QUOTATION') {
+            await postSaleJournal(result.id)
+        }
 
         await recordAuditLog({
             action: finalStatus === 'QUOTATION' ? 'CREATE_QUOTATION' : 'CREATE_SALE',

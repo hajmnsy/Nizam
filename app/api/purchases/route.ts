@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postPurchaseJournal } from '@/lib/accounting'
 
 export async function POST(request: Request) {
     try {
@@ -41,9 +42,14 @@ export async function POST(request: Request) {
         const currencyRate = parseFloat(json.currencyRate) || 1
         const paymentMethod = json.paymentMethod || 'CASH'
         const depositDeducted = parseFloat(json.depositDeducted || '0') || 0
+        const purchaseDate = json.createdAt ? new Date(`${json.createdAt}T12:00:00.000+02:00`) : new Date()
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, purchaseDate)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
+        }
 
         const result = await prisma.$transaction(async tx => {
-            const purchaseDate = json.createdAt ? new Date(`${json.createdAt}T12:00:00.000+02:00`) : new Date()
             const isDirectPaid =
                 total > 0 &&
                 paymentMethod !== 'CREDIT' &&
@@ -149,6 +155,9 @@ export async function POST(request: Request) {
 
             return purchase
         })
+
+        // SAP FI Automatic Journal Entry for Purchase
+        await postPurchaseJournal(result.id)
 
         await recordAuditLog({
             action: 'CREATE_PURCHASE',

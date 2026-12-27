@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
+import { checkFiscalPeriodLocked } from '@/lib/accounting'
 
 export async function DELETE(
     request: Request,
@@ -15,9 +16,14 @@ export async function DELETE(
         const id = parseInt(params.id)
         if (isNaN(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
 
-        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true } })
+        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true, date: true } })
         if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
             return NextResponse.json({ error: 'المنصرف غير موجود' }, { status: 404 })
+        }
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, existing.date)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
         }
 
         await prisma.expense.delete({
@@ -43,16 +49,27 @@ export async function PUT(
             return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
         }
 
-        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true } })
+        const existing = await prisma.expense.findUnique({ where: { id }, select: { branchId: true, date: true } })
         if (!existing || !auth!.tenantBranchIds.includes(existing.branchId)) {
             return NextResponse.json({ error: 'المنصرف غير موجود' }, { status: 404 })
         }
 
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, existing.date)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
+        }
+
         const json = await request.json()
-        const { description, amount, date, category, employeeId, supplierId, paymentMethod } = json
+        const { description, amount, date, category, employeeId, supplierId, paymentMethod, bankName } = json
 
         if (!description || !amount) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+        }
+
+        const nextDate = new Date(date)
+        const nextPeriodCheck = await checkFiscalPeriodLocked(auth!.tenantId, nextDate)
+        if (nextPeriodCheck.locked) {
+            return NextResponse.json({ error: nextPeriodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
         }
 
         const expense = await prisma.expense.update({
@@ -60,9 +77,10 @@ export async function PUT(
             data: {
                 description,
                 amount: parseFloat(amount),
-                date: new Date(date),
+                date: nextDate,
                 category: category || 'عام',
                 ...(paymentMethod ? { paymentMethod: paymentMethod === 'BANK' ? 'BANK' : 'CASH' } : {}),
+                ...(bankName !== undefined ? { bankName: paymentMethod === 'BANK' && bankName ? String(bankName).trim() : null } : {}),
                 employeeId: employeeId ? parseInt(employeeId) : null,
                 ...(supplierId !== undefined ? { supplierId: supplierId ? parseInt(supplierId) : null } : {}),
             },

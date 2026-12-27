@@ -13,6 +13,7 @@ import {
 } from '@/lib/bankReceipt'
 import { getDepositAmountSDG, getReceiptAmountSDG } from '@/lib/customerBalance'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postCustomerDepositJournal } from '@/lib/accounting'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -83,6 +84,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
                 ? new Date()
                 : new Date(`${String(date).trim()}T12:00:00.000+02:00`)
             : new Date()
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, depositDateObj)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
+        }
 
         const depositSDG = getDepositAmountSDG({
             amount: depositVal,
@@ -373,6 +379,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
 
             return dep
         })
+
+        // SAP FI Automatic Journal Entry for Customer Deposit
+        await postCustomerDepositJournal(deposit.id)
 
         await recordAuditLog({
             action: 'CUSTOMER_DEPOSIT',

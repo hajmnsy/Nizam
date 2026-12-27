@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
+import { checkFiscalPeriodLocked, postSaleReturnJournal } from '@/lib/accounting'
 
 export async function GET(request: Request) {
     try {
@@ -46,6 +47,11 @@ export async function POST(request: Request) {
 
         if (!saleId || !items || !Array.isArray(items) || items.length === 0) {
             return NextResponse.json({ error: 'البيانات غير مكتملة' }, { status: 400 })
+        }
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, new Date())
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
         }
 
         const sale = await prisma.sale.findUnique({
@@ -134,6 +140,9 @@ export async function POST(request: Request) {
 
             return saleReturn;
         })
+
+        // SAP FI Automatic Journal Entry for sale return
+        await postSaleReturnJournal(result.id)
 
         return NextResponse.json({ success: true, returnId: result.id })
     } catch (error: any) {

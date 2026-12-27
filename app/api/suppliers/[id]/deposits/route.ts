@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
+import { checkFiscalPeriodLocked, postExpenseJournal, postSupplierDepositJournal } from '@/lib/accounting'
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
     try {
@@ -43,6 +44,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
         const amountSDG = Math.round(depositVal * rate)
         const normalizedMethod = String(paymentMethod || 'BANK').trim().toUpperCase()
         const depositDate = date ? new Date(`${String(date).slice(0, 10)}T12:00:00.000+02:00`) : new Date()
+
+        const periodCheck = await checkFiscalPeriodLocked(auth!.tenantId, depositDate)
+        if (periodCheck.locked) {
+            return NextResponse.json({ error: periodCheck.error, code: 'FISCAL_PERIOD_CLOSED' }, { status: 423 })
+        }
 
         const refLabel =
             normalizedMethod === 'BANK' && bankRef?.trim()
@@ -116,6 +122,13 @@ export async function POST(request: Request, { params }: { params: { id: string 
                 }
             })
         })
+
+        // SAP FI Automatic Journal Entry (via linked Expense 'سداد موردين' -> Dr 1160 / Cr Cash|Bank)
+        if (deposit.expenseId) {
+            await postExpenseJournal(deposit.expenseId)
+        } else {
+            await postSupplierDepositJournal(deposit.id)
+        }
 
         await recordAuditLog({
             action: 'SUPPLIER_DEPOSIT',

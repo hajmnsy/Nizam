@@ -1,15 +1,21 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
-import { useTenant } from '@/components/TenantProvider'
 import Button from '@/components/ui/Button'
+import EmployeePayslipModal from '@/components/EmployeePayslipModal'
+import { useTenant } from '@/components/TenantProvider'
+import { COMPANY_BANKS } from '@/lib/companyBanks'
 import {
-    Users, Plus, Pencil, Trash2, Banknote, HelpCircle, Calendar,
-    ChevronRight, ChevronLeft, Lock, Unlock, Building2, Printer,
-    CheckCircle, Clock, DollarSign, Wallet, History, X, Search,
-    RefreshCw, AlertTriangle
+    Users, Plus, Pencil, Trash2, Banknote, Calendar,
+    ChevronRight, ChevronLeft, Lock, Unlock,
+    CheckCircle, Wallet, X, Search, RefreshCw,
+    ClipboardCheck, CalendarDays, HandCoins, ShieldCheck,
+    FileText, AlertTriangle, Check, Ban,
+    RotateCcw, Pause, Play, Award
 } from 'lucide-react'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
+
+type HrTab = 'PAYROLL' | 'MASTER' | 'ATTENDANCE' | 'LEAVES' | 'LOANS' | 'CUSTODY_EOS'
 
 interface Disbursement {
     id: number
@@ -19,21 +25,64 @@ interface Disbursement {
     exchangeRateUsed: number
     payrollMonth: string
     paymentMethod: string
+    bankName?: string | null
     date: string
 }
 
 interface EmployeePayroll {
     id: number
+    employeeCode: string
     name: string
     jobTitle?: string | null
+    department?: string | null
     phone?: string | null
+    nationalId?: string | null
+    hireDate?: string | null
+    contractType: string
+    annualLeaveQuota: number
+    usedAnnualLeaveDays: number
+    remainingAnnualLeaveDays: number
+    bankName?: string | null
+    bankAccountNumber?: string | null
+    emergencyContact?: string | null
+    notes?: string | null
     branchId: number
     branch?: { id: number; name: string; code: string } | null
     isActive: boolean
     monthlySalaryUSD: number
+    housingAllowanceUSD: number
+    transportAllowanceUSD: number
+    otherAllowanceUSD: number
+    allowancesUSD: number
+    grossSalaryUSD: number
     salarySDG: number
+    attendanceSummary: {
+        presentDays: number
+        lateDays: number
+        absentDays: number
+        halfDays: number
+        leaveDays: number
+        overtimeHours: number
+        deductionDays: number
+        deductionUSD: number
+        deductionSDG: number
+    }
+    activeLoanBalanceSDG: number
+    pendingLoanInstallmentSDG: number
+    paidLoanInstallmentThisMonthSDG: number
+    activeCustodyCount: number
+    activeCustodyValueSDG: number
+    eos: {
+        serviceYears: number
+        eosMonths: number
+        eosUSD: number
+        eosSDG: number
+    }
+    cashWithdrawnSDG: number
     withdrawnSDG: number
     withdrawnUSD: number
+    netAfterAttendanceSDG: number
+    remainingBeforeLoanSDG: number
     remainingSDG: number
     remainingUSD: number
     bonusesSDG?: number
@@ -43,169 +92,147 @@ interface EmployeePayroll {
     bonuses?: Disbursement[]
 }
 
-interface PayrollRateInfo {
-    monthKey: string
-    effectiveDate: string
-    rate: number
-    source: string
-    isLocked: boolean
-    notes?: string | null
-    setByName?: string | null
-    updatedAt?: string | null
-}
-
-interface PayrollSummary {
-    totalSalaryUSD: number
-    totalSalarySDG: number
-    totalWithdrawnSDG: number
-    totalWithdrawnUSD: number
-    totalRemainingSDG: number
-    totalRemainingUSD: number
-    activeCount: number
-    fullyPaidCount: number
-    pendingCount: number
-}
+const DEPARTMENTS = ['الإدارة', 'المبيعات', 'المخازن', 'الحسابات', 'اللوجستيات والسائقين', 'الإنتاج', 'العمليات']
+const CONTRACT_LABELS: Record<string, string> = { FULL_TIME: 'دائم', CONTRACT: 'عقد محدد', DAILY: 'يومية' }
+const LEAVE_LABELS: Record<string, string> = { ANNUAL: 'سنوية', SICK: 'مرضية', EMERGENCY: 'طارئة', UNPAID: 'بدون راتب' }
+const CUSTODY_LABELS: Record<string, string> = { ASSET: 'أصل/جهاز', VEHICLE: 'عربة/مفتاح', PHONE: 'هاتف عمل', KEY: 'مفاتيح مخزن', IMPREST: 'عهدة نقدية', TOOL: 'معدات' }
 
 function getCurrentMonthKeyLocal(): string {
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
-
+function getTodayYMDLocal(): string {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
 function shiftMonthKey(monthKey: string, deltaMonths: number): string {
     const [y, m] = monthKey.split('-').map(Number)
     const dt = new Date(y, (m || 1) - 1 + deltaMonths, 1)
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
 }
-
 function formatArabicMonthLabel(monthKey: string): string {
     const [y, m] = monthKey.split('-').map(Number)
     const dt = new Date(y, (m || 1) - 1, 1)
     return dt.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })
 }
+const fmt = (n: number) => Math.round(n || 0).toLocaleString('en-US')
+const fmtUSD = (n: number) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-export default function EmployeesPage() {
+export default function MizanSapHcmWorkbenchPage() {
     const { tenant } = useTenant()
+    const cur = tenant?.baseCurrencySymbol || 'ج.س'
+
+    const [activeTab, setActiveTab] = useState<HrTab>('PAYROLL')
     const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKeyLocal())
     const [employees, setEmployees] = useState<EmployeePayroll[]>([])
-    const [payrollRate, setPayrollRate] = useState<PayrollRateInfo | null>(null)
-    const [summary, setSummary] = useState<PayrollSummary>({
-        totalSalaryUSD: 0,
-        totalSalarySDG: 0,
-        totalWithdrawnSDG: 0,
-        totalWithdrawnUSD: 0,
-        totalRemainingSDG: 0,
-        totalRemainingUSD: 0,
-        activeCount: 0,
-        fullyPaidCount: 0,
-        pendingCount: 0
+    const [payrollRate, setPayrollRate] = useState<any>(null)
+    const [summary, setSummary] = useState({
+        totalSalaryUSD: 0, totalSalarySDG: 0, totalAttendanceDeductionsSDG: 0,
+        totalLoanDeductionsDueSDG: 0, totalActiveLoansSDG: 0, totalWithdrawnSDG: 0,
+        totalWithdrawnUSD: 0, totalRemainingSDG: 0, totalRemainingUSD: 0,
+        totalBonusesSDG: 0, activeCount: 0, fullyPaidCount: 0, pendingCount: 0
     })
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
     const [showInactive, setShowInactive] = useState(false)
 
-    // Auth & Branches
     const [currentUser, setCurrentUser] = useState<any>(null)
     const [branches, setBranches] = useState<any[]>([])
     const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL')
     const [authReady, setAuthReady] = useState(false)
 
-    // Add / Edit Employee Modal
-    const [empModal, setEmpModal] = useState<{
-        isOpen: boolean
-        mode: 'CREATE' | 'EDIT'
-        id?: number
-        name: string
-        jobTitle: string
-        phone: string
-        monthlySalaryUSD: string
-        branchId: string
-        isActive: boolean
-    }>({
-        isOpen: false,
-        mode: 'CREATE',
-        name: '',
-        jobTitle: '',
-        phone: '',
-        monthlySalaryUSD: '',
-        branchId: '',
-        isActive: true
+    const [attendanceDate, setAttendanceDate] = useState<string>(getTodayYMDLocal())
+    const [attendanceRows, setAttendanceRows] = useState<any[]>([])
+    const [attendanceCounts, setAttendanceCounts] = useState<any>({ total: 0, present: 0, late: 0, halfDay: 0, absent: 0, leave: 0, unmarked: 0 })
+    const [attendanceLoading, setAttendanceLoading] = useState(false)
+    const [attendanceBusyId, setAttendanceBusyId] = useState<number | 'BULK' | null>(null)
+
+    const [leaves, setLeaves] = useState<any[]>([])
+    const [leavesLoading, setLeavesLoading] = useState(false)
+    const [loans, setLoans] = useState<any[]>([])
+    const [loansLoading, setLoansLoading] = useState(false)
+    const [custodies, setCustodies] = useState<any[]>([])
+    const [custodiesLoading, setCustodiesLoading] = useState(false)
+    const [eosEmployeeId, setEosEmployeeId] = useState<string>('')
+    const [eosCustomMonths, setEosCustomMonths] = useState<string>('')
+
+    const [payslipEmployee, setPayslipEmployee] = useState<EmployeePayroll | null>(null)
+    const [empModal, setEmpModal] = useState({
+        isOpen: false, mode: 'CREATE' as 'CREATE' | 'EDIT', id: undefined as number | undefined,
+        employeeCode: '', name: '', jobTitle: '', department: 'المبيعات', phone: '', nationalId: '',
+        hireDate: getTodayYMDLocal(), contractType: 'FULL_TIME', monthlySalaryUSD: '',
+        housingAllowanceUSD: '0', transportAllowanceUSD: '0', otherAllowanceUSD: '0',
+        annualLeaveQuota: '21', bankName: '', bankAccountNumber: '', emergencyContact: '',
+        branchId: '', isActive: true
     })
     const [savingEmp, setSavingEmp] = useState(false)
 
-    // Lock / Edit 1st-of-Month Rate Modal
-    const [rateModal, setRateModal] = useState<{
-        isOpen: boolean
-        rate: string
-        notes: string
-        history: any[]
-    }>({
-        isOpen: false,
-        rate: '',
-        notes: '',
-        history: []
-    })
+    const [rateModal, setRateModal] = useState({ isOpen: false, rate: '', notes: '', history: [] as any[] })
     const [savingRate, setSavingRate] = useState(false)
 
-    // Single Advance / Payout / Bonus Modal
-    const [advanceModal, setAdvanceModal] = useState<{
-        isOpen: boolean
-        employee: EmployeePayroll | null
-        disbursementType: 'SALARY' | 'BONUS'
-        amount: string
-        inputCurrency: 'SDG' | 'USD'
-        paymentMethod: 'CASH' | 'BANK'
-        description: string
-    }>({
-        isOpen: false,
-        employee: null,
-        disbursementType: 'SALARY',
-        amount: '',
-        inputCurrency: 'SDG',
-        paymentMethod: 'CASH',
-        description: 'سلفة'
+    const [advanceModal, setAdvanceModal] = useState({
+        isOpen: false, employee: null as EmployeePayroll | null,
+        disbursementType: 'SALARY' as 'SALARY' | 'BONUS', amount: '',
+        inputCurrency: 'SDG' as 'SDG' | 'USD', paymentMethod: 'CASH' as 'CASH' | 'BANK',
+        bankName: COMPANY_BANKS[0].name, settleLoansForMonth: false, description: 'سلفة'
     })
     const [submittingAdvance, setSubmittingAdvance] = useState(false)
 
-    // Bulk Settle Modal
-    const [bulkModal, setBulkModal] = useState<{
-        isOpen: boolean
-        paymentMethod: 'CASH' | 'BANK'
-    }>({
-        isOpen: false,
-        paymentMethod: 'CASH'
+    const [bulkModal, setBulkModal] = useState({
+        isOpen: false, paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, deductScheduledLoans: true
     })
     const [submittingBulk, setSubmittingBulk] = useState(false)
 
-    // Employee Disbursements History Modal
-    const [ledgerEmployee, setLedgerEmployee] = useState<EmployeePayroll | null>(null)
+    const [leaveModal, setLeaveModal] = useState({
+        isOpen: false, employeeId: '', leaveType: 'ANNUAL', startDate: getTodayYMDLocal(), endDate: getTodayYMDLocal(), reason: '', autoApprove: true
+    })
+    const [savingLeave, setSavingLeave] = useState(false)
+
+    const [loanModal, setLoanModal] = useState({
+        isOpen: false, employeeId: '', principalAmount: '', currency: 'SDG' as 'SDG' | 'USD',
+        installmentsCount: '4', startMonth: getCurrentMonthKeyLocal(),
+        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, reason: ''
+    })
+    const [savingLoan, setSavingLoan] = useState(false)
+
+    const [repayModal, setRepayModal] = useState({
+        isOpen: false, loan: null as any, amount: '',
+        source: 'CASH_REPAYMENT' as 'CASH_REPAYMENT' | 'PAYROLL_DEDUCTION',
+        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, notes: ''
+    })
+    const [savingRepay, setSavingRepay] = useState(false)
+
+    const [custodyModal, setCustodyModal] = useState({
+        isOpen: false, employeeId: '', itemName: '', category: 'ASSET', serialNumber: '', estimatedValue: '', notes: ''
+    })
+    const [savingCustody, setSavingCustody] = useState(false)
+
+    const isAdmin = Boolean(currentUser?.isAdmin || currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN')
 
     useEffect(() => {
         Promise.all([
             fetch('/api/auth/me', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
             fetch('/api/branches', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
-        ]).then(([userData, branchesData]) => {
-            if (userData && !userData.error) {
-                setCurrentUser(userData)
-                if (userData.role !== 'ADMIN' && userData.branchId) {
-                    setSelectedBranchId(String(userData.branchId))
-                } else {
-                    setSelectedBranchId('ALL')
+        ])
+            .then(([userData, branchesData]) => {
+                if (userData && !userData.error) {
+                    setCurrentUser(userData)
+                    const adm = Boolean(userData.isAdmin || userData.role === 'ADMIN' || userData.role === 'SUPER_ADMIN')
+                    if (!adm && userData.branchId) setSelectedBranchId(String(userData.branchId))
+                    else setSelectedBranchId('ALL')
                 }
-            }
-            if (Array.isArray(branchesData)) setBranches(branchesData)
-            setAuthReady(true)
-        }).catch(() => setAuthReady(true))
+                if (Array.isArray(branchesData)) setBranches(branchesData)
+                setAuthReady(true)
+            })
+            .catch(() => setAuthReady(true))
     }, [])
 
-    const fetchPayroll = () => {
+    const fetchPayroll = useCallback(() => {
         if (!authReady) return
         setLoading(true)
-        const params = new URLSearchParams()
-        params.set('detailed', 'true')
-        params.set('month', selectedMonth)
+        const params = new URLSearchParams({ detailed: 'true', month: selectedMonth })
         if (selectedBranchId) params.set('branchId', selectedBranchId)
         if (showInactive) params.set('includeInactive', 'true')
-
         fetch(`/api/employees?${params.toString()}`, { cache: 'no-store' })
             .then(res => res.json())
             .then(data => {
@@ -213,22 +240,73 @@ export default function EmployeesPage() {
                     setEmployees(data.employees)
                     setPayrollRate(data.payrollRate || null)
                     if (data.summary) setSummary(data.summary)
-                    // Sync open ledger modal if open
-                    if (ledgerEmployee) {
-                        const refreshed = data.employees.find((e: EmployeePayroll) => e.id === ledgerEmployee.id)
-                        setLedgerEmployee(refreshed || null)
-                    }
-                } else {
-                    setEmployees([])
+                    if (!eosEmployeeId && data.employees.length > 0) setEosEmployeeId(String(data.employees[0].id))
+                } else setEmployees([])
+            })
+            .catch(console.error)
+            .finally(() => setLoading(false))
+    }, [authReady, selectedMonth, selectedBranchId, showInactive, eosEmployeeId])
+
+    const fetchAttendance = useCallback(() => {
+        if (!authReady) return
+        setAttendanceLoading(true)
+        const params = new URLSearchParams({ date: attendanceDate, month: selectedMonth })
+        if (selectedBranchId) params.set('branchId', selectedBranchId)
+        fetch(`/api/hr/attendance?${params.toString()}`, { cache: 'no-store' })
+            .then(r => r.json())
+            .then(data => {
+                if (data && Array.isArray(data.rows)) {
+                    setAttendanceRows(data.rows)
+                    if (data.counts) setAttendanceCounts(data.counts)
                 }
             })
-            .catch(err => console.error(err))
-            .finally(() => setLoading(false))
-    }
+            .catch(() => {})
+            .finally(() => setAttendanceLoading(false))
+    }, [authReady, attendanceDate, selectedMonth, selectedBranchId])
 
+    const fetchLeaves = useCallback(() => {
+        if (!authReady) return
+        setLeavesLoading(true)
+        const params = new URLSearchParams()
+        if (selectedBranchId) params.set('branchId', selectedBranchId)
+        fetch(`/api/hr/leaves?${params.toString()}`, { cache: 'no-store' })
+            .then(r => r.json())
+            .then(data => setLeaves(Array.isArray(data?.leaves) ? data.leaves : []))
+            .catch(() => {})
+            .finally(() => setLeavesLoading(false))
+    }, [authReady, selectedBranchId])
+
+    const fetchLoans = useCallback(() => {
+        if (!authReady) return
+        setLoansLoading(true)
+        const params = new URLSearchParams()
+        if (selectedBranchId) params.set('branchId', selectedBranchId)
+        fetch(`/api/hr/loans?${params.toString()}`, { cache: 'no-store' })
+            .then(r => r.json())
+            .then(data => setLoans(Array.isArray(data?.loans) ? data.loans : []))
+            .catch(() => {})
+            .finally(() => setLoansLoading(false))
+    }, [authReady, selectedBranchId])
+
+    const fetchCustodies = useCallback(() => {
+        if (!authReady) return
+        setCustodiesLoading(true)
+        const params = new URLSearchParams()
+        if (selectedBranchId) params.set('branchId', selectedBranchId)
+        fetch(`/api/hr/custody?${params.toString()}`, { cache: 'no-store' })
+            .then(r => r.json())
+            .then(data => setCustodies(Array.isArray(data?.custodies) ? data.custodies : []))
+            .catch(() => {})
+            .finally(() => setCustodiesLoading(false))
+    }, [authReady, selectedBranchId])
+
+    useEffect(() => { fetchPayroll() }, [fetchPayroll])
     useEffect(() => {
-        fetchPayroll()
-    }, [authReady, selectedMonth, selectedBranchId, showInactive])
+        if (activeTab === 'ATTENDANCE') fetchAttendance()
+        else if (activeTab === 'LEAVES') fetchLeaves()
+        else if (activeTab === 'LOANS') fetchLoans()
+        else if (activeTab === 'CUSTODY_EOS') fetchCustodies()
+    }, [activeTab, fetchAttendance, fetchLeaves, fetchLoans, fetchCustodies])
 
     const activeRate = payrollRate?.rate || 0
     const monthLabel = formatArabicMonthLabel(selectedMonth)
@@ -238,44 +316,39 @@ export default function EmployeesPage() {
         const q = searchTerm.trim().toLowerCase()
         return employees.filter(e =>
             e.name.toLowerCase().includes(q) ||
+            (e.employeeCode || '').toLowerCase().includes(q) ||
             (e.jobTitle || '').toLowerCase().includes(q) ||
+            (e.department || '').toLowerCase().includes(q) ||
             (e.branch?.name || '').toLowerCase().includes(q) ||
             (e.phone || '').includes(q)
         )
     }, [employees, searchTerm])
 
-    const openCreateModal = () => {
-        const defaultBranch =
-            selectedBranchId !== 'ALL'
-                ? selectedBranchId
-                : currentUser?.branchId
-                ? String(currentUser.branchId)
-                : branches[0]?.id
-                ? String(branches[0].id)
-                : ''
+    const eosEmployee = useMemo(
+        () => employees.find(e => String(e.id) === eosEmployeeId) || employees[0] || null,
+        [employees, eosEmployeeId]
+    )
+
+    const openCreateEmployeeModal = () => {
+        const defaultBranch = selectedBranchId !== 'ALL' ? selectedBranchId : currentUser?.activeBranchId ? String(currentUser.activeBranchId) : branches[0]?.id ? String(branches[0].id) : '1'
         setEmpModal({
-            isOpen: true,
-            mode: 'CREATE',
-            name: '',
-            jobTitle: '',
-            phone: '',
-            monthlySalaryUSD: '',
-            branchId: defaultBranch,
-            isActive: true
+            isOpen: true, mode: 'CREATE', id: undefined, employeeCode: '', name: '', jobTitle: '', department: 'المبيعات',
+            phone: '', nationalId: '', hireDate: getTodayYMDLocal(), contractType: 'FULL_TIME', monthlySalaryUSD: '',
+            housingAllowanceUSD: '0', transportAllowanceUSD: '0', otherAllowanceUSD: '0', annualLeaveQuota: '21',
+            bankName: '', bankAccountNumber: '', emergencyContact: '', branchId: defaultBranch, isActive: true
         })
     }
 
-    const openEditModal = (emp: EmployeePayroll) => {
+    const openEditEmployeeModal = (emp: EmployeePayroll) => {
         setEmpModal({
-            isOpen: true,
-            mode: 'EDIT',
-            id: emp.id,
-            name: emp.name,
-            jobTitle: emp.jobTitle || '',
-            phone: emp.phone || '',
-            monthlySalaryUSD: String(emp.monthlySalaryUSD || 0),
-            branchId: String(emp.branchId),
-            isActive: emp.isActive
+            isOpen: true, mode: 'EDIT', id: emp.id, employeeCode: emp.employeeCode || '', name: emp.name,
+            jobTitle: emp.jobTitle || '', department: emp.department || 'العمليات', phone: emp.phone || '',
+            nationalId: emp.nationalId || '', hireDate: emp.hireDate || getTodayYMDLocal(),
+            contractType: emp.contractType || 'FULL_TIME', monthlySalaryUSD: String(emp.monthlySalaryUSD || 0),
+            housingAllowanceUSD: String(emp.housingAllowanceUSD || 0), transportAllowanceUSD: String(emp.transportAllowanceUSD || 0),
+            otherAllowanceUSD: String(emp.otherAllowanceUSD || 0), annualLeaveQuota: String(emp.annualLeaveQuota || 21),
+            bankName: emp.bankName || '', bankAccountNumber: emp.bankAccountNumber || '',
+            emergencyContact: emp.emergencyContact || '', branchId: String(emp.branchId), isActive: emp.isActive
         })
     }
 
@@ -290,57 +363,48 @@ export default function EmployeesPage() {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    employeeCode: empModal.employeeCode.trim() || undefined,
                     name: empModal.name.trim(),
                     jobTitle: empModal.jobTitle.trim() || null,
+                    department: empModal.department,
                     phone: empModal.phone.trim() || null,
-                    monthlySalaryUSD: parseFloat(empModal.monthlySalaryUSD),
+                    nationalId: empModal.nationalId.trim() || null,
+                    hireDate: empModal.hireDate || null,
+                    contractType: empModal.contractType,
+                    monthlySalaryUSD: parseFloat(empModal.monthlySalaryUSD) || 0,
+                    housingAllowanceUSD: parseFloat(empModal.housingAllowanceUSD) || 0,
+                    transportAllowanceUSD: parseFloat(empModal.transportAllowanceUSD) || 0,
+                    otherAllowanceUSD: parseFloat(empModal.otherAllowanceUSD) || 0,
+                    annualLeaveQuota: parseInt(empModal.annualLeaveQuota, 10) || 21,
+                    bankName: empModal.bankName.trim() || null,
+                    bankAccountNumber: empModal.bankAccountNumber.trim() || null,
+                    emergencyContact: empModal.emergencyContact.trim() || null,
                     branchId: empModal.branchId ? parseInt(empModal.branchId, 10) : undefined,
                     isActive: empModal.isActive
                 })
             })
+            const data = await res.json().catch(() => ({}))
             if (res.ok) {
                 setEmpModal(prev => ({ ...prev, isOpen: false }))
                 fetchPayroll()
-            } else {
-                const err = await res.json().catch(() => ({}))
-                alert(err.error || 'تعذر حفظ بيانات الموظف')
-            }
-        } catch (err) {
-            console.error(err)
-            alert('تعذر الاتصال بالخادم')
-        } finally {
-            setSavingEmp(false)
-        }
+            } else alert(data.error || 'تعذر حفظ ملف الموظف')
+        } finally { setSavingEmp(false) }
     }
 
     const handleDeleteEmployee = async (emp: EmployeePayroll) => {
-        if (!confirm(`هل أنت متأكد من حذف/إيقاف الموظف (${emp.name})؟ إذا كان له سلفيات أو رواتب سابقة سيتم إيقافه فقط حفاظاً على السجلات.`)) return
-        try {
-            const res = await fetch(`/api/employees/${emp.id}`, { method: 'DELETE' })
-            if (res.ok) {
-                fetchPayroll()
-            } else {
-                const err = await res.json().catch(() => ({}))
-                alert(err.error || 'تعذر حذف الموظف')
-            }
-        } catch (err) {
-            console.error(err)
-        }
+        if (!confirm(`هل أنت متأكد من حذف/إيقاف الموظف (${emp.name})؟`)) return
+        const res = await fetch(`/api/employees/${emp.id}`, { method: 'DELETE' })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) fetchPayroll()
+        else alert(data.error || 'تعذر حذف الموظف')
     }
 
     const openRateModal = async () => {
-        setRateModal({
-            isOpen: true,
-            rate: activeRate > 0 ? String(activeRate) : '',
-            notes: payrollRate?.notes || '',
-            history: []
-        })
+        setRateModal({ isOpen: true, rate: activeRate > 0 ? String(activeRate) : '', notes: payrollRate?.notes || '', history: [] })
         try {
             const res = await fetch(`/api/payroll/rate?month=${selectedMonth}`, { cache: 'no-store' })
             const data = await res.json()
-            if (data && Array.isArray(data.history)) {
-                setRateModal(prev => ({ ...prev, history: data.history }))
-            }
+            if (data && Array.isArray(data.history)) setRateModal(prev => ({ ...prev, history: data.history }))
         } catch {}
     }
 
@@ -353,45 +417,27 @@ export default function EmployeesPage() {
             const res = await fetch('/api/payroll/rate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    monthKey: selectedMonth,
-                    rate: num,
-                    notes: rateModal.notes.trim() || null
-                })
+                body: JSON.stringify({ monthKey: selectedMonth, rate: num, notes: rateModal.notes.trim() || null })
             })
             if (res.ok) {
                 setRateModal(prev => ({ ...prev, isOpen: false }))
                 fetchPayroll()
             } else {
                 const err = await res.json().catch(() => ({}))
-                alert(err.error || 'تعذر حفظ سعر صرف أول الشهر')
+                alert(err.error || 'تعذر حفظ سعر الصرف')
             }
-        } catch (err) {
-            console.error(err)
-            alert('تعذر الاتصال بالخادم')
-        } finally {
-            setSavingRate(false)
-        }
+        } finally { setSavingRate(false) }
     }
 
-    const openAdvanceModal = (
-        emp: EmployeePayroll,
-        prefillRemaining = false,
-        disbursementType: 'SALARY' | 'BONUS' = 'SALARY'
-    ) => {
+    const openAdvanceModal = (emp: EmployeePayroll, prefillRemaining = false, disbursementType: 'SALARY' | 'BONUS' = 'SALARY') => {
         setAdvanceModal({
-            isOpen: true,
-            employee: emp,
-            disbursementType,
+            isOpen: true, employee: emp, disbursementType,
             amount: disbursementType === 'SALARY' && prefillRemaining && emp.remainingSDG > 0 ? String(emp.remainingSDG) : '',
-            inputCurrency: 'SDG',
-            paymentMethod: 'CASH',
-            description:
-                disbursementType === 'BONUS'
-                    ? `أوفرتايم / حافز (${selectedMonth}) — ${emp.name}`
-                    : prefillRemaining
-                    ? `تصفية متبقي راتب شهر ${selectedMonth}`
-                    : `سلفة على راتب شهر ${selectedMonth}`
+            inputCurrency: 'SDG', paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name,
+            settleLoansForMonth: prefillRemaining && emp.pendingLoanInstallmentSDG > 0,
+            description: disbursementType === 'BONUS'
+                ? `أوفرتايم / حافز (${selectedMonth}) — ${emp.name}`
+                : prefillRemaining ? `تصفية متبقي راتب شهر ${selectedMonth}` : `سلفة على راتب شهر ${selectedMonth}`
         })
     }
 
@@ -412,22 +458,17 @@ export default function EmployeesPage() {
                     amount: parseFloat(advanceModal.amount),
                     inputCurrency: advanceModal.inputCurrency,
                     paymentMethod: advanceModal.paymentMethod,
+                    bankName: advanceModal.paymentMethod === 'BANK' ? advanceModal.bankName : null,
+                    settleLoansForMonth: advanceModal.settleLoansForMonth,
                     description: advanceModal.description.trim()
                 })
             })
+            const data = await res.json().catch(() => ({}))
             if (res.ok) {
                 setAdvanceModal(prev => ({ ...prev, isOpen: false }))
                 fetchPayroll()
-            } else {
-                const err = await res.json().catch(() => ({}))
-                alert(err.error || 'تعذر تسجيل السلفة / الدفعة')
-            }
-        } catch (err) {
-            console.error(err)
-            alert('تعذر الاتصال بالخادم')
-        } finally {
-            setSubmittingAdvance(false)
-        }
+            } else alert(data.error || 'تعذر تسجيل الصرف')
+        } finally { setSubmittingAdvance(false) }
     }
 
     const handleBulkSettle = async () => {
@@ -437,1246 +478,768 @@ export default function EmployeesPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    mode: 'BULK_SETTLE',
-                    monthKey: selectedMonth,
-                    branchId: selectedBranchId,
-                    paymentMethod: bulkModal.paymentMethod
+                    mode: 'BULK_SETTLE', monthKey: selectedMonth, branchId: selectedBranchId,
+                    paymentMethod: bulkModal.paymentMethod, bankName: bulkModal.paymentMethod === 'BANK' ? bulkModal.bankName : null,
+                    deductScheduledLoans: bulkModal.deductScheduledLoans
                 })
             })
-            const data = await res.json()
+            const data = await res.json().catch(() => ({}))
             if (res.ok) {
                 setBulkModal(prev => ({ ...prev, isOpen: false }))
-                alert(`تم صرف متبقي مرتبات (${data.count}) موظفين بإجمالي ${Number(data.totalSDG).toLocaleString()} ج.س ($${data.totalUSD}) بنجاح!`)
+                alert(`تمت تصفية رواتب (${data.count}) موظفين بإجمالي ${fmt(data.totalSDG)} ${cur} وترحيل القيود تلقائياً لدفتر الأستاذ!`)
                 fetchPayroll()
-            } else {
-                alert(data.error || 'تعذر تنفيذ الصرف الجماعي')
-            }
-        } catch (err) {
-            console.error(err)
-            alert('تعذر الاتصال بالخادم')
-        } finally {
-            setSubmittingBulk(false)
-        }
+            } else alert(data.error || 'تعذر تنفيذ الصرف الجماعي')
+        } finally { setSubmittingBulk(false) }
     }
 
-    const handleDeleteDisbursement = async (expenseId: number) => {
-        if (!confirm('هل أنت متأكد من حذف هذه السلفة/الدفعة وإعادة رصيدها لمتبقي راتب الموظف؟')) return
+    const handleQuickAttendance = async (employeeId: number, status: string) => {
+        setAttendanceBusyId(employeeId)
+        const prevRows = attendanceRows
+        const ded = status === 'ABSENT' ? 1 : status === 'HALF_DAY' ? 0.5 : 0
+        setAttendanceRows(prev => prev.map(r => r.employeeId === employeeId ? { ...r, today: { ...(r.today || {}), employeeId, dateStr: attendanceDate, status, deductionDays: ded } } : r))
         try {
-            const res = await fetch(`/api/expenses/${expenseId}`, { method: 'DELETE' })
-            if (res.ok) {
-                fetchPayroll()
-            } else {
-                alert('تعذر حذف الحركة')
-            }
-        } catch (err) {
-            console.error(err)
-        }
+            const res = await fetch('/api/hr/attendance', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ employeeId, dateStr: attendanceDate, status })
+            })
+            if (res.ok) { fetchAttendance(); fetchPayroll() }
+            else setAttendanceRows(prevRows)
+        } catch { setAttendanceRows(prevRows) }
+        finally { setAttendanceBusyId(null) }
     }
 
-    const rateSourceLabel = (info: PayrollRateInfo | null) => {
-        if (!info) return ''
-        if (info.isLocked && info.source === 'MANUAL_LOCKED') return 'معتمد ومثبّت لأول الشهر'
-        if (info.source === 'AUTO_FIRST_DAY') return 'مأخوذ تلقائياً من يوم 1 في الشهر'
-        if (info.source === 'AUTO_CARRIED_OVER') return 'السعر الساري صباح يوم 1 في الشهر'
-        if (info.source === 'AUTO_FIRST_IN_MONTH') return 'أول سعر مسجّل خلال الشهر'
-        return 'من سعر الصرف الحالي (اضغط لتثبيته)'
+    const handleBulkPresent = async () => {
+        setAttendanceBusyId('BULK')
+        try {
+            const res = await fetch('/api/hr/attendance', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'BULK_PRESENT', dateStr: attendanceDate, branchId: selectedBranchId })
+            })
+            if (res.ok) { fetchAttendance(); fetchPayroll() }
+        } finally { setAttendanceBusyId(null) }
     }
 
-    const activeBranchLabel =
-        selectedBranchId === 'ALL'
-            ? 'جميع الفروع'
-            : branches.find(b => String(b.id) === selectedBranchId)?.name || currentUser?.branch?.name || 'الفرع'
+    const handleCreateLeave = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!leaveModal.employeeId) return
+        setSavingLeave(true)
+        try {
+            const res = await fetch('/api/hr/leaves', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(leaveModal)
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) { setLeaveModal(prev => ({ ...prev, isOpen: false })); fetchLeaves(); fetchPayroll() }
+            else alert(data.error || 'تعذر حفظ طلب الإجازة')
+        } finally { setSavingLeave(false) }
+    }
 
-    // Preview calculation inside Advance Modal
-    const advanceNumeric = parseFloat(advanceModal.amount) || 0
-    const advancePreviewSDG =
-        advanceModal.inputCurrency === 'USD' ? Math.round(advanceNumeric * activeRate) : Math.round(advanceNumeric)
-    const advancePreviewUSD =
-        advanceModal.inputCurrency === 'USD'
-            ? Number(advanceNumeric.toFixed(2))
-            : activeRate > 0
-            ? Number((advanceNumeric / activeRate).toFixed(2))
-            : 0
+    const handleLeaveStatus = async (leaveId: number, status: 'APPROVED' | 'REJECTED') => {
+        const res = await fetch(`/api/hr/leaves/${leaveId}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status })
+        })
+        if (res.ok) { fetchLeaves(); fetchPayroll() }
+    }
+
+    const handleGrantLoan = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!loanModal.employeeId || !loanModal.principalAmount) return
+        setSavingLoan(true)
+        try {
+            const res = await fetch('/api/hr/loans', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...loanModal, principalAmount: parseFloat(loanModal.principalAmount),
+                    installmentsCount: parseInt(loanModal.installmentsCount, 10) || 1,
+                    bankName: loanModal.paymentMethod === 'BANK' ? loanModal.bankName : null
+                })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) { setLoanModal(prev => ({ ...prev, isOpen: false })); fetchLoans(); fetchPayroll() }
+            else alert(data.error || 'تعذر تسجيل القرض')
+        } finally { setSavingLoan(false) }
+    }
+
+    const handleRecordRepayment = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!repayModal.loan || !repayModal.amount) return
+        setSavingRepay(true)
+        try {
+            const res = await fetch(`/api/hr/loans/${repayModal.loan.id}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    amount: parseFloat(repayModal.amount), monthKey: selectedMonth, source: repayModal.source,
+                    paymentMethod: repayModal.paymentMethod, bankName: repayModal.paymentMethod === 'BANK' ? repayModal.bankName : null, notes: repayModal.notes
+                })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) { setRepayModal(prev => ({ ...prev, isOpen: false })); fetchLoans(); fetchPayroll() }
+            else alert(data.error || 'تعذر تسجيل السداد')
+        } finally { setSavingRepay(false) }
+    }
+
+    const handleToggleLoanPause = async (loan: any) => {
+        const res = await fetch(`/api/hr/loans/${loan.id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: loan.status === 'PAUSED' ? 'ACTIVE' : 'PAUSED' })
+        })
+        if (res.ok) { fetchLoans(); fetchPayroll() }
+    }
+
+    const handleAssignCustody = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!custodyModal.employeeId || !custodyModal.itemName.trim()) return
+        setSavingCustody(true)
+        try {
+            const res = await fetch('/api/hr/custody', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...custodyModal, estimatedValue: parseFloat(custodyModal.estimatedValue) || 0 })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) { setCustodyModal(prev => ({ ...prev, isOpen: false })); fetchCustodies(); fetchPayroll() }
+            else alert(data.error || 'تعذر تسجيل العهدة')
+        } finally { setSavingCustody(false) }
+    }
+
+    const handleCustodyStatus = async (id: number, status: 'RETURNED' | 'LOST' | 'ASSIGNED') => {
+        const res = await fetch(`/api/hr/custody/${id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status })
+        })
+        if (res.ok) { fetchCustodies(); fetchPayroll() }
+    }
+
+    const tabs: Array<{ id: HrTab; label: string; icon: any }> = [
+        { id: 'PAYROLL', label: 'مسير الرواتب', icon: Banknote },
+        { id: 'MASTER', label: 'ملفات الموظفين', icon: Users },
+        { id: 'ATTENDANCE', label: 'الحضور والانصراف', icon: ClipboardCheck },
+        { id: 'LEAVES', label: 'الإجازات', icon: CalendarDays },
+        { id: 'LOANS', label: 'القروض والأقساط', icon: HandCoins },
+        { id: 'CUSTODY_EOS', label: 'العُهد ونهاية الخدمة', icon: ShieldCheck }
+    ]
 
     return (
-        <>
-            <main className="min-h-screen bg-[#f6f8fa] pb-14 print:hidden">
-                <Navbar />
-                <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-5">
+        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
+            <div className="shrink-0"><Navbar /></div>
 
-                    {/* Header */}
-                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                                <Users className="text-indigo-600" />
-                                <span>إدارة الموظفين والمرتبات (بالدولار)</span>
-                            </h1>
-                            <p className="text-slate-500 text-xs sm:text-sm font-bold mt-1">
-                                تُحدَّد المرتبات الأساسية بالدولار الأمريكي وتُحوَّل تلقائياً للجنيه حسب <strong className="text-indigo-700">سعر صرف أول يوم في الشهر ({selectedMonth}-01)</strong>
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                            <Button
-                                type="button"
-                                onClick={openCreateModal}
-                                className="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5 shadow-sm"
-                            >
-                                <Plus size={16} />
-                                <span>إضافة موظف</span>
-                            </Button>
-
-                            {summary.totalRemainingSDG > 0 && (
-                                <Button
-                                    type="button"
-                                    onClick={() => setBulkModal({ isOpen: true, paymentMethod: 'CASH' })}
-                                    className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5 shadow-sm"
-                                >
-                                    <Banknote size={16} />
-                                    <span>صرف متبقي المرتبات</span>
-                                </Button>
-                            )}
-
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => window.print()}
-                                disabled={employees.length === 0}
-                                className="flex-1 sm:flex-none border-slate-300 bg-white text-slate-800 hover:bg-slate-50 font-black text-xs px-4 py-2.5 flex items-center justify-center gap-1.5"
-                            >
-                                <Printer size={16} className="text-slate-600" />
-                                <span>طباعة كشف المرتبات</span>
-                            </Button>
-                        </div>
-                    </div>
-
-                    {/* Month Selector + Branch Filter + 1st-of-Month USD Exchange Rate Banner */}
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                        {/* Month & Branch Controls (xl:col-span-6) */}
-                        <div className="xl:col-span-6 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-xs font-black text-slate-600 flex items-center gap-1.5">
-                                    <Calendar size={16} className="text-indigo-600" />
-                                    <span>شهر كشف المرتبات:</span>
-                                </span>
-                                <span className="text-sm font-black text-indigo-900 bg-indigo-50 border border-indigo-200 px-3 py-0.5 rounded-lg">
-                                    {monthLabel}
-                                </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div className="flex items-center bg-slate-50 border border-slate-300 rounded-xl overflow-hidden">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedMonth(prev => shiftMonthKey(prev, 1))}
-                                        className="h-10 px-2.5 text-slate-600 hover:bg-slate-200/70 border-l border-slate-200 transition-colors"
-                                        title="الشهر التالي"
-                                    >
-                                        <ChevronRight size={16} />
-                                    </button>
-                                    <input
-                                        type="month"
-                                        value={selectedMonth}
-                                        onChange={e => e.target.value && setSelectedMonth(e.target.value)}
-                                        className="h-10 px-3 bg-transparent text-xs font-black font-mono text-slate-900 outline-none"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedMonth(prev => shiftMonthKey(prev, -1))}
-                                        className="h-10 px-2.5 text-slate-600 hover:bg-slate-200/70 border-r border-slate-200 transition-colors"
-                                        title="الشهر السابق"
-                                    >
-                                        <ChevronLeft size={16} />
-                                    </button>
-                                </div>
-
-                                {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
-                                    <div className="flex items-center gap-1.5 h-10 bg-slate-50 border border-slate-300 rounded-xl px-3 flex-1 min-w-[150px]">
-                                        <Building2 size={15} className="text-indigo-600 shrink-0" />
-                                        <select
-                                            value={selectedBranchId}
-                                            onChange={e => setSelectedBranchId(e.target.value)}
-                                            className="w-full bg-transparent text-xs font-black text-slate-800 outline-none cursor-pointer"
-                                        >
-                                            <option value="ALL">جميع الفروع</option>
-                                            {branches.map(b => (
-                                                <option key={b.id} value={String(b.id)}>{b.name}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                ) : currentUser?.branch?.name ? (
-                                    <div className="flex items-center gap-1.5 h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs font-black text-slate-700">
-                                        <Building2 size={15} className="text-indigo-600" />
-                                        <span>{currentUser.branch.name}</span>
-                                    </div>
-                                ) : null}
-
-                                <button
-                                    type="button"
-                                    onClick={fetchPayroll}
-                                    className="h-10 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-200 flex items-center gap-1 text-xs font-black transition-colors"
-                                    title="تحديث"
-                                >
-                                    <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-600' : ''} />
+            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+                {/* 1. COMPACT TOP SAP HCM WORKBENCH BAR */}
+                <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1 flex-wrap">
+                        {tabs.map(t => {
+                            const Icon = t.icon
+                            const active = activeTab === t.id
+                            return (
+                                <button key={t.id} type="button" onClick={() => setActiveTab(t.id)}
+                                    className={`h-7 px-2.5 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${active ? 'bg-blue-700 text-white shadow-2xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                                    <Icon size={13} /><span>{t.label}</span>
                                 </button>
-                            </div>
+                            )
+                        })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="flex items-center bg-slate-100 border border-slate-200 rounded-md h-7 px-1 text-[11px] font-bold">
+                            <button type="button" onClick={() => setSelectedMonth(m => shiftMonthKey(m, -1))} className="p-0.5 hover:bg-white rounded text-slate-600"><ChevronRight size={14} /></button>
+                            <span className="px-2 text-slate-900 whitespace-nowrap flex items-center gap-1"><Calendar size={12} className="text-blue-700" />{monthLabel}</span>
+                            <button type="button" onClick={() => setSelectedMonth(m => shiftMonthKey(m, 1))} className="p-0.5 hover:bg-white rounded text-slate-600"><ChevronLeft size={14} /></button>
                         </div>
 
-                        {/* 1st-of-Month USD Exchange Rate Card (xl:col-span-6) */}
-                        <div className={`xl:col-span-6 p-4 rounded-2xl border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                            payrollRate?.isLocked
-                                ? 'bg-emerald-50/70 border-emerald-300'
-                                : 'bg-amber-50/80 border-amber-300'
-                        }`}>
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-black text-slate-800 flex items-center gap-1">
-                                        {payrollRate?.isLocked ? (
-                                            <Lock size={14} className="text-emerald-700" />
-                                        ) : (
-                                            <Unlock size={14} className="text-amber-700" />
-                                        )}
-                                        <span>سعر صرف أول الشهر ({payrollRate?.effectiveDate || `${selectedMonth}-01`}):</span>
-                                    </span>
-                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                                        payrollRate?.isLocked
-                                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                            : 'bg-amber-100 text-amber-950 border-amber-300'
-                                    }`}>
-                                        {rateSourceLabel(payrollRate)}
-                                    </span>
-                                </div>
+                        <button type="button" onClick={openRateModal}
+                            className={`h-7 px-2.5 rounded-md border text-[11px] font-extrabold flex items-center gap-1 ${payrollRate?.isLocked ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+                            {payrollRate?.isLocked ? <Lock size={12} /> : <Unlock size={12} />}
+                            <span className="font-mono">{fmt(activeRate)}</span>
+                            <span className="text-[10px]">{cur}/$</span>
+                        </button>
 
-                                <div className="flex items-baseline gap-2">
-                                    <span className="text-2xl sm:text-3xl font-black font-mono text-slate-950">
-                                        {activeRate > 0 ? activeRate.toLocaleString() : 'غير محدد'}
-                                    </span>
-                                    {activeRate > 0 && (
-                                        <span className="text-xs font-black text-slate-600">ج.س / 1 دولار أمريكي</span>
-                                    )}
-                                </div>
+                        {isAdmin && branches.length > 0 && (
+                            <select value={selectedBranchId} onChange={e => setSelectedBranchId(e.target.value)}
+                                className="h-7 px-2 rounded-md border border-slate-300 bg-white text-[11px] font-bold text-slate-800 outline-none">
+                                <option value="ALL">كل الفروع</option>
+                                {branches.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+                            </select>
+                        )}
 
-                                {payrollRate?.notes && (
-                                    <p className="text-[11px] font-bold text-slate-600">{payrollRate.notes}</p>
-                                )}
-                            </div>
-
-                            <Button
-                                type="button"
-                                onClick={openRateModal}
-                                className={`shrink-0 h-10 px-4 text-xs font-black shadow-xs ${
-                                    payrollRate?.isLocked
-                                        ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                                        : 'bg-amber-600 hover:bg-amber-700 text-white'
-                                }`}
-                            >
-                                {payrollRate?.isLocked ? 'تعديل سعر أول الشهر' : 'تثبيت سعر أول الشهر'}
+                        {(activeTab === 'PAYROLL' || activeTab === 'MASTER') && (
+                            <Button size="sm" onClick={openCreateEmployeeModal} className="h-7 px-2.5 bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                <Plus size={13} /><span>موظف جديد</span>
                             </Button>
-                        </div>
+                        )}
+                        {activeTab === 'LEAVES' && (
+                            <Button size="sm" onClick={() => setLeaveModal({ isOpen: true, employeeId: employees[0] ? String(employees[0].id) : '', leaveType: 'ANNUAL', startDate: getTodayYMDLocal(), endDate: getTodayYMDLocal(), reason: '', autoApprove: isAdmin })}
+                                className="h-7 px-2.5 bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                <Plus size={13} /><span>طلب إجازة</span>
+                            </Button>
+                        )}
+                        {activeTab === 'LOANS' && (
+                            <Button size="sm" onClick={() => setLoanModal({ isOpen: true, employeeId: employees[0] ? String(employees[0].id) : '', principalAmount: '', currency: 'SDG', installmentsCount: '4', startMonth: selectedMonth, paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name, reason: '' })}
+                                className="h-7 px-2.5 bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                <Plus size={13} /><span>صرف قرض مجدول</span>
+                            </Button>
+                        )}
+                        {activeTab === 'CUSTODY_EOS' && (
+                            <Button size="sm" onClick={() => setCustodyModal({ isOpen: true, employeeId: employees[0] ? String(employees[0].id) : '', itemName: '', category: 'ASSET', serialNumber: '', estimatedValue: '', notes: '' })}
+                                className="h-7 px-2.5 bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                <Plus size={13} /><span>تسليم عهدة</span>
+                            </Button>
+                        )}
+                    </div>
+                </div>
+
+                {/* 2. COMPACT SINGLE-ROW EXECUTIVE KPI STRIP */}
+                <div className="shrink-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-bold text-slate-600">النشطون: <strong className="font-mono text-slate-950">{summary.activeCount}</strong></span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-slate-600">الرواتب: <strong className="font-mono text-blue-800">${fmtUSD(summary.totalSalaryUSD)}</strong> <span className="font-mono text-slate-500">({fmt(summary.totalSalarySDG)} {cur})</span></span>
+                        {summary.totalAttendanceDeductionsSDG > 0 && (<><span className="text-slate-300">|</span><span className="font-bold text-rose-700">خصم غياب: <strong className="font-mono">-{fmt(summary.totalAttendanceDeductionsSDG)}</strong></span></>)}
+                        {summary.totalActiveLoansSDG > 0 && (<><span className="text-slate-300">|</span><span className="font-bold text-indigo-800">قروض (1170): <strong className="font-mono">{fmt(summary.totalActiveLoansSDG)}</strong></span></>)}
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-emerald-700">المصروف: <strong className="font-mono">{fmt(summary.totalWithdrawnSDG)}</strong></span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-bold text-amber-800">المتبقي: <strong className="font-mono">{fmt(summary.totalRemainingSDG)} {cur}</strong></span>
                     </div>
 
-                    {/* 4 Dual-Currency KPI Cards */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-black text-slate-500">إجمالي المرتبات (دولار)</span>
-                                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                                    <DollarSign size={18} />
-                                </div>
-                            </div>
-                            <div className="text-xl sm:text-2xl font-black text-indigo-950 mt-2 font-mono">
-                                ${summary.totalSalaryUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                            </div>
-                            <div className="text-xs font-black font-mono text-slate-600 mt-1">
-                                = {summary.totalSalarySDG.toLocaleString()} ج.س
-                            </div>
+                    <div className="flex items-center gap-1.5">
+                        <div className="relative">
+                            <Search size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="بحث بالاسم، الكود، القسم..."
+                                className="h-6 w-44 pr-7 pl-2 rounded border border-slate-300 bg-slate-50 focus:bg-white text-[11px] font-semibold outline-none focus:border-blue-600" />
                         </div>
-
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-black text-rose-600">المسحوب / السلفيات</span>
-                                <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
-                                    <Wallet size={18} />
-                                </div>
-                            </div>
-                            <div className="text-xl sm:text-2xl font-black text-rose-700 mt-2 font-mono">
-                                {summary.totalWithdrawnSDG.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
-                            </div>
-                            <div className="text-xs font-bold font-mono text-rose-500 mt-1">
-                                ≈ ${summary.totalWithdrawnUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                            </div>
-                        </div>
-
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-black text-emerald-700">المتبقي للصرف (الالتزامات)</span>
-                                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                    <Banknote size={18} />
-                                </div>
-                            </div>
-                            <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-2 font-mono">
-                                {summary.totalRemainingSDG.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
-                            </div>
-                            <div className="text-xs font-bold font-mono text-emerald-600 mt-1">
-                                ≈ ${summary.totalRemainingUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                            </div>
-                        </div>
-
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-black text-slate-500">الموظفون وحالة الصرف</span>
-                                <div className="p-2 bg-slate-100 text-slate-700 rounded-xl">
-                                    <Users size={18} />
-                                </div>
-                            </div>
-                            <div className="text-xl sm:text-2xl font-black text-slate-900 mt-2 font-mono">
-                                {summary.activeCount} <span className="text-xs font-sans font-bold text-slate-500">موظف نشط</span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-1 text-xs font-bold">
-                                <span className="text-emerald-600">{summary.fullyPaidCount} خالص</span>
-                                <span className="text-slate-300">•</span>
-                                <span className="text-amber-600">{summary.pendingCount} بانتظار الصرف</span>
-                            </div>
-                        </div>
+                        {activeTab === 'PAYROLL' && summary.totalRemainingSDG > 0 && (
+                            <button type="button" onClick={() => setBulkModal(prev => ({ ...prev, isOpen: true }))}
+                                className="h-6 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                <Wallet size={12} /><span>تصفية رواتب الشهر</span>
+                            </button>
+                        )}
+                        <button type="button" onClick={() => { fetchPayroll(); if (activeTab === 'ATTENDANCE') fetchAttendance(); if (activeTab === 'LEAVES') fetchLeaves(); if (activeTab === 'LOANS') fetchLoans(); if (activeTab === 'CUSTODY_EOS') fetchCustodies() }}
+                            className="h-6 w-6 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center"><RefreshCw size={12} /></button>
                     </div>
+                </div>
 
-                    {/* Search & Table Toolbar */}
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                        <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50/70">
-                            <div className="relative flex-1 max-w-md">
-                                <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    type="text"
-                                    value={searchTerm}
-                                    onChange={e => setSearchTerm(e.target.value)}
-                                    placeholder="ابحث باسم الموظف، الوظيفة، أو الفرع..."
-                                    className="w-full h-10 pr-9 pl-8 bg-white border border-slate-300 focus:border-indigo-500 rounded-xl text-xs font-bold outline-none"
-                                />
-                                {searchTerm && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setSearchTerm('')}
-                                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                )}
-                            </div>
-
-                            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer select-none">
-                                <input
-                                    type="checkbox"
-                                    checked={showInactive}
-                                    onChange={e => setShowInactive(e.target.checked)}
-                                    className="rounded border-slate-300 text-indigo-600"
-                                />
-                                <span>إظهار الموظفين الموقوفين</span>
-                            </label>
-                        </div>
-
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-right text-xs sm:text-sm">
-                                <thead className="bg-slate-100/90 border-b border-slate-200 text-xs font-black text-slate-700">
+                {/* 3. MAIN ZERO-SCROLL WORKSPACE */}
+                <section className="flex-1 min-h-0 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+                    {activeTab === 'PAYROLL' && (
+                        <div className="flex-1 min-h-0 overflow-auto">
+                            <table className="w-full text-right border-collapse text-[11.5px]">
+                                <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
                                     <tr>
-                                        <th className="p-3.5 text-center w-10">#</th>
-                                        <th className="p-3.5">الموظف والوظيفة</th>
-                                        <th className="p-3.5">الفرع</th>
-                                        <th className="p-3.5 text-center">الراتب (دولار)</th>
-                                        <th className="p-3.5 text-center">المعادل بالجنيه (بسعر 1 الشهر)</th>
-                                        <th className="p-3.5 text-center text-rose-700">المسحوب / السلفيات</th>
-                                        <th className="p-3.5 text-center text-emerald-700">المتبقي للصرف</th>
-                                        <th className="p-3.5 text-center">إجراءات</th>
+                                        <th className="py-1.5 px-2 w-16">الكود</th>
+                                        <th className="py-1.5 px-2">الموظف والفرع</th>
+                                        <th className="py-1.5 px-2 text-left">الراتب + البدلات ($)</th>
+                                        <th className="py-1.5 px-2 text-left">الإجمالي ({cur})</th>
+                                        <th className="py-1.5 px-2 text-center">خصم غياب</th>
+                                        <th className="py-1.5 px-2 text-center">قسط قرض</th>
+                                        <th className="py-1.5 px-2 text-left">المسحوب</th>
+                                        <th className="py-1.5 px-2 text-left">المتبقي للصرف</th>
+                                        <th className="py-1.5 px-2 text-center w-64">إجراءات سريعة</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {loading ? (
-                                        <tr>
-                                            <td colSpan={8} className="p-10 text-center text-slate-400 font-bold">
-                                                جاري تحميل كشف المرتبات...
-                                            </td>
-                                        </tr>
+                                        <tr><td colSpan={9} className="py-10 text-center text-slate-400 font-bold">جاري تحميل مسير الرواتب...</td></tr>
                                     ) : filteredEmployees.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={8} className="p-12 text-center">
-                                                <div className="flex flex-col items-center justify-center gap-3 text-slate-400">
-                                                    <Users size={42} className="opacity-35" />
-                                                    <p className="font-black text-sm text-slate-600">لا يوجد موظفون مسجّلون في هذا النطاق بعد</p>
-                                                    <Button
-                                                        type="button"
-                                                        onClick={openCreateModal}
-                                                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2"
-                                                    >
-                                                        + إضافة أول موظف براتب بالدولار
-                                                    </Button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filteredEmployees.map((emp, idx) => {
-                                            const isFullyPaid = emp.remainingSDG <= 0 && emp.monthlySalaryUSD > 0
-                                            const isOverdrawn = emp.remainingSDG < 0
-                                            return (
-                                                <tr key={emp.id} className={`hover:bg-indigo-50/30 transition-colors ${!emp.isActive ? 'opacity-60 bg-slate-50' : ''}`}>
-                                                    <td className="p-3.5 text-center font-mono text-xs text-slate-400 font-bold">
-                                                        {idx + 1}
-                                                    </td>
-
-                                                    <td className="p-3.5">
-                                                        <div className="font-black text-slate-900 text-sm flex items-center gap-1.5 flex-wrap">
-                                                            <span>{emp.name}</span>
-                                                            {!emp.isActive && (
-                                                                <span className="text-[10px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-black">
-                                                                    موقوف
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-[11px] text-slate-500 font-bold flex items-center gap-2 mt-0.5">
-                                                            {emp.jobTitle && <span>{emp.jobTitle}</span>}
-                                                            {emp.phone && <span className="font-mono" dir="ltr">{emp.phone}</span>}
-                                                        </div>
-                                                    </td>
-
-                                                    <td className="p-3.5">
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-black text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                                                            <Building2 size={12} className="text-indigo-500" />
-                                                            <span>{emp.branch?.name || 'الفرع'}</span>
-                                                        </span>
-                                                    </td>
-
-                                                    <td className="p-3.5 text-center">
-                                                        <span className="inline-block bg-indigo-50 text-indigo-900 border border-indigo-200 px-2.5 py-1 rounded-lg font-mono font-black text-sm">
-                                                            ${emp.monthlySalaryUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    </td>
-
-                                                    <td className="p-3.5 text-center">
-                                                        <div className="font-mono font-black text-slate-900 text-sm">
-                                                            {emp.salarySDG.toLocaleString()} <span className="text-[10px] font-sans text-slate-500">ج.س</span>
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-400 font-mono">
-                                                            بسعر {activeRate.toLocaleString()}
-                                                        </div>
-                                                    </td>
-
-                                                    <td className="p-3.5 text-center">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setLedgerEmployee(emp)}
-                                                            className="group text-center hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors"
-                                                            title="اضغط لعرض تفاصيل السلفيات والدفعات"
-                                                        >
-                                                            <div className="font-mono font-black text-rose-600 text-sm">
-                                                                {emp.withdrawnSDG.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
-                                                            </div>
-                                                            <div className="text-[10px] font-mono font-bold text-slate-500 group-hover:text-rose-700">
-                                                                (${emp.withdrawnUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}) • {emp.disbursements.length} حركة
-                                                            </div>
-                                                            {(emp.bonusesSDG || 0) > 0 && (
-                                                                <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black font-mono">
-                                                                    نثريات/أوفرتايم: {(emp.bonusesSDG || 0).toLocaleString()} ج.س
-                                                                </div>
-                                                            )}
-                                                        </button>
-                                                    </td>
-
-                                                    <td className="p-3.5 text-center">
-                                                        {isFullyPaid && !isOverdrawn ? (
-                                                            <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-lg text-xs font-black">
-                                                                <CheckCircle size={13} />
-                                                                <span>خالص بالكامل</span>
-                                                            </span>
-                                                        ) : isOverdrawn ? (
-                                                            <div>
-                                                                <div className="font-mono font-black text-rose-700 text-sm">
-                                                                    {emp.remainingSDG.toLocaleString()} ج.س
-                                                                </div>
-                                                                <span className="text-[10px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
-                                                                    تجاوز السحب (${Math.abs(emp.remainingUSD)})
-                                                                </span>
-                                                            </div>
-                                                        ) : (
-                                                            <div>
-                                                                <div className="font-mono font-black text-emerald-700 text-sm">
-                                                                    {emp.remainingSDG.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
-                                                                </div>
-                                                                <div className="text-[10px] font-mono font-bold text-emerald-600/80">
-                                                                    ≈ ${emp.remainingUSD.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                                                                </div>
-                                                            </div>
-                                                        )}
-                                                    </td>
-
-                                                    <td className="p-3.5">
-                                                        <div className="flex items-center justify-center gap-1.5">
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                onClick={() => openAdvanceModal(emp, false, 'SALARY')}
-                                                                disabled={!emp.isActive}
-                                                                className="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black px-2.5 py-1.5 h-8"
-                                                            >
-                                                                صرف / سلفة
-                                                            </Button>
-
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() => openAdvanceModal(emp, false, 'BONUS')}
-                                                                disabled={!emp.isActive}
-                                                                className="border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 text-[11px] font-black px-2 py-1.5 h-8"
-                                                                title="صرف أوفرتايم أو حافز تحت بند النثريات (لا يُخصم من الراتب)"
-                                                            >
-                                                                أوفرتايم/حافز
-                                                            </Button>
-
-                                                            {emp.isActive && emp.remainingSDG > 0 && (
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    onClick={() => openAdvanceModal(emp, true, 'SALARY')}
-                                                                    className="border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-[11px] font-black px-2 py-1.5 h-8"
-                                                                    title="تصفية كامل المتبقي من الراتب"
-                                                                >
-                                                                    تصفية
-                                                                </Button>
-                                                            )}
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setLedgerEmployee(emp)}
-                                                                className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
-                                                                title="كشف حركات الشهر"
-                                                            >
-                                                                <History size={16} />
-                                                            </button>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEditModal(emp)}
-                                                                className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
-                                                                title="تعديل بيانات الموظف والراتب"
-                                                            >
-                                                                <Pencil size={15} />
-                                                            </button>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleDeleteEmployee(emp)}
-                                                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                                                                title="حذف / إيقاف الموظف"
-                                                            >
-                                                                <Trash2 size={15} />
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )
-                                        })
-                                    )}
+                                        <tr><td colSpan={9} className="py-10 text-center text-slate-500 font-bold">لا يوجد موظفون مسجلون حالياً.</td></tr>
+                                    ) : filteredEmployees.map(emp => {
+                                        const totalLoanThisMonth = emp.pendingLoanInstallmentSDG + emp.paidLoanInstallmentThisMonthSDG
+                                        return (
+                                            <tr key={emp.id} className="hover:bg-slate-50/80">
+                                                <td className="py-1.5 px-2 font-mono text-[10.5px] font-bold text-blue-700">{emp.employeeCode}</td>
+                                                <td className="py-1.5 px-2">
+                                                    <div className="font-extrabold text-slate-900 leading-tight">{emp.name}</div>
+                                                    <div className="text-[10px] text-slate-500">{emp.jobTitle || 'موظف'} · {emp.branch?.name || ''}</div>
+                                                </td>
+                                                <td className="py-1.5 px-2 text-left font-mono font-bold text-slate-900">
+                                                    <div>${fmtUSD(emp.grossSalaryUSD)}</div>
+                                                    {emp.allowancesUSD > 0 && <div className="text-[9.5px] text-slate-400">أساسي ${fmtUSD(emp.monthlySalaryUSD)} + بدلات ${fmtUSD(emp.allowancesUSD)}</div>}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-left font-mono font-extrabold text-slate-800">{fmt(emp.salarySDG)}</td>
+                                                <td className="py-1.5 px-2 text-center font-mono">
+                                                    {emp.attendanceSummary.deductionSDG > 0 ? <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10.5px]">-{fmt(emp.attendanceSummary.deductionSDG)} ({emp.attendanceSummary.deductionDays}ي)</span> : <span className="text-slate-300">—</span>}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-center font-mono">
+                                                    {totalLoanThisMonth > 0 ? <span className={`px-1.5 py-0.5 rounded border font-bold text-[10.5px] ${emp.paidLoanInstallmentThisMonthSDG > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'}`}>{fmt(totalLoanThisMonth)}{emp.paidLoanInstallmentThisMonthSDG > 0 ? ' ✓' : ''}</span> : <span className="text-slate-300">—</span>}
+                                                </td>
+                                                <td className="py-1.5 px-2 text-left font-mono font-bold text-emerald-700">{fmt(emp.cashWithdrawnSDG)}</td>
+                                                <td className="py-1.5 px-2 text-left font-mono">
+                                                    {emp.remainingSDG <= 0 ? <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-300 font-extrabold text-[10.5px]"><CheckCircle size={11} /> خالص</span> : <span className="font-black text-amber-800">{fmt(emp.remainingSDG)}</span>}
+                                                </td>
+                                                <td className="py-1.5 px-2">
+                                                    <div className="flex items-center justify-center gap-1 flex-wrap">
+                                                        <button type="button" onClick={() => openAdvanceModal(emp, false, 'SALARY')} className="h-6 px-2 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border border-blue-300 text-[10.5px] font-bold">سلفة</button>
+                                                        <button type="button" onClick={() => openAdvanceModal(emp, false, 'BONUS')} className="h-6 px-2 rounded bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border border-amber-300 text-[10.5px] font-bold">حافز</button>
+                                                        {emp.remainingSDG > 0 && <button type="button" onClick={() => openAdvanceModal(emp, true, 'SALARY')} className="h-6 px-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-extrabold">تصفية</button>}
+                                                        <button type="button" onClick={() => setPayslipEmployee(emp)} className="h-6 px-2 rounded bg-slate-100 hover:bg-slate-800 text-slate-800 hover:text-white border border-slate-300 text-[10.5px] font-bold flex items-center gap-0.5"><FileText size={11} /><span>قسيمة</span></button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-                </div>
+                    )}
 
-                {/* 1. Create / Edit Employee Modal */}
-                {empModal.isOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-                                <h2 className="text-base font-black flex items-center gap-2">
-                                    <Users size={18} className="text-indigo-300" />
-                                    <span>{empModal.mode === 'CREATE' ? 'تسجيل موظف جديد (براتب بالدولار)' : 'تعديل بيانات الموظف'}</span>
-                                </h2>
-                                <button type="button" onClick={() => setEmpModal(prev => ({ ...prev, isOpen: false }))} className="text-slate-300 hover:text-white">
-                                    <X size={18} />
-                                </button>
+                    {activeTab === 'MASTER' && (
+                        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px]">
+                                <span className="font-extrabold text-slate-700">السجل الوظيفي الشامل للموظفين (SAP PA30)</span>
+                                <label className="flex items-center gap-1.5 font-bold text-slate-600 cursor-pointer">
+                                    <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />
+                                    <span>عرض الموقوفين</span>
+                                </label>
                             </div>
-
-                            <form onSubmit={handleSaveEmployee} className="p-5 space-y-3.5 text-xs">
-                                <div>
-                                    <label className="font-black text-slate-700 block mb-1">اسم الموظف الكامل *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={empModal.name}
-                                        onChange={e => setEmpModal({ ...empModal, name: e.target.value })}
-                                        placeholder="مثال: أحمد محمد علي"
-                                        className="w-full h-10 px-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:border-indigo-500 outline-none font-bold"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2.5">
-                                    <div>
-                                        <label className="font-black text-slate-700 block mb-1">المسمى الوظيفي</label>
-                                        <input
-                                            type="text"
-                                            value={empModal.jobTitle}
-                                            onChange={e => setEmpModal({ ...empModal, jobTitle: e.target.value })}
-                                            placeholder="كاشير / أمين مخزن / سائق..."
-                                            className="w-full h-10 px-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:border-indigo-500 outline-none font-bold"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="font-black text-slate-700 block mb-1">رقم الهاتف</label>
-                                        <input
-                                            type="text"
-                                            value={empModal.phone}
-                                            onChange={e => setEmpModal({ ...empModal, phone: e.target.value })}
-                                            placeholder="012..."
-                                            className="w-full h-10 px-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:border-indigo-500 outline-none font-mono font-bold"
-                                        />
-                                    </div>
-                                </div>
-
-                                {currentUser?.role === 'ADMIN' && branches.length > 0 && (
-                                    <div>
-                                        <label className="font-black text-slate-700 block mb-1">الفرع التابع له *</label>
-                                        <select
-                                            value={empModal.branchId}
-                                            onChange={e => setEmpModal({ ...empModal, branchId: e.target.value })}
-                                            className="w-full h-10 px-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:border-indigo-500 outline-none font-black"
-                                        >
-                                            {branches.map(b => (
-                                                <option key={b.id} value={String(b.id)}>{b.name}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="font-black text-indigo-900 block mb-1">الراتب الشهري الأساسي (بالدولار الأمريكي USD) *</label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-black text-indigo-600 text-sm">$ USD</span>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            required
-                                            value={empModal.monthlySalaryUSD}
-                                            onChange={e => setEmpModal({ ...empModal, monthlySalaryUSD: e.target.value })}
-                                            placeholder="مثال: 300"
-                                            className="w-full h-11 pr-3 pl-16 border-2 border-indigo-200 focus:border-indigo-600 rounded-xl bg-white outline-none font-mono text-base font-black text-indigo-950"
-                                        />
-                                    </div>
-                                    {activeRate > 0 && (parseFloat(empModal.monthlySalaryUSD) || 0) > 0 && (
-                                        <div className="mt-1.5 bg-indigo-50 border border-indigo-200 text-indigo-900 px-3 py-1.5 rounded-lg font-bold flex items-center justify-between">
-                                            <span>المعادل لشهر {selectedMonth} (بسعر {activeRate.toLocaleString()}):</span>
-                                            <span className="font-mono font-black text-sm">
-                                                {Math.round((parseFloat(empModal.monthlySalaryUSD) || 0) * activeRate).toLocaleString()} ج.س
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {empModal.mode === 'EDIT' && (
-                                    <label className="flex items-center gap-2 font-bold text-slate-700 pt-1 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={empModal.isActive}
-                                            onChange={e => setEmpModal({ ...empModal, isActive: e.target.checked })}
-                                            className="rounded border-slate-300 text-indigo-600"
-                                        />
-                                        <span>موظف نشط حالياً</span>
-                                    </label>
-                                )}
-
-                                <div className="pt-2 flex gap-2">
-                                    <Button type="submit" disabled={savingEmp} className="flex-1 h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-black">
-                                        {savingEmp ? 'جاري الحفظ...' : empModal.mode === 'CREATE' ? 'حفظ الموظف' : 'حفظ التعديلات'}
-                                    </Button>
-                                    <Button type="button" variant="outline" onClick={() => setEmpModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
-                                        إلغاء
-                                    </Button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
-
-                {/* 2. Lock / Edit 1st-of-Month Payroll Exchange Rate Modal */}
-                {rateModal.isOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                            <div className="px-5 py-4 bg-amber-500 text-slate-950 flex items-center justify-between">
-                                <h2 className="text-base font-black flex items-center gap-2">
-                                    <Lock size={18} />
-                                    <span>تثبيت سعر صرف أول الشهر ({selectedMonth}-01)</span>
-                                </h2>
-                                <button type="button" onClick={() => setRateModal(prev => ({ ...prev, isOpen: false }))} className="text-slate-800 hover:text-black">
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleSavePayrollRate} className="p-5 space-y-4 text-xs">
-                                <div className="bg-amber-50 border border-amber-200 text-amber-950 p-3 rounded-xl font-bold leading-relaxed">
-                                    يُعتمد هذا السعر لحساب مرتبات جميع الموظفين لشهر <strong>{monthLabel}</strong> بناءً على سعر صرف الدولار في اليوم الأول من الشهر، ولن يتأثر بتقلبات سعر الصرف اليومي لباقي الشهر.
-                                </div>
-
-                                <div>
-                                    <label className="font-black text-slate-700 block mb-1">سعر صرف 1 دولار أمريكي بالجنيه (بتاريخ {selectedMonth}-01) *</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="1"
-                                        required
-                                        autoFocus
-                                        value={rateModal.rate}
-                                        onChange={e => setRateModal({ ...rateModal, rate: e.target.value })}
-                                        placeholder="مثال: 2650"
-                                        className="w-full h-12 px-3 border-2 border-amber-300 focus:border-amber-600 rounded-xl font-mono text-xl font-black text-slate-950 outline-none"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="font-black text-slate-700 block mb-1">ملاحظة مرجعية (اختياري)</label>
-                                    <input
-                                        type="text"
-                                        value={rateModal.notes}
-                                        onChange={e => setRateModal({ ...rateModal, notes: e.target.value })}
-                                        placeholder="مثال: سعر الصرف المعتمد صباح 1 الشهر"
-                                        className="w-full h-10 px-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold"
-                                    />
-                                </div>
-
-                                {rateModal.history.length > 0 && (
-                                    <div className="border-t border-slate-100 pt-3">
-                                        <span className="text-[11px] font-black text-slate-500 block mb-1.5">سجل أسعار صرف المرتبات المثبّتة سابقاً:</span>
-                                        <div className="max-h-32 overflow-y-auto space-y-1">
-                                            {rateModal.history.map((h: any) => (
-                                                <div key={h.id} className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80 text-[11px]">
-                                                    <span className="font-mono font-black text-slate-800">{h.monthKey}</span>
-                                                    <span className="font-mono font-black text-indigo-700">{Number(h.rate).toLocaleString()} ج.س</span>
-                                                    <span className="text-slate-500 truncate max-w-[120px]">{h.setByName || 'النظام'}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div className="flex gap-2 pt-1">
-                                    <Button type="submit" disabled={savingRate} className="flex-1 h-11 bg-slate-900 hover:bg-slate-800 text-white font-black">
-                                        {savingRate ? 'جاري التثبيت...' : 'اعتماد وتثبيت السعر لهذا الشهر'}
-                                    </Button>
-                                    <Button type="button" variant="outline" onClick={() => setRateModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
-                                        إلغاء
-                                    </Button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
-
-                {/* 3. Single Advance / Salary Payout Modal (Dual Currency SDG / USD) */}
-                {advanceModal.isOpen && advanceModal.employee && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                            <div className={`px-5 py-4 text-white flex items-center justify-between ${advanceModal.disbursementType === 'BONUS' ? 'bg-amber-600' : 'bg-indigo-600'}`}>
-                                <h2 className="text-base font-black flex items-center gap-2">
-                                    <Banknote size={20} />
-                                    <span>
-                                        {advanceModal.disbursementType === 'BONUS'
-                                            ? `صرف أوفرتايم / حافز — النثريات (${selectedMonth})`
-                                            : `صرف سلفة / دفعة راتب (${selectedMonth})`}
-                                    </span>
-                                </h2>
-                                <button type="button" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="text-white/80 hover:text-white">
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleAdvanceSubmit} className="p-5 space-y-4 text-xs">
-                                {/* Mode Switcher: Salary Advance vs Overtime/Incentive Bonus (النثريات) */}
-                                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                                    <button
-                                        type="button"
-                                        onClick={() => setAdvanceModal(prev => ({
-                                            ...prev,
-                                            disbursementType: 'SALARY',
-                                            description: `سلفة على راتب شهر ${selectedMonth}`
-                                        }))}
-                                        className={`py-2 rounded-lg text-[11px] font-black transition-all ${
-                                            advanceModal.disbursementType === 'SALARY'
-                                                ? 'bg-indigo-600 text-white shadow-xs'
-                                                : 'text-slate-600 hover:bg-white'
-                                        }`}
-                                    >
-                                        سلفة / راتب (الرواتب)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setAdvanceModal(prev => ({
-                                            ...prev,
-                                            disbursementType: 'BONUS',
-                                            description: `أوفرتايم / حافز (${selectedMonth}) — ${prev.employee?.name || ''}`
-                                        }))}
-                                        className={`py-2 rounded-lg text-[11px] font-black transition-all ${
-                                            advanceModal.disbursementType === 'BONUS'
-                                                ? 'bg-amber-600 text-white shadow-xs'
-                                                : 'text-slate-600 hover:bg-white'
-                                        }`}
-                                    >
-                                        أوفرتايم / حافز (النثريات)
-                                    </button>
-                                </div>
-
-                                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-                                    <div className="flex justify-between items-center">
-                                        <span className="font-black text-sm text-slate-900">{advanceModal.employee.name}</span>
-                                        <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-                                            {advanceModal.employee.branch?.name}
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between text-[11px] font-bold text-slate-600 pt-1 border-t border-slate-200">
-                                        <span>الراتب: ${advanceModal.employee.monthlySalaryUSD} ({advanceModal.employee.salarySDG.toLocaleString()} ج.س)</span>
-                                        <span className="text-emerald-700 font-black">
-                                            المتبقي: {advanceModal.employee.remainingSDG.toLocaleString()} ج.س
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* Currency Switcher + Quick Fill Remaining */}
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => setAdvanceModal(prev => ({ ...prev, inputCurrency: 'SDG' }))}
-                                            className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
-                                                advanceModal.inputCurrency === 'SDG' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'
-                                            }`}
-                                        >
-                                            إدخال بالجنيه (ج.س)
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setAdvanceModal(prev => ({ ...prev, inputCurrency: 'USD' }))}
-                                            className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
-                                                advanceModal.inputCurrency === 'USD' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'
-                                            }`}
-                                        >
-                                            إدخال بالدولار ($)
-                                        </button>
-                                    </div>
-
-                                    {advanceModal.disbursementType === 'SALARY' && advanceModal.employee.remainingSDG > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setAdvanceModal(prev => ({
-                                                    ...prev,
-                                                    amount:
-                                                        prev.inputCurrency === 'USD'
-                                                            ? String(prev.employee!.remainingUSD)
-                                                            : String(prev.employee!.remainingSDG),
-                                                    description: `تصفية متبقي راتب شهر ${selectedMonth}`
-                                                }))
-                                            }
-                                            className="text-[11px] font-black text-emerald-700 hover:underline shrink-0"
-                                        >
-                                            ملء كامل المتبقي
-                                        </button>
-                                    )}
-                                </div>
-
-                                <div>
-                                    <label className="font-black text-slate-700 block mb-1">
-                                        المبلغ ({advanceModal.inputCurrency === 'USD' ? 'دولار أمريكي $' : 'جنيه سوداني ج.س'}) *
-                                    </label>
-                                    <input
-                                        type="number"
-                                        step={advanceModal.inputCurrency === 'USD' ? '0.01' : '1'}
-                                        min="0.01"
-                                        required
-                                        autoFocus
-                                        value={advanceModal.amount}
-                                        onChange={e => setAdvanceModal({ ...advanceModal, amount: e.target.value })}
-                                        placeholder="0"
-                                        className="w-full h-12 px-3 border-2 border-indigo-200 focus:border-indigo-600 rounded-xl font-mono text-xl font-black text-indigo-950 outline-none"
-                                    />
-                                    {advanceNumeric > 0 && activeRate > 0 && (
-                                        <div className="mt-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 px-3 py-1.5 rounded-lg font-bold flex justify-between items-center">
-                                            <span>بسعر أول الشهر ({activeRate.toLocaleString()}):</span>
-                                            <span className="font-mono font-black">
-                                                {advancePreviewSDG.toLocaleString()} ج.س (≈ ${advancePreviewUSD})
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setAdvanceModal(prev => ({ ...prev, paymentMethod: 'CASH' }))}
-                                        className={`h-10 rounded-xl font-black border transition-all ${
-                                            advanceModal.paymentMethod === 'CASH'
-                                                ? 'bg-emerald-600 text-white border-emerald-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        صرف نقدي (كاش)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setAdvanceModal(prev => ({ ...prev, paymentMethod: 'BANK' }))}
-                                        className={`h-10 rounded-xl font-black border transition-all ${
-                                            advanceModal.paymentMethod === 'BANK'
-                                                ? 'bg-blue-600 text-white border-blue-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        تحويل بنكي (بنكك)
-                                    </button>
-                                </div>
-
-                                <div>
-                                    <label className="font-black text-slate-700 block mb-1">البيان / الوصف *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={advanceModal.description}
-                                        onChange={e => setAdvanceModal({ ...advanceModal, description: e.target.value })}
-                                        className="w-full h-10 px-3 border border-slate-300 rounded-xl outline-none focus:border-indigo-500 font-bold"
-                                    />
-                                </div>
-
-                                <div className="bg-amber-50 p-2.5 rounded-xl flex gap-2 border border-amber-200 text-amber-900 text-[11px] font-bold">
-                                    <HelpCircle size={16} className="shrink-0 mt-0.5 text-amber-700" />
-                                    <span>
-                                        {advanceModal.disbursementType === 'BONUS'
-                                            ? `سيُقيّد المبلغ تلقائياً في المنصرفات تحت بند «النثريات» (أوفرتايم / حافز) ولن يُخصم من الراتب الشهري للموظف.`
-                                            : `سيُقيّد المبلغ تلقائياً في المنصرفات تحت بند «الرواتب» مرتبطاً بشهر ${selectedMonth} وبسعر صرف أول الشهر.`}
-                                    </span>
-                                </div>
-
-                                <div className="flex gap-2 pt-1">
-                                    <Button
-                                        type="submit"
-                                        disabled={submittingAdvance}
-                                        className={`flex-1 h-11 text-white font-black ${
-                                            advanceModal.disbursementType === 'BONUS'
-                                                ? 'bg-amber-600 hover:bg-amber-700'
-                                                : 'bg-indigo-600 hover:bg-indigo-700'
-                                        }`}
-                                    >
-                                        {submittingAdvance
-                                            ? 'جاري التسجيل...'
-                                            : advanceModal.disbursementType === 'BONUS'
-                                            ? 'اعتماد صرف النثرية / الحافز'
-                                            : 'اعتماد الصرف'}
-                                    </Button>
-                                    <Button type="button" variant="outline" onClick={() => setAdvanceModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
-                                        إلغاء
-                                    </Button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
-
-                {/* 4. Bulk Settle Modal */}
-                {bulkModal.isOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                            <div className="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
-                                <h2 className="text-base font-black flex items-center gap-2">
-                                    <Banknote size={20} />
-                                    <span>تصفية وصرف متبقي مرتبات {monthLabel}</span>
-                                </h2>
-                                <button type="button" onClick={() => setBulkModal(prev => ({ ...prev, isOpen: false }))} className="text-emerald-100 hover:text-white">
-                                    <X size={18} />
-                                </button>
-                            </div>
-                            <div className="p-5 space-y-4 text-xs">
-                                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-emerald-950">
-                                    <div className="flex justify-between font-bold">
-                                        <span>النطاق:</span>
-                                        <span className="font-black">{activeBranchLabel}</span>
-                                    </div>
-                                    <div className="flex justify-between font-bold">
-                                        <span>عدد الموظفين المستحقين للصرف:</span>
-                                        <span className="font-mono font-black">{summary.pendingCount} موظف</span>
-                                    </div>
-                                    <div className="flex justify-between font-bold">
-                                        <span>سعر صرف أول الشهر ({selectedMonth}-01):</span>
-                                        <span className="font-mono font-black">{activeRate.toLocaleString()} ج.س/دولار</span>
-                                    </div>
-                                    <div className="flex justify-between pt-2 border-t border-emerald-200 font-black text-sm">
-                                        <span>إجمالي المبلغ المطلوب صرفه:</span>
-                                        <span className="font-mono text-emerald-800">
-                                            {summary.totalRemainingSDG.toLocaleString()} ج.س (${summary.totalRemainingUSD})
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setBulkModal(prev => ({ ...prev, paymentMethod: 'CASH' }))}
-                                        className={`h-10 rounded-xl font-black border ${
-                                            bulkModal.paymentMethod === 'CASH'
-                                                ? 'bg-emerald-600 text-white border-emerald-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        صرف نقدي (كاش)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setBulkModal(prev => ({ ...prev, paymentMethod: 'BANK' }))}
-                                        className={`h-10 rounded-xl font-black border ${
-                                            bulkModal.paymentMethod === 'BANK'
-                                                ? 'bg-blue-600 text-white border-blue-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        تحويل بنكي (بنكك)
-                                    </button>
-                                </div>
-
-                                <div className="bg-amber-50 border border-amber-200 text-amber-900 p-2.5 rounded-xl font-bold flex gap-2">
-                                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700" />
-                                    <span>سيتم تسجيل قيد منصرف «رواتب» تلقائياً لكل موظف بالمتبقي له في شهر {selectedMonth} وتثبيت سعر الصرف.</span>
-                                </div>
-
-                                <div className="flex gap-2">
-                                    <Button
-                                        type="button"
-                                        onClick={handleBulkSettle}
-                                        disabled={submittingBulk}
-                                        className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-black"
-                                    >
-                                        {submittingBulk ? 'جاري التنفيذ...' : 'تأكيد وصرف المتبقي للجميع'}
-                                    </Button>
-                                    <Button type="button" variant="outline" onClick={() => setBulkModal(prev => ({ ...prev, isOpen: false }))} className="h-11 px-4 font-bold">
-                                        إلغاء
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* 5. Employee Disbursement Ledger Modal */}
-                {ledgerEmployee && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
-                            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
-                                <div>
-                                    <h2 className="text-base font-black flex items-center gap-2">
-                                        <History size={18} className="text-indigo-300" />
-                                        <span>كشف سلفيات ودفعات الموظف — {ledgerEmployee.name}</span>
-                                    </h2>
-                                    <p className="text-[11px] text-slate-300 font-bold mt-0.5">
-                                        شهر {monthLabel} • الراتب: ${ledgerEmployee.monthlySalaryUSD} ({ledgerEmployee.salarySDG.toLocaleString()} ج.س) • المسحوب: {ledgerEmployee.withdrawnSDG.toLocaleString()} ج.س • المتبقي: {ledgerEmployee.remainingSDG.toLocaleString()} ج.س
-                                    </p>
-                                </div>
-                                <button type="button" onClick={() => setLedgerEmployee(null)} className="text-slate-300 hover:text-white">
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            <div className="flex-1 overflow-y-auto p-4">
-                                {ledgerEmployee.disbursements.length === 0 ? (
-                                    <div className="text-center py-10 text-slate-400 font-bold text-sm">
-                                        لا توجد سلفيات أو دفعات مسجلة لهذا الموظف في شهر {monthLabel}.
-                                    </div>
-                                ) : (
-                                    <table className="w-full text-right text-xs border-collapse border border-slate-200">
-                                        <thead className="bg-slate-100 text-slate-700 font-black">
-                                            <tr>
-                                                <th className="p-2.5 border border-slate-200">التاريخ</th>
-                                                <th className="p-2.5 border border-slate-200">البيان</th>
-                                                <th className="p-2.5 border border-slate-200 text-center">الوسيلة</th>
-                                                <th className="p-2.5 border border-slate-200 text-center">المبلغ (ج.س)</th>
-                                                <th className="p-2.5 border border-slate-200 text-center">المعادل ($)</th>
-                                                <th className="p-2.5 border border-slate-200 text-center w-12">حذف</th>
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <table className="w-full text-right border-collapse text-[11.5px]">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                        <tr>
+                                            <th className="py-1.5 px-2">الكود</th>
+                                            <th className="py-1.5 px-2">الاسم والوظيفة</th>
+                                            <th className="py-1.5 px-2">القسم / الفرع</th>
+                                            <th className="py-1.5 px-2">العقد والتعيين</th>
+                                            <th className="py-1.5 px-2">الهاتف / البنك</th>
+                                            <th className="py-1.5 px-2 text-left">الراتب ($)</th>
+                                            <th className="py-1.5 px-2 text-center">الإجازة</th>
+                                            <th className="py-1.5 px-2 text-center">العُهد / القروض</th>
+                                            <th className="py-1.5 px-2 text-center w-24">إجراء</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filteredEmployees.map(emp => (
+                                            <tr key={emp.id} className="hover:bg-slate-50/80">
+                                                <td className="py-1.5 px-2 font-mono font-bold text-blue-700">{emp.employeeCode}</td>
+                                                <td className="py-1.5 px-2"><div className="font-extrabold text-slate-900">{emp.name}</div><div className="text-[10px] text-slate-500">{emp.jobTitle || '—'}</div></td>
+                                                <td className="py-1.5 px-2"><div className="font-bold text-slate-800">{emp.department || '—'}</div><div className="text-[10px] text-slate-500">{emp.branch?.name || ''}</div></td>
+                                                <td className="py-1.5 px-2"><span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">{CONTRACT_LABELS[emp.contractType] || emp.contractType}</span><div className="text-[10px] font-mono text-slate-500 mt-0.5">{emp.hireDate || '—'} ({emp.eos.serviceYears}س)</div></td>
+                                                <td className="py-1.5 px-2 text-[10.5px]"><div className="font-mono font-bold text-slate-800">{emp.phone || '—'}</div><div className="text-slate-500">{emp.bankName || 'نقدي'}</div></td>
+                                                <td className="py-1.5 px-2 text-left font-mono font-extrabold text-blue-800">${fmtUSD(emp.grossSalaryUSD)}</td>
+                                                <td className="py-1.5 px-2 text-center font-mono font-bold text-emerald-700">{emp.remainingAnnualLeaveDays}/{emp.annualLeaveQuota}</td>
+                                                <td className="py-1.5 px-2 text-center text-[10.5px]">عُهد: <strong>{emp.activeCustodyCount}</strong> · قرض: <strong>{fmt(emp.activeLoanBalanceSDG)}</strong></td>
+                                                <td className="py-1.5 px-2 text-center">
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button type="button" onClick={() => openEditEmployeeModal(emp)} className="h-6 w-6 rounded bg-blue-50 hover:bg-blue-700 text-blue-800 hover:text-white border border-blue-200 flex items-center justify-center"><Pencil size={11} /></button>
+                                                        <button type="button" onClick={() => handleDeleteEmployee(emp)} className="h-6 w-6 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 flex items-center justify-center"><Trash2 size={11} /></button>
+                                                    </div>
+                                                </td>
                                             </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'ATTENDANCE' && (
+                        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-extrabold text-slate-800">تحضير يوم:</span>
+                                    <input type="date" value={attendanceDate} onChange={e => setAttendanceDate(e.target.value)} className="h-7 px-2 rounded-md border border-slate-300 bg-white font-mono text-xs font-bold" />
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">حاضر: {attendanceCounts.present}</span>
+                                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">متأخر/نصف: {attendanceCounts.late + attendanceCounts.halfDay}</span>
+                                    <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold">غائب: {attendanceCounts.absent}</span>
+                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-bold">غير محضّر: {attendanceCounts.unmarked}</span>
+                                </div>
+                                <Button size="sm" onClick={handleBulkPresent} disabled={attendanceBusyId === 'BULK' || attendanceCounts.unmarked === 0}
+                                    className="h-7 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold flex items-center gap-1">
+                                    <Check size={13} /><span>تحضير الكل (حاضر)</span>
+                                </Button>
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <table className="w-full text-right border-collapse text-[11.5px]">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                        <tr>
+                                            <th className="py-1.5 px-2 w-16">الكود</th>
+                                            <th className="py-1.5 px-2">الموظف والفرع</th>
+                                            <th className="py-1.5 px-2 text-center">تحضير يوم {attendanceDate}</th>
+                                            <th className="py-1.5 px-2 text-center">ملخص الشهر ({monthLabel})</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {attendanceLoading ? (
+                                            <tr><td colSpan={4} className="py-10 text-center text-slate-400 font-bold">جاري تحميل الحضور...</td></tr>
+                                        ) : attendanceRows.map(row => {
+                                            const st = row.today?.status || ''
+                                            const btns = [
+                                                { code: 'PRESENT', label: 'حاضر', cls: 'bg-emerald-600 text-white border-emerald-700' },
+                                                { code: 'LATE', label: 'متأخر', cls: 'bg-amber-500 text-white border-amber-600' },
+                                                { code: 'HALF_DAY', label: 'نصف يوم', cls: 'bg-orange-600 text-white border-orange-700' },
+                                                { code: 'ABSENT', label: 'غائب (-1ي)', cls: 'bg-rose-600 text-white border-rose-700' },
+                                                { code: 'LEAVE', label: 'إجازة', cls: 'bg-blue-600 text-white border-blue-700' }
+                                            ]
+                                            return (
+                                                <tr key={row.employeeId} className="hover:bg-slate-50/70">
+                                                    <td className="py-1.5 px-2 font-mono font-bold text-blue-700">{row.employeeCode}</td>
+                                                    <td className="py-1.5 px-2"><div className="font-extrabold text-slate-900">{row.name}</div><div className="text-[10px] text-slate-500">{row.branchName}</div></td>
+                                                    <td className="py-1.5 px-2">
+                                                        <div className="flex items-center justify-center gap-1 flex-wrap">
+                                                            {btns.map(b => (
+                                                                <button key={b.code} type="button" disabled={attendanceBusyId === row.employeeId} onClick={() => handleQuickAttendance(row.employeeId, b.code)}
+                                                                    className={`h-6 px-2.5 rounded-md border text-[10.5px] font-bold ${st === b.code ? b.cls : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}`}>{b.label}</button>
+                                                            ))}
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center text-[10.5px] font-bold">
+                                                        <span className="text-emerald-700">حضور {row.monthSummary.present}</span> · <span className="text-rose-700">غياب {row.monthSummary.absent}</span> · <span className="text-blue-700">إجازة {row.monthSummary.leave}</span>
+                                                    </td>
+                                                </tr>
+                                            )
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'LEAVES' && (
+                        <div className="flex-1 min-h-0 overflow-auto">
+                            <table className="w-full text-right border-collapse text-[11.5px]">
+                                <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                    <tr>
+                                        <th className="py-1.5 px-2">الموظف والفرع</th>
+                                        <th className="py-1.5 px-2">النوع</th>
+                                        <th className="py-1.5 px-2">الفترة</th>
+                                        <th className="py-1.5 px-2 text-center">الأيام</th>
+                                        <th className="py-1.5 px-2">السبب</th>
+                                        <th className="py-1.5 px-2 text-center">الحالة</th>
+                                        <th className="py-1.5 px-2 text-center w-36">إجراء</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {leavesLoading ? (
+                                        <tr><td colSpan={7} className="py-10 text-center text-slate-400 font-bold">جاري تحميل الإجازات...</td></tr>
+                                    ) : leaves.length === 0 ? (
+                                        <tr><td colSpan={7} className="py-10 text-center text-slate-500 font-bold">لا توجد طلبات إجازات مسجلة حتى الآن.</td></tr>
+                                    ) : leaves.map(lv => (
+                                        <tr key={lv.id} className="hover:bg-slate-50/70">
+                                            <td className="py-1.5 px-2"><div className="font-extrabold text-slate-900">{lv.employee?.name}</div><div className="text-[10px] text-slate-500">{lv.branch?.name}</div></td>
+                                            <td className="py-1.5 px-2"><span className="px-2 py-0.5 rounded border text-[10.5px] font-bold bg-blue-50 text-blue-800 border-blue-200">{LEAVE_LABELS[lv.leaveType] || lv.leaveType}</span></td>
+                                            <td className="py-1.5 px-2 font-mono text-[11px] font-bold">{lv.startDate} ⟵ {lv.endDate}</td>
+                                            <td className="py-1.5 px-2 text-center font-mono font-extrabold">{lv.days} يوم</td>
+                                            <td className="py-1.5 px-2 text-slate-600">{lv.reason || '—'}</td>
+                                            <td className="py-1.5 px-2 text-center">
+                                                <span className={`px-2 py-0.5 rounded border text-[10.5px] font-extrabold ${lv.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : lv.status === 'REJECTED' ? 'bg-rose-50 text-rose-800 border-rose-300' : 'bg-amber-50 text-amber-900 border-amber-300'}`}>
+                                                    {lv.status === 'APPROVED' ? 'معتمدة' : lv.status === 'REJECTED' ? 'مرفوضة' : 'معلقة'}
+                                                </span>
+                                            </td>
+                                            <td className="py-1.5 px-2 text-center">
+                                                {lv.status === 'PENDING' && isAdmin ? (
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button type="button" onClick={() => handleLeaveStatus(lv.id, 'APPROVED')} className="h-6 px-2 rounded bg-emerald-600 text-white text-[10.5px] font-bold flex items-center gap-0.5"><Check size={11} /> اعتماد</button>
+                                                        <button type="button" onClick={() => handleLeaveStatus(lv.id, 'REJECTED')} className="h-6 px-2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px] font-bold flex items-center gap-0.5"><Ban size={11} /> رفض</button>
+                                                    </div>
+                                                ) : <span className="text-[10px] text-slate-400">{lv.approvedByName || '—'}</span>}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {activeTab === 'LOANS' && (
+                        <div className="flex-1 min-h-0 overflow-auto">
+                            <table className="w-full text-right border-collapse text-[11.5px]">
+                                <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                    <tr>
+                                        <th className="py-1.5 px-2">رقم القرض</th>
+                                        <th className="py-1.5 px-2">الموظف والفرع</th>
+                                        <th className="py-1.5 px-2 text-left">أصل القرض</th>
+                                        <th className="py-1.5 px-2 text-center">الأقساط</th>
+                                        <th className="py-1.5 px-2 text-left">المسدد / المتبقي</th>
+                                        <th className="py-1.5 px-2 text-center">الحالة</th>
+                                        <th className="py-1.5 px-2 text-center w-40">إجراء</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {loansLoading ? (
+                                        <tr><td colSpan={7} className="py-10 text-center text-slate-400 font-bold">جاري تحميل القروض...</td></tr>
+                                    ) : loans.length === 0 ? (
+                                        <tr><td colSpan={7} className="py-10 text-center text-slate-500 font-bold">لا توجد قروض مجدولة. كل قرض يُرحّل تلقائياً لحساب 1170 ويُستقطع شهرياً من المسير.</td></tr>
+                                    ) : loans.map(ln => (
+                                        <tr key={ln.id} className="hover:bg-slate-50/70">
+                                            <td className="py-1.5 px-2 font-mono font-extrabold text-indigo-700" dir="ltr">LN-{String(ln.loanNumber).padStart(4, '0')}</td>
+                                            <td className="py-1.5 px-2"><div className="font-extrabold text-slate-900">{ln.employee?.name}</div><div className="text-[10px] text-slate-500">{ln.branch?.name} · يبدأ {ln.startMonth}</div></td>
+                                            <td className="py-1.5 px-2 text-left font-mono font-extrabold">{ln.currency === 'USD' ? `$${fmtUSD(ln.principalAmount)}` : `${fmt(ln.principalAmount)} ${cur}`}</td>
+                                            <td className="py-1.5 px-2 text-center font-mono">{ln.installmentsCount} قسط ({fmt(ln.monthlyInstallment)})</td>
+                                            <td className="py-1.5 px-2 text-left font-mono"><div className="text-emerald-700 font-bold">مسدد: {fmt(ln.paidAmount)}</div><div className="text-rose-700 font-extrabold">متبقي: {fmt(ln.remainingAmount)}</div></td>
+                                            <td className="py-1.5 px-2 text-center"><span className={`px-2 py-0.5 rounded border text-[10.5px] font-extrabold ${ln.status === 'PAID' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : ln.status === 'PAUSED' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-indigo-50 text-indigo-800 border-indigo-300'}`}>{ln.status === 'PAID' ? 'مسدد' : ln.status === 'PAUSED' ? 'مؤجل' : 'ساري'}</span></td>
+                                            <td className="py-1.5 px-2 text-center">
+                                                {ln.status !== 'PAID' ? (
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button type="button" onClick={() => setRepayModal({ isOpen: true, loan: ln, amount: String(Math.min(ln.remainingAmount, ln.monthlyInstallment || ln.remainingAmount)), source: 'CASH_REPAYMENT', paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name, notes: '' })} className="h-6 px-2 rounded bg-emerald-600 text-white text-[10.5px] font-bold">سداد قسط</button>
+                                                        <button type="button" onClick={() => handleToggleLoanPause(ln)} className="h-6 px-2 rounded bg-slate-100 text-slate-800 border border-slate-300 text-[10.5px] font-bold flex items-center gap-0.5">{ln.status === 'PAUSED' ? <Play size={10} /> : <Pause size={10} />}</button>
+                                                    </div>
+                                                ) : <span className="text-[10px] text-emerald-700 font-bold">مكتمل ✓</span>}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {activeTab === 'CUSTODY_EOS' && (
+                        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-slate-200 overflow-hidden">
+                            <div className="lg:col-span-7 flex flex-col min-h-0 overflow-hidden">
+                                <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-800">سجل العُهد والأصول ({custodies.length})</div>
+                                <div className="flex-1 min-h-0 overflow-auto">
+                                    <table className="w-full text-right border-collapse text-[11px]">
+                                        <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
+                                            <tr><th className="py-1.5 px-2">الموظف</th><th className="py-1.5 px-2">العهدة</th><th className="py-1.5 px-2 text-left">القيمة</th><th className="py-1.5 px-2 text-center">الحالة</th><th className="py-1.5 px-2 text-center">إجراء</th></tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-200">
-                                            {ledgerEmployee.disbursements.map(d => (
-                                                <tr key={d.id} className="hover:bg-slate-50">
-                                                    <td className="p-2.5 border border-slate-200 font-mono text-slate-600 whitespace-nowrap">
-                                                        {new Date(d.date).toLocaleDateString('ar-SD')}
-                                                    </td>
-                                                    <td className="p-2.5 border border-slate-200 font-bold text-slate-900">
-                                                        {d.description}
-                                                    </td>
-                                                    <td className="p-2.5 border border-slate-200 text-center font-black">
-                                                        <span className={`px-2 py-0.5 rounded text-[10px] ${
-                                                            d.paymentMethod === 'BANK'
-                                                                ? 'bg-blue-100 text-blue-800'
-                                                                : 'bg-emerald-100 text-emerald-800'
-                                                        }`}>
-                                                            {d.paymentMethod === 'BANK' ? 'بنكك' : 'كاش'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-2.5 border border-slate-200 text-center font-mono font-black text-rose-700">
-                                                        {d.amount.toLocaleString()}
-                                                    </td>
-                                                    <td className="p-2.5 border border-slate-200 text-center font-mono font-bold text-slate-700">
-                                                        ${Number(d.amountUSD || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                                                    </td>
-                                                    <td className="p-2.5 border border-slate-200 text-center">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteDisbursement(d.id)}
-                                                            className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50"
-                                                            title="حذف هذه الحركة"
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {custodiesLoading ? <tr><td colSpan={5} className="py-8 text-center text-slate-400">جاري التحميل...</td></tr>
+                                            : custodies.length === 0 ? <tr><td colSpan={5} className="py-8 text-center text-slate-500 font-bold">لا توجد عُهد مسجلة حالياً.</td></tr>
+                                            : custodies.map(c => (
+                                                <tr key={c.id}>
+                                                    <td className="py-1.5 px-2 font-bold">{c.employee?.name}</td>
+                                                    <td className="py-1.5 px-2"><div className="font-bold">{c.itemName}</div><div className="text-[10px] text-slate-500">{CUSTODY_LABELS[c.category] || c.category}</div></td>
+                                                    <td className="py-1.5 px-2 text-left font-mono font-bold">{fmt(c.estimatedValue)} {cur}</td>
+                                                    <td className="py-1.5 px-2 text-center"><span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${c.status === 'RETURNED' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : c.status === 'LOST' ? 'bg-rose-50 text-rose-800 border-rose-300' : 'bg-amber-50 text-amber-900 border-amber-300'}`}>{c.status === 'RETURNED' ? 'مُرتجعة' : c.status === 'LOST' ? 'مفقودة' : 'بحوزته'}</span></td>
+                                                    <td className="py-1.5 px-2 text-center">
+                                                        {c.status === 'ASSIGNED' ? (
+                                                            <div className="flex justify-center gap-1">
+                                                                <button type="button" onClick={() => handleCustodyStatus(c.id, 'RETURNED')} className="h-5 px-2 rounded bg-emerald-600 text-white text-[10px] font-bold">إرجاع</button>
+                                                                <button type="button" onClick={() => handleCustodyStatus(c.id, 'LOST')} className="h-5 px-1.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">فقد</button>
+                                                            </div>
+                                                        ) : <button type="button" onClick={() => handleCustodyStatus(c.id, 'ASSIGNED')} className="h-5 px-2 rounded bg-slate-100 text-slate-700 text-[10px] font-bold inline-flex items-center gap-0.5"><RotateCcw size={10} /> إعادة</button>}
                                                     </td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
-                                )}
-
-                                {(ledgerEmployee.bonuses || []).length > 0 && (
-                                    <div className="mt-5 space-y-2">
-                                        <div className="flex items-center justify-between bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl text-xs font-black text-amber-900">
-                                            <span>النثريات — أوفرتايم وحوافز الشهر (إضافية لا تُخصم من الراتب)</span>
-                                            <span className="font-mono">{(ledgerEmployee.bonusesSDG || 0).toLocaleString()} ج.س</span>
-                                        </div>
-                                        <table className="w-full text-right text-xs border-collapse border border-amber-200">
-                                            <thead className="bg-amber-50/70 text-amber-900 font-black">
-                                                <tr>
-                                                    <th className="p-2 border border-amber-200">التاريخ</th>
-                                                    <th className="p-2 border border-amber-200">البيان</th>
-                                                    <th className="p-2 border border-amber-200 text-center">الوسيلة</th>
-                                                    <th className="p-2 border border-amber-200 text-center">المبلغ (ج.س)</th>
-                                                    <th className="p-2 border border-amber-200 text-center w-12">حذف</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-amber-100">
-                                                {(ledgerEmployee.bonuses || []).map(b => (
-                                                    <tr key={b.id} className="hover:bg-amber-50/40">
-                                                        <td className="p-2 border border-amber-200 font-mono text-slate-600 whitespace-nowrap">
-                                                            {new Date(b.date).toLocaleDateString('ar-SD')}
-                                                        </td>
-                                                        <td className="p-2 border border-amber-200 font-bold text-slate-900">
-                                                            {b.description}
-                                                        </td>
-                                                        <td className="p-2 border border-amber-200 text-center font-black">
-                                                            <span className={`px-2 py-0.5 rounded text-[10px] ${
-                                                                b.paymentMethod === 'BANK'
-                                                                    ? 'bg-blue-100 text-blue-800'
-                                                                    : 'bg-emerald-100 text-emerald-800'
-                                                            }`}>
-                                                                {b.paymentMethod === 'BANK' ? 'بنكك' : 'كاش'}
-                                                            </span>
-                                                        </td>
-                                                        <td className="p-2 border border-amber-200 text-center font-mono font-black text-amber-800">
-                                                            {b.amount.toLocaleString()}
-                                                        </td>
-                                                        <td className="p-2 border border-amber-200 text-center">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleDeleteDisbursement(b.id)}
-                                                                className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50"
-                                                                title="حذف هذه النثرية"
-                                                            >
-                                                                <Trash2 size={14} />
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
+                                </div>
                             </div>
 
-                            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
-                                <Button
-                                    type="button"
-                                    onClick={() => {
-                                        const emp = ledgerEmployee
-                                        setLedgerEmployee(null)
-                                        openAdvanceModal(emp, false)
-                                    }}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black"
-                                >
-                                    + تسجيل سلفة / دفعة جديدة
-                                </Button>
-                                <Button type="button" variant="outline" onClick={() => setLedgerEmployee(null)} className="text-xs font-bold">
-                                    إغلاق
-                                </Button>
+                            <div className="lg:col-span-5 flex flex-col min-h-0 overflow-y-auto p-3 bg-slate-50/60 space-y-2.5 text-xs">
+                                <h4 className="font-extrabold text-slate-900 flex items-center gap-1.5"><Award size={15} className="text-blue-700" /><span>حاسبة مكافأة نهاية الخدمة وإخلاء الطرف</span></h4>
+                                <div className="grid grid-cols-12 gap-1.5">
+                                    <select value={eosEmployee ? String(eosEmployee.id) : ''} onChange={e => { setEosEmployeeId(e.target.value); setEosCustomMonths('') }} className="col-span-8 h-7 px-2 rounded-md border border-slate-300 bg-white font-bold text-xs">
+                                        {employees.map(emp => <option key={emp.id} value={String(emp.id)}>{emp.employeeCode} — {emp.name}</option>)}
+                                    </select>
+                                    <input type="number" step="0.5" value={eosCustomMonths} onChange={e => setEosCustomMonths(e.target.value)} placeholder="أشهر مخصصة" className="col-span-4 h-7 px-2 rounded-md border border-slate-300 bg-white font-mono text-xs font-bold" />
+                                </div>
+                                {eosEmployee && (() => {
+                                    const monthsFactor = eosCustomMonths && parseFloat(eosCustomMonths) >= 0 ? parseFloat(eosCustomMonths) : eosEmployee.eos.eosMonths
+                                    const indemnityUSD = Number((monthsFactor * eosEmployee.grossSalaryUSD).toFixed(2))
+                                    const indemnitySDG = Math.round(indemnityUSD * activeRate)
+                                    const leaveEncashSDG = Math.round(((eosEmployee.grossSalaryUSD / 30) * eosEmployee.remainingAnnualLeaveDays) * activeRate)
+                                    const netClearanceSDG = Math.max(0, indemnitySDG + leaveEncashSDG - eosEmployee.activeLoanBalanceSDG)
+                                    return (
+                                        <div className="space-y-2">
+                                            <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 text-[11.5px]">
+                                                <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">مدة الخدمة</span><strong className="font-mono">{eosEmployee.hireDate || '—'} ({eosEmployee.eos.serviceYears} سنة)</strong></div>
+                                                <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">المكافأة ({monthsFactor} شهر)</span><strong className="font-mono text-emerald-700">${fmtUSD(indemnityUSD)} ({fmt(indemnitySDG)} {cur})</strong></div>
+                                                <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">بدل إجازات ({eosEmployee.remainingAnnualLeaveDays} يوم)</span><strong className="font-mono text-blue-700">+{fmt(leaveEncashSDG)} {cur}</strong></div>
+                                                <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">خصم قروض قائمة</span><strong className="font-mono text-rose-700">-{fmt(eosEmployee.activeLoanBalanceSDG)} {cur}</strong></div>
+                                            </div>
+                                            {eosEmployee.activeCustodyCount > 0 && (
+                                                <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber-600 shrink-0" /><span>يوجد ({eosEmployee.activeCustodyCount}) عهدة غير مُرتجعة!</span></div>
+                                            )}
+                                            <div className="bg-slate-900 text-white rounded-lg p-2.5 flex items-center justify-between">
+                                                <span className="font-extrabold">صافي تسوية نهاية الخدمة</span>
+                                                <strong className="font-mono text-base text-emerald-400">{fmt(netClearanceSDG)} {cur}</strong>
+                                            </div>
+                                        </div>
+                                    )
+                                })()}
                             </div>
                         </div>
-                    </div>
-                )}
-            </main>
-
-            {/* Official Printable Monthly Payroll Sheet (A4 Print Only) */}
-            <div className="hidden print:block p-6 font-sans text-slate-950 bg-white" dir="rtl">
-                <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3 mb-4">
-                    <div>
-                        <h1 className="text-xl font-black">{tenant?.name || 'نظام إدارة الأعمال'}</h1>
-                        <p className="text-xs font-bold text-slate-700 mt-0.5">
-                            كشف مرتبات الموظفين — شهر {monthLabel} ({selectedMonth})
-                        </p>
-                        <p className="text-xs font-bold text-slate-600">النطاق: {activeBranchLabel}</p>
-                    </div>
-                    {tenant?.logoUrl && (
-                        <img src={tenant.logoUrl} alt="شعار المنشأة" className="h-14 w-auto object-contain" />
                     )}
-                    <div className="text-left text-xs font-bold space-y-0.5 bg-slate-50 border border-slate-300 rounded-lg p-2">
-                        <div>سعر صرف أول الشهر ({selectedMonth}-01):</div>
-                        <div className="font-mono font-black text-sm">1 دولار = {activeRate.toLocaleString()} ج.س</div>
-                        <div className="text-[10px] text-slate-500">تاريخ الطباعة: {new Date().toLocaleDateString('ar-SD')}</div>
+                </section>
+            </div>
+
+            <EmployeePayslipModal isOpen={Boolean(payslipEmployee)} onClose={() => setPayslipEmployee(null)} employee={payslipEmployee} monthKey={selectedMonth} monthLabel={monthLabel} rate={activeRate} />
+
+            {/* CREATE / EDIT EMPLOYEE MODAL */}
+            {empModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleSaveEmployee} className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col border border-slate-200 border-t-2 border-t-blue-700">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                            <h3 className="font-extrabold text-slate-900 text-sm">{empModal.mode === 'CREATE' ? 'إضافة ملف موظف جديد (PA30)' : `تعديل ملف — ${empModal.name}`}</h3>
+                            <button type="button" onClick={() => setEmpModal(p => ({ ...p, isOpen: false }))} className="text-slate-500"><X size={16} /></button>
+                        </div>
+                        <div className="p-3 grid grid-cols-2 sm:grid-cols-12 gap-2 text-xs overflow-y-auto">
+                            <div className="sm:col-span-3"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">الكود</label><input type="text" value={empModal.employeeCode} onChange={e => setEmpModal(p => ({ ...p, employeeCode: e.target.value }))} placeholder="تلقائي" className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-5"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">اسم الموظف *</label><input type="text" required value={empModal.name} onChange={e => setEmpModal(p => ({ ...p, name: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-bold" /></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">المسمى الوظيفي</label><input type="text" value={empModal.jobTitle} onChange={e => setEmpModal(p => ({ ...p, jobTitle: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300" /></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">القسم</label><select value={empModal.department} onChange={e => setEmpModal(p => ({ ...p, department: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}</select></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">الفرع</label><select value={empModal.branchId} onChange={e => setEmpModal(p => ({ ...p, branchId: e.target.value }))} disabled={!isAdmin} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{branches.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}</select></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">تاريخ التعيين</label><input type="date" value={empModal.hireDate} onChange={e => setEmpModal(p => ({ ...p, hireDate: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-3"><label className="block text-[10.5px] font-bold text-blue-800 mb-0.5">الأساسي ($) *</label><input type="number" step="0.01" required value={empModal.monthlySalaryUSD} onChange={e => setEmpModal(p => ({ ...p, monthlySalaryUSD: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-blue-300 bg-blue-50/40 font-mono font-extrabold" /></div>
+                            <div className="sm:col-span-3"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">بدل سكن ($)</label><input type="number" step="0.01" value={empModal.housingAllowanceUSD} onChange={e => setEmpModal(p => ({ ...p, housingAllowanceUSD: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-3"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">بدل ترحيل ($)</label><input type="number" step="0.01" value={empModal.transportAllowanceUSD} onChange={e => setEmpModal(p => ({ ...p, transportAllowanceUSD: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-3"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">بدلات أخرى ($)</label><input type="number" step="0.01" value={empModal.otherAllowanceUSD} onChange={e => setEmpModal(p => ({ ...p, otherAllowanceUSD: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">الهاتف</label><input type="text" value={empModal.phone} onChange={e => setEmpModal(p => ({ ...p, phone: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono" /></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">نوع العقد</label><select value={empModal.contractType} onChange={e => setEmpModal(p => ({ ...p, contractType: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="FULL_TIME">دائم</option><option value="CONTRACT">عقد محدد</option><option value="DAILY">يومية</option></select></div>
+                            <div className="sm:col-span-4"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">رصيد الإجازة/سنة</label><input type="number" value={empModal.annualLeaveQuota} onChange={e => setEmpModal(p => ({ ...p, annualLeaveQuota: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" /></div>
+                            <div className="sm:col-span-6"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">بنك الموظف</label><input type="text" value={empModal.bankName} onChange={e => setEmpModal(p => ({ ...p, bankName: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300" /></div>
+                            <div className="sm:col-span-6"><label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">رقم الحساب البنكي</label><input type="text" value={empModal.bankAccountNumber} onChange={e => setEmpModal(p => ({ ...p, bankAccountNumber: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 font-mono" /></div>
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setEmpModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingEmp} className="h-8 px-4 bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">{savingEmp ? 'جاري الحفظ...' : 'حفظ ملف الموظف'}</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* RATE MODAL */}
+            {rateModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleSavePayrollRate} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-emerald-600 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">تثبيت سعر صرف {monthLabel}</h3><button type="button" onClick={() => setRateModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2.5 text-xs">
+                            <input type="number" required value={rateModal.rate} onChange={e => setRateModal(p => ({ ...p, rate: e.target.value }))} placeholder={`سعر الدولار (${cur})`} className="w-full h-9 px-3 rounded-lg border border-slate-300 font-mono font-black text-base" />
+                            <input type="text" value={rateModal.notes} onChange={e => setRateModal(p => ({ ...p, notes: e.target.value }))} placeholder="ملاحظة (اختياري)" className="w-full h-8 px-2.5 rounded-lg border border-slate-300" />
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setRateModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingRate} className="h-8 px-4 bg-emerald-600 text-white text-xs font-extrabold">تثبيت السعر</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* ADVANCE / BONUS MODAL */}
+            {advanceModal.isOpen && advanceModal.employee && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleAdvanceSubmit} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-blue-700 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">{advanceModal.disbursementType === 'BONUS' ? 'صرف حافز' : 'صرف راتب / سلفة'} — {advanceModal.employee.name}</h3><button type="button" onClick={() => setAdvanceModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2.5 text-xs">
+                            <div className="grid grid-cols-12 gap-2">
+                                <input type="number" step="0.01" required value={advanceModal.amount} onChange={e => setAdvanceModal(p => ({ ...p, amount: e.target.value }))} placeholder="المبلغ *" className="col-span-8 h-8 px-2.5 rounded-md border border-slate-300 font-mono font-extrabold text-sm" />
+                                <select value={advanceModal.inputCurrency} onChange={e => setAdvanceModal(p => ({ ...p, inputCurrency: e.target.value as any }))} className="col-span-4 h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="SDG">{cur}</option><option value="USD">USD ($)</option></select>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <select value={advanceModal.paymentMethod} onChange={e => setAdvanceModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (1110)</option><option value="BANK">تحويل بنكي</option></select>
+                                {advanceModal.paymentMethod === 'BANK' && <select value={advanceModal.bankName} onChange={e => setAdvanceModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                            </div>
+                            {advanceModal.disbursementType === 'SALARY' && advanceModal.employee.pendingLoanInstallmentSDG > 0 && (
+                                <label className="flex items-center gap-2 p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 font-bold"><input type="checkbox" checked={advanceModal.settleLoansForMonth} onChange={e => setAdvanceModal(p => ({ ...p, settleLoansForMonth: e.target.checked }))} /><span>استقطاع قسط القرض ({fmt(advanceModal.employee.pendingLoanInstallmentSDG)} {cur})</span></label>
+                            )}
+                            <input type="text" value={advanceModal.description} onChange={e => setAdvanceModal(p => ({ ...p, description: e.target.value }))} className="w-full h-8 px-2.5 rounded-md border border-slate-300 font-semibold" />
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setAdvanceModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={submittingAdvance} className="h-8 px-4 bg-emerald-600 text-white text-xs font-extrabold">تأكيد الصرف</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* BULK SETTLE MODAL */}
+            {bulkModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-emerald-600 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">تصفية رواتب {monthLabel}</h3><button type="button" onClick={() => setBulkModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2.5 text-xs">
+                            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold">سيتم صرف المتبقي لعدد ({summary.pendingCount}) موظفين بإجمالي <span className="font-mono font-black">{fmt(summary.totalRemainingSDG)} {cur}</span> وترحيل قيود اليومية تلقائياً.</div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <select value={bulkModal.paymentMethod} onChange={e => setBulkModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (الخزينة)</option><option value="BANK">تحويل بنكي</option></select>
+                                {bulkModal.paymentMethod === 'BANK' && <select value={bulkModal.bankName} onChange={e => setBulkModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                            </div>
+                            <label className="flex items-center gap-2 font-bold text-indigo-900"><input type="checkbox" checked={bulkModal.deductScheduledLoans} onChange={e => setBulkModal(p => ({ ...p, deductScheduledLoans: e.target.checked }))} /><span>استقطاع أقساط القروض المستحقة تلقائياً</span></label>
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button variant="outline" size="sm" onClick={() => setBulkModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button size="sm" onClick={handleBulkSettle} disabled={submittingBulk} className="h-8 px-4 bg-emerald-600 text-white text-xs font-extrabold">اعتماد التصفية</Button>
+                        </div>
                     </div>
                 </div>
+            )}
 
-                <table className="w-full text-right border-collapse border border-slate-800 text-xs mb-5">
-                    <thead>
-                        <tr className="bg-slate-900 text-white">
-                            <th className="p-2 border border-slate-700 text-center w-8">#</th>
-                            <th className="p-2 border border-slate-700">اسم الموظف</th>
-                            <th className="p-2 border border-slate-700">الفرع</th>
-                            <th className="p-2 border border-slate-700 text-center">الراتب ($)</th>
-                            <th className="p-2 border border-slate-700 text-center">المعادل (ج.س)</th>
-                            <th className="p-2 border border-slate-700 text-center">السلفيات (ج.س)</th>
-                            <th className="p-2 border border-slate-700 text-center">الصافي للصرف (ج.س)</th>
-                            <th className="p-2 border border-slate-700 text-center w-28">توقيع المستلم</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredEmployees.filter(e => e.isActive).map((emp, idx) => (
-                            <tr key={emp.id} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
-                                <td className="p-2 border border-slate-400 text-center font-mono">{idx + 1}</td>
-                                <td className="p-2 border border-slate-400 font-bold">
-                                    {emp.name} {emp.jobTitle ? `(${emp.jobTitle})` : ''}
-                                </td>
-                                <td className="p-2 border border-slate-400">{emp.branch?.name || '-'}</td>
-                                <td className="p-2 border border-slate-400 text-center font-mono font-bold">${emp.monthlySalaryUSD}</td>
-                                <td className="p-2 border border-slate-400 text-center font-mono font-bold">{emp.salarySDG.toLocaleString()}</td>
-                                <td className="p-2 border border-slate-400 text-center font-mono">{emp.withdrawnSDG.toLocaleString()}</td>
-                                <td className="p-2 border border-slate-400 text-center font-mono font-black">{emp.remainingSDG.toLocaleString()}</td>
-                                <td className="p-2 border border-slate-400"></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                    <tfoot>
-                        <tr className="bg-slate-100 font-black border-t-2 border-slate-900">
-                            <td colSpan={3} className="p-2 border border-slate-500 text-left">الإجمالي العام:</td>
-                            <td className="p-2 border border-slate-500 text-center font-mono">${summary.totalSalaryUSD.toLocaleString()}</td>
-                            <td className="p-2 border border-slate-500 text-center font-mono">{summary.totalSalarySDG.toLocaleString()}</td>
-                            <td className="p-2 border border-slate-500 text-center font-mono">{summary.totalWithdrawnSDG.toLocaleString()}</td>
-                            <td className="p-2 border border-slate-500 text-center font-mono">{summary.totalRemainingSDG.toLocaleString()}</td>
-                            <td className="p-2 border border-slate-500"></td>
-                        </tr>
-                    </tfoot>
-                </table>
-
-                <div className="grid grid-cols-3 gap-4 text-center text-xs font-bold mt-8">
-                    <div className="border-t border-slate-500 pt-2">إعداد المحاسب</div>
-                    <div className="border-t border-slate-500 pt-2">مراجعة مدير الفرع</div>
-                    <div className="border-t border-slate-500 pt-2">اعتماد المدير العام</div>
+            {/* LEAVE MODAL */}
+            {leaveModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleCreateLeave} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-blue-700 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">تسجيل طلب إجازة</h3><button type="button" onClick={() => setLeaveModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2 text-xs">
+                            <select required value={leaveModal.employeeId} onChange={e => setLeaveModal(p => ({ ...p, employeeId: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{employees.map(e => <option key={e.id} value={String(e.id)}>{e.name}</option>)}</select>
+                            <div className="grid grid-cols-3 gap-2">
+                                <select value={leaveModal.leaveType} onChange={e => setLeaveModal(p => ({ ...p, leaveType: e.target.value }))} className="h-8 px-1.5 rounded-md border border-slate-300 bg-white font-bold"><option value="ANNUAL">سنوية</option><option value="SICK">مرضية</option><option value="EMERGENCY">طارئة</option><option value="UNPAID">بدون راتب</option></select>
+                                <input type="date" required value={leaveModal.startDate} onChange={e => setLeaveModal(p => ({ ...p, startDate: e.target.value }))} className="h-8 px-1.5 rounded-md border border-slate-300 font-mono font-bold" />
+                                <input type="date" required value={leaveModal.endDate} onChange={e => setLeaveModal(p => ({ ...p, endDate: e.target.value }))} className="h-8 px-1.5 rounded-md border border-slate-300 font-mono font-bold" />
+                            </div>
+                            <input type="text" value={leaveModal.reason} onChange={e => setLeaveModal(p => ({ ...p, reason: e.target.value }))} placeholder="السبب..." className="w-full h-8 px-2.5 rounded-md border border-slate-300" />
+                            {isAdmin && <label className="flex items-center gap-1.5 font-bold text-emerald-800"><input type="checkbox" checked={leaveModal.autoApprove} onChange={e => setLeaveModal(p => ({ ...p, autoApprove: e.target.checked }))} /><span>اعتماد فوري وترحيل للحضور</span></label>}
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setLeaveModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingLeave} className="h-8 px-4 bg-blue-700 text-white text-xs font-extrabold">حفظ</Button>
+                        </div>
+                    </form>
                 </div>
-            </div>
-        </>
+            )}
+
+            {/* LOAN MODAL */}
+            {loanModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleGrantLoan} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-indigo-700 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">صرف قرض مجدول (حساب 1170)</h3><button type="button" onClick={() => setLoanModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2 text-xs">
+                            <select required value={loanModal.employeeId} onChange={e => setLoanModal(p => ({ ...p, employeeId: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{employees.map(e => <option key={e.id} value={String(e.id)}>{e.name}</option>)}</select>
+                            <div className="grid grid-cols-12 gap-2">
+                                <input type="number" step="0.01" required value={loanModal.principalAmount} onChange={e => setLoanModal(p => ({ ...p, principalAmount: e.target.value }))} placeholder="المبلغ *" className="col-span-5 h-8 px-2 rounded-md border border-slate-300 font-mono font-extrabold" />
+                                <select value={loanModal.currency} onChange={e => setLoanModal(p => ({ ...p, currency: e.target.value as any }))} className="col-span-3 h-8 px-1.5 rounded-md border border-slate-300 bg-white font-bold"><option value="SDG">{cur}</option><option value="USD">USD</option></select>
+                                <input type="number" min="1" max="48" value={loanModal.installmentsCount} onChange={e => setLoanModal(p => ({ ...p, installmentsCount: e.target.value }))} placeholder="الأقساط" className="col-span-4 h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <input type="month" value={loanModal.startMonth} onChange={e => setLoanModal(p => ({ ...p, startMonth: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" />
+                                <select value={loanModal.paymentMethod} onChange={e => setLoanModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (1110)</option><option value="BANK">بنك</option></select>
+                            </div>
+                            {loanModal.paymentMethod === 'BANK' && <select value={loanModal.bankName} onChange={e => setLoanModal(p => ({ ...p, bankName: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                            <input type="text" value={loanModal.reason} onChange={e => setLoanModal(p => ({ ...p, reason: e.target.value }))} placeholder="السبب..." className="w-full h-8 px-2.5 rounded-md border border-slate-300" />
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setLoanModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingLoan} className="h-8 px-4 bg-indigo-700 text-white text-xs font-extrabold">اعتماد وصرف</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* LOAN REPAY MODAL */}
+            {repayModal.isOpen && repayModal.loan && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleRecordRepayment} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-emerald-600 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">سداد قسط #LN-{String(repayModal.loan.loanNumber).padStart(4, '0')}</h3><button type="button" onClick={() => setRepayModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2 text-xs">
+                            <div className="grid grid-cols-2 gap-2">
+                                <input type="number" step="0.01" required value={repayModal.amount} onChange={e => setRepayModal(p => ({ ...p, amount: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 font-mono font-extrabold" />
+                                <select value={repayModal.source} onChange={e => setRepayModal(p => ({ ...p, source: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH_REPAYMENT">سداد مباشر</option><option value="PAYROLL_DEDUCTION">استقطاع راتب</option></select>
+                            </div>
+                            <input type="text" value={repayModal.notes} onChange={e => setRepayModal(p => ({ ...p, notes: e.target.value }))} placeholder="ملاحظة..." className="w-full h-8 px-2.5 rounded-md border border-slate-300" />
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setRepayModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingRepay} className="h-8 px-4 bg-emerald-600 text-white text-xs font-extrabold">تسجيل</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* CUSTODY MODAL */}
+            {custodyModal.isOpen && (
+                <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
+                    <form onSubmit={handleAssignCustody} className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 border-t-2 border-t-blue-700 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between"><h3 className="font-extrabold text-sm">تسليم عهدة لموظف</h3><button type="button" onClick={() => setCustodyModal(p => ({ ...p, isOpen: false }))}><X size={16} /></button></div>
+                        <div className="p-3 space-y-2 text-xs">
+                            <select required value={custodyModal.employeeId} onChange={e => setCustodyModal(p => ({ ...p, employeeId: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{employees.map(e => <option key={e.id} value={String(e.id)}>{e.name}</option>)}</select>
+                            <input type="text" required value={custodyModal.itemName} onChange={e => setCustodyModal(p => ({ ...p, itemName: e.target.value }))} placeholder="وصف العهدة *" className="w-full h-8 px-2.5 rounded-md border border-slate-300 font-bold" />
+                            <div className="grid grid-cols-3 gap-2">
+                                <select value={custodyModal.category} onChange={e => setCustodyModal(p => ({ ...p, category: e.target.value }))} className="h-8 px-1.5 rounded-md border border-slate-300 bg-white font-bold"><option value="ASSET">أصل</option><option value="PHONE">هاتف</option><option value="KEY">مفتاح</option><option value="VEHICLE">عربة</option><option value="IMPREST">نقدية</option></select>
+                                <input type="text" value={custodyModal.serialNumber} onChange={e => setCustodyModal(p => ({ ...p, serialNumber: e.target.value }))} placeholder="تسلسلي" className="h-8 px-2 rounded-md border border-slate-300 font-mono" />
+                                <input type="number" value={custodyModal.estimatedValue} onChange={e => setCustodyModal(p => ({ ...p, estimatedValue: e.target.value }))} placeholder={`القيمة (${cur})`} className="h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" />
+                            </div>
+                        </div>
+                        <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setCustodyModal(p => ({ ...p, isOpen: false }))} className="h-8 px-3 text-xs font-bold">إلغاء</Button>
+                            <Button type="submit" size="sm" disabled={savingCustody} className="h-8 px-4 bg-blue-700 text-white text-xs font-extrabold">توثيق العهدة</Button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </main>
     )
 }

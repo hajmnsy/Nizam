@@ -106,7 +106,9 @@ export default function SettingsPage() {
         multiCurrency: true,
         scrap: true,
         weighbridge: true,
-        bankReceipts: true
+        bankReceipts: true,
+        accounting: true,
+        approvals: true
     })
 
     // Tab 3: New / Edit Branch
