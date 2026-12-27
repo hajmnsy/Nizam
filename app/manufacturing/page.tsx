@@ -6,6 +6,7 @@ import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Cog,
     Layers,
@@ -21,7 +22,8 @@ import {
     PackageCheck,
     BookOpen,
     X,
-    Factory
+    Factory,
+    Download
 } from 'lucide-react'
 
 interface ProductLite {
@@ -453,6 +455,46 @@ export default function ManufacturingPage() {
         }
     }
 
+    const handleExportManufacturingExcel = () => {
+        if (activeTab === 'BOMS') {
+            downloadExcelCsv(
+                `قوائم-المواد-BOM.csv`,
+                ['الكود', 'اسم الوصفة', 'المنتج النهائي', 'عائد الدفعة', 'الهالك المتوقع %', 'تكلفة الخامات', 'الأجور', 'التشغيل', 'إجمالي الدفعة', 'تكلفة الوحدة'],
+                filteredBoms.map(b => [
+                    b.code,
+                    b.name,
+                    b.outputProduct?.name || '',
+                    b.outputQuantity,
+                    b.expectedScrapPct,
+                    b.estimatedRawBatchCost,
+                    b.laborCostPerBatch,
+                    b.overheadCostPerBatch,
+                    b.estimatedTotalBatchCost,
+                    b.estimatedUnitCost
+                ])
+            )
+            return
+        }
+        downloadExcelCsv(
+            `أوامر-الإنتاج-PP.csv`,
+            ['رقم الأمر', 'خط الإنتاج', 'المنتج النهائي', 'الكمية المخططة', 'الإنتاج الصالح', 'الهالك', 'تكلفة الخامات', 'الأجور', 'التشغيل', 'إجمالي التكلفة', 'تكلفة الوحدة', 'الحالة'],
+            filteredOrders.map(o => [
+                `MO-${String(o.orderNumber).padStart(4, '0')}`,
+                o.workCenter || '',
+                o.outputProductName,
+                o.plannedQuantity,
+                o.producedQuantity,
+                o.scrapQuantity,
+                Math.round(o.rawMaterialsCost),
+                Math.round(o.laborCost),
+                Math.round(o.overheadCost),
+                Math.round(o.totalProductionCost),
+                Math.round(o.unitCost),
+                o.status
+            ])
+        )
+    }
+
     return (
         <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
             <Navbar />
@@ -504,6 +546,10 @@ export default function ManufacturingPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
+                        <Button onClick={handleExportManufacturingExcel} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                            <Download size={13} />
+                            <span>Excel</span>
+                        </Button>
                         <Button onClick={loadAll} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
                             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                             <span>تحديث</span>

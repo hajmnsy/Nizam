@@ -54,6 +54,7 @@ model Tenant {
   productionOrders     ProductionOrder[]
   fixedAssets          FixedAsset[]
   assetDepreciations   AssetDepreciation[]
+  budgetItems          BudgetItem[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -699,6 +700,7 @@ model Branch {
   productionOrders         ProductionOrder[]
   fixedAssets              FixedAsset[]
   assetDepreciations       AssetDepreciation[]
+  budgetItems              BudgetItem[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1402,5 +1404,32 @@ model AssetDepreciation {
   postedAt          DateTime   @default(now())
 
   @@unique([assetId, periodKey])
+  @@index([tenantId, periodKey])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — MULTI-TENANT SAP CO-OM BUDGETS VS ACTUALS
+// ============================================================================
+
+model BudgetItem {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int      @default(1)
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId      Int?
+  branch        Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  scopeKey      String   @default("ALL") // "ALL" or "BR_<branchId>"
+  periodKey     String   // YYYY-MM
+  accountCode   String
+  accountName   String
+  budgetType    String   @default("EXPENSE") // REVENUE | EXPENSE
+  plannedAmount Float
+  alertPct      Float    @default(85)
+  notes         String?  @db.Text
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([tenantId, periodKey, accountCode, scopeKey])
   @@index([tenantId, periodKey])
 }

@@ -6,6 +6,7 @@ import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Landmark,
     Plus,
@@ -18,7 +19,8 @@ import {
     X,
     CheckCircle2,
     TrendingDown,
-    Archive
+    Archive,
+    Download
 } from 'lucide-react'
 
 const ASSET_CATEGORIES: Array<{ key: string; label: string }> = [
@@ -245,6 +247,42 @@ export default function FixedAssetsPage() {
         }
     }
 
+    const handleExportAssetsExcel = () => {
+        if (activeTab === 'DEPRECIATIONS') {
+            downloadExcelCsv(
+                `قيود-الاهلاك-الشهري.csv`,
+                ['الفترة', 'كود الأصل', 'اسم الأصل', 'الفرع', 'قسط الإهلاك', 'مجمع الإهلاك بعد القيد', 'صافي القيمة الدفترية'],
+                depreciations.map(d => [
+                    d.periodKey,
+                    d.asset?.assetCode || '',
+                    d.asset?.name || '',
+                    d.branch?.name || '',
+                    Math.round(d.amount || 0),
+                    Math.round(d.accumulatedAfter || 0),
+                    Math.round(d.netBookValueAfter || 0)
+                ])
+            )
+            return
+        }
+        downloadExcelCsv(
+            `سجل-الأصول-الثابتة.csv`,
+            ['كود الأصل', 'اسم الأصل', 'التصنيف', 'الفرع', 'تاريخ الشراء', 'التكلفة الأصلية', 'القيمة التخريدية', 'القسط الشهري', 'مجمع الإهلاك', 'صافي القيمة الدفترية', 'الحالة'],
+            filteredAssets.map(a => [
+                a.assetCode,
+                a.name,
+                CATEGORY_LABELS[a.category] || a.category,
+                a.branch?.name || '',
+                new Date(a.purchaseDate).toISOString().slice(0, 10),
+                Math.round(a.purchaseCost || 0),
+                Math.round(a.salvageValue || 0),
+                Math.round(a.monthlyDepreciation || 0),
+                Math.round(a.accumulatedDepreciation || 0),
+                Math.round(a.netBookValue || 0),
+                a.status
+            ])
+        )
+    }
+
     return (
         <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
             <Navbar />
@@ -311,6 +349,10 @@ export default function FixedAssetsPage() {
                         >
                             {runningDep ? <Loader2 size={13} className="animate-spin" /> : <Play size={12} />}
                             <span>ترحيل إهلاك الشهر (AFAB)</span>
+                        </Button>
+                        <Button onClick={handleExportAssetsExcel} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                            <Download size={13} />
+                            <span>Excel</span>
                         </Button>
                         <Button onClick={loadAll} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
                             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />

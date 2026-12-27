@@ -38,6 +38,10 @@ const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     SUPPLIER_DEPOSIT: { label: 'توريد مورد', badge: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
     EMPLOYEE_LOAN: { label: 'قرض موظف', badge: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
     EMPLOYEE_LOAN_REPAYMENT: { label: 'قسط قرض موظف', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+    PRODUCTION_ORDER: { label: 'أمر إنتاج (PP)', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+    FIXED_ASSET_ACQUISITION: { label: 'رسملة أصل ثابت', badge: 'bg-blue-50 text-blue-800 border-blue-200' },
+    ASSET_DEPRECIATION: { label: 'إهلاك شهري (FI-AA)', badge: 'bg-rose-50 text-rose-800 border-rose-200' },
+    FIXED_ASSET_DISPOSAL: { label: 'استبعاد أصل ثابت', badge: 'bg-amber-50 text-amber-900 border-amber-300' },
     MANUAL: { label: 'قيد يدوي', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
     OPENING_BALANCE: { label: 'قيد افتتاحي', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
     REVERSAL: { label: 'قيد عكسي', badge: 'bg-rose-100 text-rose-900 border-rose-300' }
@@ -343,6 +347,47 @@ export default function MizanAccountingCenterPage() {
                     r.totalCredit,
                     r.closingDebit,
                     r.closingCredit
+                ])
+            )
+            return
+        }
+        if (activeTab === 'STATEMENTS' && reports?.incomeStatement && reports?.balanceSheet) {
+            const p = reports.incomeStatement
+            const b = reports.balanceSheet
+            downloadExcelCsv(
+                `القوائم-المالية-الدخل-والميزانية-${periodKey}.csv`,
+                ['القائمة', 'البند', 'الرمز', 'القيمة'],
+                [
+                    ['قائمة الدخل', 'إجمالي إيرادات المبيعات', '4100', p.grossSalesRevenue],
+                    ['قائمة الدخل', 'مرتجعات المبيعات', '4110', -p.salesReturns],
+                    ['قائمة الدخل', 'إيرادات أخرى', '4200', p.otherRevenue],
+                    ['قائمة الدخل', 'صافي الإيرادات', '', p.netRevenue],
+                    ['قائمة الدخل', 'تكلفة البضاعة المباعة (COGS)', '5100', -p.totalCOGS],
+                    ['قائمة الدخل', 'مجمل الربح', '', p.grossProfit],
+                    ...(p.opexRows || []).map((r: any) => ['المصروفات التشغيلية', r.name, r.code, -(r.totalDebit - r.totalCredit)]),
+                    ['قائمة الدخل', 'صافي الربح (Net Income)', '', p.netIncome],
+                    ['', '', '', ''],
+                    ...(b.assetRows || []).map((r: any) => ['الميزانية — الأصول', r.name, r.code, r.totalDebit - r.totalCredit]),
+                    ['الميزانية — الأصول', 'إجمالي الأصول', '', b.totalAssets],
+                    ...(b.liabilityRows || []).map((r: any) => ['الميزانية — الالتزامات', r.name, r.code, r.totalCredit - r.totalDebit]),
+                    ...(b.equityRows || []).map((r: any) => ['الميزانية — حقوق الملكية', r.name, r.code, r.totalCredit - r.totalDebit]),
+                    ['الميزانية — حقوق الملكية', 'أرباح الفترة الحالية', '', b.currentPeriodEarnings],
+                    ['الميزانية', 'إجمالي الالتزامات وحقوق الملكية', '', b.totalLiabilitiesAndEquity]
+                ]
+            )
+            return
+        }
+        if (activeTab === 'ACCOUNTS' && accounts.length > 0) {
+            downloadExcelCsv(
+                `شجرة-الحسابات.csv`,
+                ['رمز الحساب', 'اسم الحساب', 'الاسم بالإنجليزية', 'التصنيف', 'الطبيعة', 'الرصيد الحالي'],
+                accounts.map((a: any) => [
+                    a.code,
+                    a.name,
+                    a.nameEn || '',
+                    ACCOUNT_TYPE_LABELS[a.type]?.label || a.type,
+                    a.normalSide === 'DEBIT' ? 'مدين' : 'دائن',
+                    a.balance ?? 0
                 ])
             )
             return
