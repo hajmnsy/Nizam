@@ -11,10 +11,12 @@ import {
     Building2,
     Plus,
     LogOut,
-    ChevronDown
+    ChevronDown,
+    Sparkles
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
+import MizanAssistantDrawer from './MizanAssistantDrawer'
 import { useTenant } from './TenantProvider'
 import { resolvePageTitle } from '@/lib/navigation'
 
@@ -31,6 +33,7 @@ export default function Navbar() {
         warning: 0
     })
     const [showNotifications, setShowNotifications] = useState(false)
+    const [showAssistant, setShowAssistant] = useState(false)
     const notificationsPopupRef = useRef<HTMLDivElement>(null)
 
     const [currentUser, setCurrentUser] = useState<any>(null)
@@ -75,6 +78,17 @@ export default function Navbar() {
         }
         document.addEventListener('mousedown', handleClickOutside)
         return () => document.removeEventListener('mousedown', handleClickOutside)
+    }, [])
+
+    useEffect(() => {
+        const handleKey = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+                e.preventDefault()
+                setShowAssistant(prev => !prev)
+            }
+        }
+        document.addEventListener('keydown', handleKey)
+        return () => document.removeEventListener('keydown', handleKey)
     }, [])
 
     useEffect(() => {
@@ -277,6 +291,7 @@ export default function Navbar() {
     return (
         <>
             <CommandPalette />
+            <MizanAssistantDrawer open={showAssistant} onClose={() => setShowAssistant(false)} />
 
             <header
                 className={`sticky top-0 z-20 w-full transition-colors duration-150 print:hidden ${
@@ -314,6 +329,19 @@ export default function Navbar() {
 
                     {/* Left: Utility Cluster */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        {/* Mizan Smart CFO Assistant Trigger (Ctrl+J) */}
+                        {!isWarehouseRole && (
+                            <button
+                                type="button"
+                                onClick={() => setShowAssistant(true)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-blue-700 hover:from-indigo-700 hover:to-blue-800 text-white text-xs font-bold shadow-[0_1px_2px_rgba(79,70,229,0.28)] transition-all whitespace-nowrap"
+                                title="المستشار التنفيذي الذكي (Ctrl+J)"
+                            >
+                                <Sparkles size={13} className="text-amber-300 shrink-0" />
+                                <span className="hidden md:inline">المستشار</span>
+                            </button>
+                        )}
+
                         {/* Quick New Sale Shortcut */}
                         {!isWarehouseRole && pathname !== '/sales/new' && (
                             <Link
