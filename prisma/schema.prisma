@@ -575,6 +575,7 @@ model Supplier {
   address       String?
   company       String?
   notes         String?
+  portalToken   String?               @unique
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
   branchId      Int                   @default(1)

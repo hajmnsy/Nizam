@@ -106,7 +106,8 @@ export default function TenantProvider({ children }: { children: React.ReactNode
         pathname === '/welcome' ||
         pathname === '/login' ||
         pathname === '/register' ||
-        pathname.startsWith('/portal/')
+        pathname.startsWith('/portal/') ||
+        pathname.startsWith('/supplier-portal/')
 
     useEffect(() => {
         setMobileNavOpen(false)

@@ -29,7 +29,13 @@ import {
     ArrowDownRight,
     AlertCircle,
     CheckCircle2,
-    Wallet
+    Wallet,
+    Globe,
+    Copy,
+    Check,
+    RefreshCw,
+    ExternalLink,
+    MessageCircle
 } from 'lucide-react'
 
 interface Supplier {
@@ -106,6 +112,55 @@ export default function SuppliersPage() {
     const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null)
     const [loadingDetails, setLoadingDetails] = useState(false)
     const [supplierDetails, setSupplierDetails] = useState<any>(null)
+
+    // Supplier Self-Service Portal Share Modal (SAP Ariba)
+    const [portalModal, setPortalModal] = useState<{
+        supplier: Supplier
+        portalUrl: string
+        loading: boolean
+        copied: boolean
+    } | null>(null)
+
+    const openSupplierPortalModal = async (supplier: Supplier, regenerate = false) => {
+        setPortalModal({
+            supplier,
+            portalUrl: '',
+            loading: true,
+            copied: false
+        })
+        try {
+            const res = await fetch(`/api/suppliers/${supplier.id}/portal-token`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ regenerate })
+            })
+            const data = await res.json()
+            if (!res.ok) throw new Error(data.error || 'تعذر إنشاء رابط بوابة المورد')
+            const origin = typeof window !== 'undefined' ? window.location.origin : ''
+            setPortalModal({
+                supplier,
+                portalUrl: `${origin}${data.portalPath}`,
+                loading: false,
+                copied: false
+            })
+        } catch (err: any) {
+            alert(err?.message || 'تعذر إنشاء رابط البوابة')
+            setPortalModal(null)
+        }
+    }
+
+    const handleCopyPortalUrl = async () => {
+        if (!portalModal?.portalUrl) return
+        try {
+            await navigator.clipboard.writeText(portalModal.portalUrl)
+            setPortalModal(prev => (prev ? { ...prev, copied: true } : null))
+            setTimeout(() => {
+                setPortalModal(prev => (prev ? { ...prev, copied: false } : null))
+            }, 2000)
+        } catch {
+            alert('تعذر النسخ التلقائي — يرجى نسخ الرابط يدوياً')
+        }
+    }
 
     const fetchSuppliers = () => {
         setLoading(true)
@@ -531,6 +586,15 @@ export default function SuppliersPage() {
                                                         >
                                                             <FileText size={14} />
                                                             <span>كشف الحساب</span>
+                                                        </Button>
+                                                        <Button
+                                                            onClick={() => openSupplierPortalModal(supplier)}
+                                                            size="sm"
+                                                            className="bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-sky-200 shadow-sm flex items-center gap-1"
+                                                            title="مشاركة رابط بوابة المورد الذاتية وتقديم عروض الأسعار (RFQ)"
+                                                        >
+                                                            <Globe size={14} />
+                                                            <span>بوابة المورد</span>
                                                         </Button>
                                                         <button
                                                             onClick={() => openEditModal(supplier)}
@@ -1152,6 +1216,101 @@ export default function SuppliersPage() {
                                         </table>
                                     </div>
                                 </div>
+                            )}
+                        </Card>
+                    </div>
+                )}
+
+                {/* Supplier Self-Service Portal Share Modal (SAP Ariba) */}
+                {portalModal && (
+                    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+                        <Card className="w-full max-w-lg bg-white rounded-2xl p-5 shadow-2xl space-y-4 relative">
+                            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <div className="p-2 rounded-xl bg-indigo-50 text-indigo-700">
+                                        <Globe size={20} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base font-black text-slate-900">بوابة المورد الذاتية (SAP Ariba)</h3>
+                                        <p className="text-xs text-slate-500 font-bold">{portalModal.supplier.name}</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPortalModal(null)}
+                                    className="p-1.5 text-slate-400 hover:text-slate-800 rounded-full hover:bg-slate-100"
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
+
+                            {portalModal.loading ? (
+                                <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                                    <Loader2 size={28} className="animate-spin text-indigo-600" />
+                                    <span>جاري تجهيز الرابط الآمن لبوابة المورد...</span>
+                                </div>
+                            ) : (
+                                <>
+                                    <p className="text-xs text-slate-600 leading-relaxed font-medium bg-slate-50 border border-slate-200 rounded-xl p-3">
+                                        يتيح هذا الرابط المشفّر للمورد متابعة كشف حسابه وأرصدة الدفعات المقدمة والوارد المستلم، بالإضافة إلى{' '}
+                                        <strong className="text-indigo-800">تقديم عروض الأسعار إلكترونياً على طلبات (RFQ) المفتوحة</strong>{' '}
+                                        دون الحاجة لحساب دخول.
+                                    </p>
+
+                                    <div className="space-y-1.5">
+                                        <label className="block text-[11px] font-bold text-slate-600">رابط البوابة الآمن</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                dir="ltr"
+                                                value={portalModal.portalUrl}
+                                                className="flex-1 h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 font-mono text-xs text-slate-800 select-all"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleCopyPortalUrl}
+                                                className="h-10 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
+                                            >
+                                                {portalModal.copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                                                <span>{portalModal.copied ? 'تم النسخ' : 'نسخ الرابط'}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                                        <a
+                                            href={portalModal.portalUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="py-2.5 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                                        >
+                                            <ExternalLink size={14} />
+                                            <span>فتح البوابة الآن</span>
+                                        </a>
+
+                                        <a
+                                            href={`https://wa.me/${(portalModal.supplier.phone || '').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                                                `مرحباً ${portalModal.supplier.name}، يمكنكم متابعة كشف الحساب وتقديم عروض الأسعار (RFQ) مباشرة عبر بوابة المورد الآمنة:\n${portalModal.portalUrl}`
+                                            )}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                                        >
+                                            <MessageCircle size={14} />
+                                            <span>إرسال عبر واتساب</span>
+                                        </a>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => openSupplierPortalModal(portalModal.supplier, true)}
+                                            className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                                        >
+                                            <RefreshCw size={13} />
+                                            <span>توليد رابط جديد</span>
+                                        </button>
+                                    </div>
+                                </>
                             )}
                         </Card>
                     </div>

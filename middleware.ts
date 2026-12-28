@@ -6,11 +6,13 @@ const PUBLIC_PAGE_PATHS = new Set(['/', '/welcome', '/login', '/register'])
 export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl
 
-    // Allow public pages & public SaaS/Auth APIs + Tokenized Customer Portal + API-Key v1 Endpoints
+    // Allow public pages & public SaaS/Auth APIs + Tokenized Customer/Supplier Portals + API-Key v1 Endpoints
     if (
         PUBLIC_PAGE_PATHS.has(pathname) ||
         pathname.startsWith('/portal/') ||
         pathname.startsWith('/api/portal/') ||
+        pathname.startsWith('/supplier-portal/') ||
+        pathname.startsWith('/api/supplier-portal/') ||
         pathname.startsWith('/api/v1/') ||
         pathname === '/api/auth/login' ||
         pathname === '/api/auth/logout' ||
