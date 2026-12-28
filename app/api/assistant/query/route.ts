@@ -37,13 +37,69 @@ export async function POST(request: Request) {
 
         const baseSuggestions = [
             'ملخص وضع الشركة الآن',
+            'توقعات السيولة لـ 90 يوم',
             'صافي الربح والسيولة',
             'أعلى العملاء مديونية',
             'النواقص والمخزون الحرج',
             'إقرار الضريبة والزكاة',
-            'حالة العقود والفرص',
-            'التراخيص القريبة من الانتهاء'
+            'حالة العقود والفرص'
         ]
+
+        // 0. PREDICTIVE CASHFLOW & MRP REORDER (SAP IBP)
+        if (/(توقع|تنبؤ|مستقبل|90 يوم|runway|ibp|اعاده طلب|إعادة طلب|كفايه نقد)/.test(q)) {
+            const [cashLines, arSales, pendingMilestones, lowProducts] = await Promise.all([
+                prisma.journalLine.findMany({
+                    where: {
+                        tenantId,
+                        entry: { tenantId, status: 'POSTED' },
+                        account: { code: { in: ['1110', '1121', '1122', '1123', '1124', '1129'] } }
+                    },
+                    select: { debit: true, credit: true }
+                }),
+                prisma.sale.aggregate({
+                    where: { branchId: { in: branchIds }, status: 'CREDIT', remainingAmount: { gt: 0 } },
+                    _sum: { remainingAmount: true }
+                }),
+                prisma.projectMilestone.aggregate({
+                    where: { status: { in: ['PENDING', 'DELIVERED', 'BILLED'] }, contract: { tenantId, status: 'ACTIVE' } },
+                    _sum: { amount: true }
+                }),
+                prisma.product.findMany({
+                    where: { branchId: { in: branchIds } },
+                    select: { name: true, quantity: true, minStock: true },
+                    orderBy: { quantity: 'asc' },
+                    take: 8
+                })
+            ])
+            const openingCash = Math.round(cashLines.reduce((s, l) => s + (l.debit - l.credit), 0))
+            const arTotal = Math.round(arSales._sum.remainingAmount || 0)
+            const psTotal = Math.round(pendingMilestones._sum.amount || 0)
+            const criticalItems = lowProducts.filter(p => p.quantity <= p.minStock)
+
+            return NextResponse.json({
+                intent: 'FORECASTING_IBP',
+                title: 'التخطيط التنبؤي للسيولة والمخزون (SAP IBP)',
+                summary: `السيولة المتاحة حالياً ${fmt(openingCash)} ${cur} مع تدفقات متوقعة من الذمم المدينة (${fmt(arTotal)} ${cur}) ومستخلصات العقود (${fmt(psTotal)} ${cur}). يوجد ${criticalItems.length} صنف حرج يحتاج لإعادة تموين فورية عبر RFQ تلقائي.`,
+                metrics: [
+                    { label: 'السيولة الفورية (GL)', value: `${fmt(openingCash)} ${cur}`, tone: openingCash >= 0 ? 'emerald' : 'rose' },
+                    { label: 'ذمم قابلة للتحصيل (AR)', value: `${fmt(arTotal)} ${cur}`, tone: 'blue' },
+                    { label: 'مستخلصات عقود متوقعة', value: `${fmt(psTotal)} ${cur}`, tone: 'indigo' },
+                    { label: 'أصناف حرجة (MRP)', value: String(criticalItems.length), tone: criticalItems.length > 0 ? 'amber' : 'emerald' }
+                ],
+                tableHeaders: ['الصنف', 'الرصيد الحالي', 'الحد الأدنى'],
+                tableRows: lowProducts.slice(0, 5).map(p => ({
+                    col1: p.name,
+                    col2: String(p.quantity),
+                    col3: String(p.minStock)
+                })),
+                actions: [
+                    { label: 'فتح مركز التنبؤ والسيولة (IBP)', href: '/forecasting' },
+                    { label: 'فتح مصفوفة عروض الأسعار (RFQ)', href: '/rfq' }
+                ],
+                suggestions: baseSuggestions,
+                generatedAt: now.toISOString()
+            } satisfies AssistantResponsePayload)
+        }
 
         // 1. CASH, BANKS & LIQUIDITY
         if (/(سيول|نقد|كاش|خزين|بنك|بنوك|تسويه|تسوية)/.test(q) && !/(ملخص|شامل|وضع الشركه)/.test(q)) {

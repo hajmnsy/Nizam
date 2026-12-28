@@ -62,7 +62,8 @@ const ACTION_LABELS: Record<string, string> = {
     BANK_ADJUSTMENT_POSTED: 'ترحيل قيد تسوية بنكية (FI-BL)',
     DMS_DOCUMENT_CREATED: 'أرشفة مستند/ترخيص رسمي (DMS)',
     DMS_DOCUMENT_UPDATED: 'تجديد/تحديث مستند رسمي (DMS)',
-    SUPPLIER_PORTAL_RFQ_QUOTE: 'عرض سعر من بوابة المورد (Ariba)'
+    SUPPLIER_PORTAL_RFQ_QUOTE: 'عرض سعر من بوابة المورد (Ariba)',
+    IBP_AUTO_RFQ_CREATED: 'إصدار RFQ تلقائي من محرك التنبؤ (IBP)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {
