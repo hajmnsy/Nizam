@@ -43,6 +43,16 @@ const ACTION_LABELS: Record<string, string> = {
     CHEQUE_CREATE: 'تسجيل شيك',
     CHEQUE_STATUS_CHANGE: 'تحديث حالة شيك',
     DUPLICATE_RECEIPT_BLOCKED: 'منع إشعار بنكي مكرر',
+    USER_LOGIN: 'تسجيل دخول للنظام',
+    PRODUCTION_ORDER_COMPLETED: 'إغلاق أمر إنتاج (PP)',
+    FIXED_ASSET_CREATE: 'إضافة أصل ثابت (FI-AA)',
+    FIXED_ASSET_DEPRECIATION_RUN: 'تشغيل إهلاك الأصول (AFAB)',
+    FIXED_ASSET_DISPOSE: 'استبعاد أصل ثابت (FI-AA)',
+    RFQ_AWARDED_TO_PO: 'ترسية عرض سعر (RFQ ← PO)',
+    APPROVAL_APPROVED: 'اعتماد طلب ائتمان (FD32)',
+    APPROVAL_REJECTED: 'رفض طلب اعتماد (FD32)',
+    FISCAL_PERIOD_CLOSED: 'إقفال فترة محاسبية (OB52)',
+    FISCAL_PERIOD_REOPENED: 'إعادة فتح فترة محاسبية',
     QM_DECISION_APPROVED: 'اعتماد قرار جودة (QM)',
     PM_ORDER_COMPLETED: 'إغلاق صيانة وترحيل قيد (PM)'
 }
