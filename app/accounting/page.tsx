@@ -43,6 +43,7 @@ const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     ASSET_DEPRECIATION: { label: 'إهلاك شهري (FI-AA)', badge: 'bg-rose-50 text-rose-800 border-rose-200' },
     FIXED_ASSET_DISPOSAL: { label: 'استبعاد أصل ثابت', badge: 'bg-amber-50 text-amber-900 border-amber-300' },
     MAINTENANCE_ORDER: { label: 'أمر صيانة (PM)', badge: 'bg-orange-50 text-orange-800 border-orange-200' },
+    BANK_RECONCILIATION: { label: 'تسوية بنكية (FI-BL)', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
     MANUAL: { label: 'قيد يدوي', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
     OPENING_BALANCE: { label: 'قيد افتتاحي', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
     REVERSAL: { label: 'قيد عكسي', badge: 'bg-rose-100 text-rose-900 border-rose-300' }

@@ -36,6 +36,8 @@ import {
     Wrench,
     Briefcase,
     ReceiptText,
+    FolderLock,
+    Landmark as BankIcon,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -109,6 +111,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'المالية والخزينة',
         items: [
             { name: 'الخزنة والبنوك', path: '/treasury', icon: Wallet, hideForWarehouse: true },
+            { name: 'التسوية البنكية (FI-BL)', path: '/reconciliation', icon: BankIcon, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'المنصرفات', path: '/expenses', icon: TrendingDown, hideForWarehouse: true },
             { name: 'الإشعارات البنكية', path: '/bank-receipts', icon: ShieldCheck, moduleKey: 'bankReceipts', hideForWarehouse: true },
             { name: 'الشيكات', path: '/cheques', icon: CreditCard, moduleKey: 'cheques', hideForWarehouse: true },
@@ -126,6 +129,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'الإدارة والتخصيص',
         items: [
             { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'أرشيف المستندات (DMS)', path: '/documents', icon: FolderLock, hideForWarehouse: true },
             { name: 'الرادار والتكاملات (API)', path: '/integrations', icon: Plug, adminOnly: true },
             { name: 'التخصيص والهوية', path: '/settings', icon: Settings, adminOnly: true },
             { name: 'المستخدمين والصلاحيات', path: '/users', icon: UserCheck, adminOnly: true },

@@ -7,7 +7,7 @@ import { toPeriodKey } from '@/lib/accounting'
 
 export interface RadarAlertItem {
     id: string
-    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE' | 'QM' | 'PM' | 'PS'
+    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE' | 'QM' | 'PM' | 'PS' | 'FI-BL' | 'DMS'
     severity: 'CRITICAL' | 'WARNING' | 'INFO'
     title: string
     detail: string
@@ -39,7 +39,9 @@ export async function GET() {
             pendingQcList,
             rejectedQcCount,
             openMaintenanceList,
-            activeContracts
+            activeContracts,
+            unmatchedBankLines,
+            expiringDocs
         ] = await Promise.all([
             prisma.budgetItem.findMany({
                 where: { tenantId, periodKey, budgetType: 'EXPENSE' },
@@ -91,6 +93,13 @@ export async function GET() {
             prisma.projectContract.findMany({
                 where: { tenantId, status: 'ACTIVE' },
                 select: { id: true, contractNumber: true, title: true, budgetedCost: true, actualCost: true, endDate: true }
+            }),
+            prisma.bankStatementLine.count({
+                where: { tenantId, status: 'UNMATCHED' }
+            }),
+            prisma.companyDocument.findMany({
+                where: { tenantId, status: 'ACTIVE', expiryDate: { not: null } },
+                select: { id: true, docNumber: true, title: true, expiryDate: true }
             })
         ])
 
@@ -311,6 +320,47 @@ export async function GET() {
                 detail: dueSoonContracts.slice(0, 2).map(c => `#PRJ-${String(c.contractNumber).padStart(4, '0')} — ${c.title}`).join(' • '),
                 href: '/projects',
                 count: dueSoonContracts.length
+            })
+        }
+
+        // 12. SAP FI-BL Unreconciled Bank Statement Lines
+        if (unmatchedBankLines > 0) {
+            alerts.push({
+                id: 'fibl-unmatched',
+                module: 'FI-BL',
+                severity: 'WARNING',
+                title: `${unmatchedBankLines} سطور في كشف البنك غير مطابقة مع دفتر الأستاذ`,
+                detail: 'راجع الفروقات والعمولات البنكية لتشغيل المطابقة التلقائية (FI-BL)',
+                href: '/reconciliation',
+                count: unmatchedBankLines
+            })
+        }
+
+        // 13. Enterprise DMS Expiring / Expired Official Documents & Licenses
+        const thirtyDaysAhead = new Date(now.getTime() + 30 * 86400000)
+        const expiredDocs = expiringDocs.filter(d => d.expiryDate && new Date(d.expiryDate).getTime() < now.getTime())
+        const soonDocs = expiringDocs.filter(
+            d => d.expiryDate && new Date(d.expiryDate).getTime() >= now.getTime() && new Date(d.expiryDate).getTime() <= thirtyDaysAhead.getTime()
+        )
+        if (expiredDocs.length > 0) {
+            alerts.push({
+                id: 'dms-expired',
+                module: 'DMS',
+                severity: 'CRITICAL',
+                title: `${expiredDocs.length} تراخيص أو مستندات رسمية منتهية الصلاحية`,
+                detail: expiredDocs.slice(0, 2).map(d => `#DOC-${String(d.docNumber).padStart(4, '0')} — ${d.title}`).join(' • '),
+                href: '/documents',
+                count: expiredDocs.length
+            })
+        } else if (soonDocs.length > 0) {
+            alerts.push({
+                id: 'dms-expiring-soon',
+                module: 'DMS',
+                severity: 'WARNING',
+                title: `${soonDocs.length} مستندات وتراخيص تنتهي خلال 30 يوماً`,
+                detail: soonDocs.slice(0, 2).map(d => `#DOC-${String(d.docNumber).padStart(4, '0')} — ${d.title}`).join(' • '),
+                href: '/documents',
+                count: soonDocs.length
             })
         }
 

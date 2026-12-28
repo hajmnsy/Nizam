@@ -62,6 +62,8 @@ model Tenant {
   qualityInspections   QualityInspection[]
   maintenanceOrders    MaintenanceOrder[]
   projectContracts     ProjectContract[]
+  bankStatementLines   BankStatementLine[]
+  companyDocuments     CompanyDocument[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -715,6 +717,8 @@ model Branch {
   qualityInspections       QualityInspection[]
   maintenanceOrders        MaintenanceOrder[]
   projectContracts         ProjectContract[]
+  bankStatementLines       BankStatementLine[]
+  companyDocuments         CompanyDocument[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1710,4 +1714,59 @@ model ProjectMilestone {
   createdAt   DateTime        @default(now())
 
   @@index([contractId, status])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — SAP FI-BL (BANK RECONCILIATION) & ENTERPRISE DMS (VAULT)
+// ============================================================================
+
+model BankStatementLine {
+  id                   Int       @id @default(autoincrement())
+  tenantId             Int       @default(1)
+  tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId             Int       @default(1)
+  branch               Branch    @relation(fields: [branchId], references: [id])
+  accountCode          String    @default("1121")
+  statementDate        DateTime  @default(now())
+  reference            String?
+  description          String
+  debit                Float     @default(0) // Bank inflow / deposit
+  credit               Float     @default(0) // Bank outflow / fee / withdrawal
+  status               String    @default("UNMATCHED") // UNMATCHED | MATCHED | ADJUSTED
+  matchedJournalLineId Int?
+  matchedEntryNumber   Int?
+  adjustmentEntryId    Int?
+  reconciledAt         DateTime?
+  reconciledByName     String?
+  createdAt            DateTime  @default(now())
+
+  @@index([tenantId, accountCode, status])
+  @@index([tenantId, statementDate(sort: Desc)])
+}
+
+model CompanyDocument {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int       @default(1)
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId      Int       @default(1)
+  branch        Branch    @relation(fields: [branchId], references: [id])
+  docNumber     Int
+  title         String
+  category      String    @default("LEGAL") // LEGAL | TAX | CONTRACT | FLEET | QUALITY | HR
+  referenceNo   String?
+  issuer        String?
+  relatedEntity String?
+  issueDate     DateTime?
+  expiryDate    DateTime?
+  fileUrl       String?   @db.Text
+  notes         String?   @db.Text
+  status        String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, docNumber])
+  @@index([tenantId, status, expiryDate])
+  @@index([tenantId, category])
 }

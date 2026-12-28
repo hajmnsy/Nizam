@@ -57,7 +57,11 @@ const ACTION_LABELS: Record<string, string> = {
     PM_ORDER_COMPLETED: 'إغلاق صيانة وترحيل قيد (PM)',
     PROJECT_CONTRACT_CREATE: 'تسجيل عقد توريد/مشروع (PS)',
     PROJECT_CONTRACT_UPDATED: 'تحديث بيانات/حالة عقد (PS)',
-    PROJECT_MILESTONE_UPDATED: 'تحديث مرحلة/مستخلص عقد (PS)'
+    PROJECT_MILESTONE_UPDATED: 'تحديث مرحلة/مستخلص عقد (PS)',
+    BANK_AUTO_RECONCILED: 'مطابقة تلقائية لكشف البنك (FI-BL)',
+    BANK_ADJUSTMENT_POSTED: 'ترحيل قيد تسوية بنكية (FI-BL)',
+    DMS_DOCUMENT_CREATED: 'أرشفة مستند/ترخيص رسمي (DMS)',
+    DMS_DOCUMENT_UPDATED: 'تجديد/تحديث مستند رسمي (DMS)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {

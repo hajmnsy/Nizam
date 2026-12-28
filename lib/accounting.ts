@@ -201,6 +201,7 @@ export interface CreateJournalEntryInput {
         | 'ASSET_DEPRECIATION'
         | 'FIXED_ASSET_DISPOSAL'
         | 'MAINTENANCE_ORDER'
+        | 'BANK_RECONCILIATION'
         | 'OPENING_BALANCE'
         | 'REVERSAL'
     sourceId?: number | null

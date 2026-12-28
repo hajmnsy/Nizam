@@ -37,7 +37,9 @@ const MODULE_COLORS: Record<string, string> = {
     WAREHOUSE: 'bg-slate-100 text-slate-700 border-slate-200',
     QM: 'bg-teal-50 text-teal-800 border-teal-200',
     PM: 'bg-orange-50 text-orange-800 border-orange-200',
-    PS: 'bg-cyan-50 text-cyan-800 border-cyan-200'
+    PS: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    'FI-BL': 'bg-sky-50 text-sky-900 border-sky-300',
+    DMS: 'bg-violet-50 text-violet-800 border-violet-200'
 }
 
 export default function IntegrationsAndRadarPage() {
@@ -225,7 +227,7 @@ export default function IntegrationsAndRadarPage() {
                                     رادار التنبيهات الذكية ومركز التكاملات (API / Webhooks)
                                 </h1>
                                 <p className="text-[10px] text-slate-500 hidden sm:block">
-                                    مراقبة المخاطر التشغيلية عبر منظومات ERP الـ 11 + الربط البرمجي الخارجي (Power BI / REST API)
+                                    مراقبة المخاطر التشغيلية عبر منظومات ERP الـ 12 + الربط البرمجي الخارجي (Power BI / REST API)
                                 </p>
                             </div>
                         </div>
