@@ -8,7 +8,7 @@ import Card from '@/components/ui/Card'
 import {
     Building2, Download, Database, RefreshCw, ShieldAlert, TrendingUp,
     Wallet, PackageSearch, Award, ArrowLeftRight, AlertTriangle, CheckCircle2,
-    BookOpen, ShieldCheck, Users, FileText
+    BookOpen, ShieldCheck, Users, FileText, Layers
 } from 'lucide-react'
 import { downloadExcelCsv } from '@/lib/csvExport'
 
@@ -128,6 +128,7 @@ export default function MizanExecutiveBiCockpitPage() {
                                     className={`h-6 px-2 rounded text-[10.5px] font-bold ${range === p.id ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'}`}>{p.label}</button>
                             ))}
                         </div>
+                        <Link href="/executive/consolidation" className="h-7 px-2.5 rounded-md bg-blue-50 hover:bg-blue-700 text-blue-900 hover:text-white border border-blue-300 text-[11px] font-bold flex items-center gap-1"><Layers size={12} /><span>القوائم الموحدة</span></Link>
                         <Link href="/executive/boardroom" className="h-7 px-2.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"><FileText size={12} /><span>ملف مجلس الإدارة (A4)</span></Link>
                         <button type="button" onClick={handleExportExcel} className="h-7 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-900 hover:text-white border border-emerald-300 text-[11px] font-bold flex items-center gap-1"><Download size={12} /><span>Excel</span></button>
                         <button type="button" onClick={handleDownloadBackup} disabled={downloadingBackup} className="h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"><Database size={12} /><span>نسخة احتياطية</span></button>

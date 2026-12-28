@@ -172,6 +172,7 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
     '/reports/movement': 'تقرير الحركة اليومية والخزنة',
     '/expenses/report': 'تقرير المنصرفات التفصيلي',
     '/executive/boardroom': 'ملف مجلس الإدارة التنفيذي (A4)',
+    '/executive/consolidation': 'التوحيد المالي للشركات والفروع (Group Reporting)',
     '/pricing': 'الباقات والاشتراك'
 }
 

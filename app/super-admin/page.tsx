@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { useTenant } from '@/components/TenantProvider'
@@ -24,7 +25,8 @@ import {
     CreditCard,
     Sliders,
     X,
-    Lock
+    Lock,
+    Layers
 } from 'lucide-react'
 import {
     CURRENCY_PRESETS,
@@ -357,6 +359,13 @@ export default function SuperAdminPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
+                        <Link
+                            href="/executive/consolidation?scope=HOLDING"
+                            className="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                            <Layers size={13} />
+                            <span>توحيد المجموعة</span>
+                        </Link>
                         <Button onClick={loadAll} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
                             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                             <span>تحديث</span>
