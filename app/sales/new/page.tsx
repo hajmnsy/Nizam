@@ -300,6 +300,31 @@ export default function NewSale() {
         })
     }
 
+    // Active Customer Price List & Credit Hold lookup (SAP SD + FSCM)
+    const activeCustomerRecord = useMemo(() => {
+        if (!selectedCustomerId) return null
+        return registeredCustomers.find(c => String(c.id) === String(selectedCustomerId)) || null
+    }, [selectedCustomerId, registeredCustomers])
+
+    const resolveEffectiveProductPrice = (product: { id: number; price: number }, custRec = activeCustomerRecord) => {
+        const pl = custRec?.priceList
+        if (!pl || pl.isActive === false) return product.price
+        const override = Array.isArray(pl.items) ? pl.items.find((it: any) => it.productId === product.id) : null
+        if (override && override.customPrice > 0) return Math.round(override.customPrice)
+        if ((pl.discountPct || 0) > 0) return Math.round(product.price * (1 - pl.discountPct / 100))
+        return product.price
+    }
+
+    const applyPriceListToCart = (custRec: any | null) => {
+        setCart(prev =>
+            prev.map(item => {
+                const catalogProd = products.find(p => p.id === item.productId)
+                if (!catalogProd) return item
+                return { ...item, price: resolveEffectiveProductPrice(catalogProd, custRec) }
+            })
+        )
+    }
+
     const addToCart = (product: Product) => {
         const defaultBranch = parseInt(dispatchBranchId) || activeBranchId
         // If out of stock in default branch, automatically pick the branch where stock is available!
@@ -313,6 +338,8 @@ export default function NewSale() {
             }
         }
 
+        const effectivePrice = resolveEffectiveProductPrice(product)
+
         setCart(prev => {
             const existing = prev.find(item => item.productId === product.id)
             if (existing) {
@@ -325,7 +352,7 @@ export default function NewSale() {
                 productId: product.id,
                 sku: product.sku,
                 name: product.name,
-                price: product.price,
+                price: effectivePrice,
                 purchasePriceUSD: product.purchasePriceUSD || 0,
                 transportCostUSD: product.transportCostUSD || 15,
                 quantity: 1,
@@ -934,7 +961,11 @@ export default function NewSale() {
                     setServerDuplicateError(errorData)
                     setShowCheckoutModal(true)
                 }
-                if (errorData.code === 'CREDIT_LIMIT_EXCEEDED' || errorData.code === 'BELOW_COST_FORBIDDEN') {
+                if (
+                    errorData.code === 'CREDIT_LIMIT_EXCEEDED' ||
+                    errorData.code === 'CUSTOMER_CREDIT_HOLD' ||
+                    errorData.code === 'BELOW_COST_FORBIDDEN'
+                ) {
                     const sendApproval = confirm(
                         `${errorData.error}\n\nهل تريد إرسال هذه الفاتورة تلقائياً إلى (مركز الاعتمادات) لموافقة المدير وإصدارها بضغطة واحدة؟`
                     )
@@ -944,10 +975,15 @@ export default function NewSale() {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
-                                type: errorData.code === 'CREDIT_LIMIT_EXCEEDED' ? 'CREDIT_LIMIT_OVERRIDE' : 'BELOW_MIN_MARGIN_SALE',
+                                type:
+                                    errorData.code === 'CREDIT_LIMIT_EXCEEDED' || errorData.code === 'CUSTOMER_CREDIT_HOLD'
+                                        ? 'CREDIT_LIMIT_OVERRIDE'
+                                        : 'BELOW_MIN_MARGIN_SALE',
                                 priority: 'URGENT',
                                 title:
-                                    errorData.code === 'CREDIT_LIMIT_EXCEEDED'
+                                    errorData.code === 'CUSTOMER_CREDIT_HOLD'
+                                        ? `طلب فك استثنائي لتجميد ائتمان العميل (${submitPayload.customer})`
+                                        : errorData.code === 'CREDIT_LIMIT_EXCEEDED'
                                         ? `تجاوز سقف ائتمان للعميل (${submitPayload.customer})`
                                         : `بيع بأقل من التكلفة للعميل (${submitPayload.customer})`,
                                 summary: errorData.error,
@@ -1049,6 +1085,7 @@ export default function NewSale() {
                                             onClick={() => {
                                                 setCustomer('')
                                                 setSelectedCustomerId('')
+                                                applyPriceListToCart(null)
                                             }}
                                             className="absolute left-2 text-slate-400 hover:text-red-500 p-0.5"
                                             title="مسح"
@@ -1090,6 +1127,7 @@ export default function NewSale() {
                                                         setCustomer(c.name)
                                                         setSelectedCustomerId(c.id.toString())
                                                         setCustomerMenuOpen(false)
+                                                        applyPriceListToCart(c)
                                                     }}
                                                     className={`w-full text-right p-2 text-xs hover:bg-blue-50 transition-colors flex items-center justify-between ${
                                                         selectedCustomerId === c.id.toString() ? 'bg-emerald-50 font-black text-emerald-900' : 'text-slate-800'
@@ -1117,6 +1155,22 @@ export default function NewSale() {
                                     </div>
                                 )}
                             </div>
+
+                            {/* Active Price List & Credit Hold Live Indicators */}
+                            {activeCustomerRecord?.priceList && activeCustomerRecord.priceList.isActive !== false && (
+                                <span className="text-[10px] font-black text-indigo-800 bg-indigo-50 border border-indigo-300 px-2 py-1 rounded-lg flex items-center gap-1">
+                                    <span>شريحة: {activeCustomerRecord.priceList.name}</span>
+                                    {activeCustomerRecord.priceList.discountPct > 0 && (
+                                        <span className="font-mono text-emerald-700">(-{activeCustomerRecord.priceList.discountPct}%)</span>
+                                    )}
+                                </span>
+                            )}
+                            {activeCustomerRecord?.creditHold && (
+                                <span className="text-[10px] font-black text-rose-800 bg-rose-100 border border-rose-300 px-2 py-1 rounded-lg flex items-center gap-1">
+                                    <AlertTriangle size={12} />
+                                    <span>مجمّد ائتمانياً — نقدي/بنكي فقط</span>
+                                </span>
+                            )}
 
                             {/* Date Picker */}
                             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2 h-9">

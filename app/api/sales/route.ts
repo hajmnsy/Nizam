@@ -209,10 +209,19 @@ export async function POST(request: Request) {
                     }
                 }
             })
+            const isAdminOverride = auth!.isAdmin && Boolean(json.overrideCreditLimit)
+            if (custCheck && custCheck.creditHold && !isAdminOverride) {
+                return NextResponse.json(
+                    {
+                        code: 'CUSTOMER_CREDIT_HOLD',
+                        error: `العميل (${custCheck.name}) مجمّد ائتمانياً (Credit Hold) من مكتب التحصيل (SAP FSCM)! لا يمكن إصدار فاتورة آجلة إلا بعد فك التجميد أو اعتماد المدير عبر مركز الاعتمادات (FD32) أو التحويل للدفع النقدي.`
+                    },
+                    { status: 400 }
+                )
+            }
             if (custCheck && (custCheck.creditLimit || 0) > 0) {
                 const existingDebt = custCheck.sales.reduce((s, sl) => s + Number(sl.remainingAmount || 0), 0)
                 const projectedDebt = Math.round(existingDebt + actualRemainingAmount)
-                const isAdminOverride = auth!.isAdmin && Boolean(json.overrideCreditLimit)
                 if (projectedDebt > custCheck.creditLimit && !isAdminOverride) {
                     return NextResponse.json(
                         {

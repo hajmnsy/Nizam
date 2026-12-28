@@ -40,6 +40,7 @@ import {
     Landmark as BankIcon,
     Sparkles,
     PieChart,
+    Tag,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -105,6 +106,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'سجل المبيعات', path: '/sales', icon: Receipt },
             { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, hideForWarehouse: true },
             { name: 'العملاء والحسابات', path: '/customers', icon: Users, hideForWarehouse: true },
+            { name: 'قوائم الأسعار (SD Pricing)', path: '/price-lists', icon: Tag, hideForWarehouse: true },
             { name: 'الفرص البيعية (CRM)', path: '/crm', icon: Handshake, hideForWarehouse: true },
             { name: 'العقود والمشاريع (PS)', path: '/projects', icon: Briefcase, hideForWarehouse: true },
             { name: 'التحصيل وأعمار الديون (FSCM)', path: '/aging', icon: Clock, hideForWarehouse: true }

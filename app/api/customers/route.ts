@@ -20,6 +20,24 @@ export async function GET() {
         const customers = await prisma.customer.findMany({
             where: { branchId },
             include: {
+                priceList: {
+                    select: {
+                        id: true,
+                        code: true,
+                        name: true,
+                        tierType: true,
+                        discountPct: true,
+                        minOrderQty: true,
+                        isActive: true,
+                        items: {
+                            select: {
+                                productId: true,
+                                customPrice: true,
+                                minQty: true
+                            }
+                        }
+                    }
+                },
                 sales: {
                     select: {
                         id: true,

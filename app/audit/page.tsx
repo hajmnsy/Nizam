@@ -66,7 +66,9 @@ const ACTION_LABELS: Record<string, string> = {
     IBP_AUTO_RFQ_CREATED: 'إصدار RFQ تلقائي من محرك التنبؤ (IBP)',
     FSCM_DUNNING_SENT: 'إرسال مطالبة تحصيل (FSCM Dunning)',
     FSCM_PROMISE_TO_PAY: 'تسجيل وعد بالسداد (FSCM)',
-    FSCM_CREDIT_HOLD_UPDATED: 'تحديث تجميد الائتمان (Credit Hold)'
+    FSCM_CREDIT_HOLD_UPDATED: 'تحديث تجميد الائتمان (Credit Hold)',
+    SD_PRICE_LIST_CREATED: 'إنشاء قائمة أسعار تجارية (SD)',
+    SD_PRICE_LIST_ASSIGNED: 'ربط عميل بقائمة أسعار (SD)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {

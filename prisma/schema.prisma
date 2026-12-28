@@ -64,6 +64,7 @@ model Tenant {
   projectContracts     ProjectContract[]
   bankStatementLines   BankStatementLine[]
   companyDocuments     CompanyDocument[]
+  priceLists           PriceList[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -132,6 +133,7 @@ model Product {
   productionOutputs   ProductionOrder[]   @relation("ProdOrderOutputProduct")
   productionRawUsages ProductionOrderMaterial[] @relation("ProdOrderRawProduct")
   qualityInspections  QualityInspection[]
+  priceListItems      PriceListItem[]
   branchId            Int                 @default(1)
   branch           Branch           @relation(fields: [branchId], references: [id])
 
@@ -528,7 +530,9 @@ model Customer {
   promiseToPayNote String?
   lastDunnedAt     DateTime?
   portalToken      String?           @unique
-  createdAt   DateTime          @default(now())
+  priceListId      Int?
+  priceList        PriceList?        @relation(fields: [priceListId], references: [id], onDelete: SetNull)
+  createdAt        DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   branchId    Int               @default(1)
   branch      Branch            @relation(fields: [branchId], references: [id])
@@ -1774,4 +1778,43 @@ model CompanyDocument {
   @@unique([tenantId, docNumber])
   @@index([tenantId, status, expiryDate])
   @@index([tenantId, category])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — SAP SD PRICING TIERS & COMMERCIAL PRICE LISTS
+// ============================================================================
+
+model PriceList {
+  id          Int             @id @default(autoincrement())
+  tenantId    Int             @default(1)
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  tierType    String          @default("WHOLESALE") // WHOLESALE | CONTRACTOR | RETAIL | VIP_CONTRACT
+  discountPct Float           @default(0)
+  minOrderQty Int             @default(1)
+  isDefault   Boolean         @default(false)
+  isActive    Boolean         @default(true)
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       PriceListItem[]
+  customers   Customer[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+}
+
+model PriceListItem {
+  id          Int       @id @default(autoincrement())
+  priceListId Int
+  priceList   PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  productId   Int
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customPrice Float
+  minQty      Int       @default(1)
+  createdAt   DateTime  @default(now())
+
+  @@unique([priceListId, productId])
+  @@index([priceListId])
 }
