@@ -522,8 +522,12 @@ model Customer {
   address     String?
   company     String?
   notes       String?
-  creditLimit Float             @default(0)
-  portalToken String?           @unique
+  creditLimit      Float             @default(0)
+  creditHold       Boolean           @default(false)
+  promiseToPayDate DateTime?
+  promiseToPayNote String?
+  lastDunnedAt     DateTime?
+  portalToken      String?           @unique
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   branchId    Int               @default(1)

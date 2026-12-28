@@ -63,7 +63,10 @@ const ACTION_LABELS: Record<string, string> = {
     DMS_DOCUMENT_CREATED: 'أرشفة مستند/ترخيص رسمي (DMS)',
     DMS_DOCUMENT_UPDATED: 'تجديد/تحديث مستند رسمي (DMS)',
     SUPPLIER_PORTAL_RFQ_QUOTE: 'عرض سعر من بوابة المورد (Ariba)',
-    IBP_AUTO_RFQ_CREATED: 'إصدار RFQ تلقائي من محرك التنبؤ (IBP)'
+    IBP_AUTO_RFQ_CREATED: 'إصدار RFQ تلقائي من محرك التنبؤ (IBP)',
+    FSCM_DUNNING_SENT: 'إرسال مطالبة تحصيل (FSCM Dunning)',
+    FSCM_PROMISE_TO_PAY: 'تسجيل وعد بالسداد (FSCM)',
+    FSCM_CREDIT_HOLD_UPDATED: 'تحديث تجميد الائتمان (Credit Hold)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {

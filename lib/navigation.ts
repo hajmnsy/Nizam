@@ -107,7 +107,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'العملاء والحسابات', path: '/customers', icon: Users, hideForWarehouse: true },
             { name: 'الفرص البيعية (CRM)', path: '/crm', icon: Handshake, hideForWarehouse: true },
             { name: 'العقود والمشاريع (PS)', path: '/projects', icon: Briefcase, hideForWarehouse: true },
-            { name: 'أعمار الديون', path: '/aging', icon: Clock, hideForWarehouse: true }
+            { name: 'التحصيل وأعمار الديون (FSCM)', path: '/aging', icon: Clock, hideForWarehouse: true }
         ]
     },
     {
