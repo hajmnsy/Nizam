@@ -101,6 +101,61 @@ export async function POST(request: Request) {
             } satisfies AssistantResponsePayload)
         }
 
+        // 0b. CO-PA PROFITABILITY & ABC PARETO ANALYSIS
+        if (/(abc|باريتو|co-pa|copa|هامش|ربحيه الاصناف|ربحية الأصناف|اكثر ربح|أكثر ربح|اربح صنف|أربح صنف)/.test(q)) {
+            const topSalesItems = await prisma.saleItem.findMany({
+                where: { sale: { branchId: { in: branchIds }, status: { not: 'QUOTATION' } } },
+                select: {
+                    productId: true,
+                    quantity: true,
+                    price: true,
+                    product: { select: { name: true } }
+                }
+            })
+            const revByProd = new Map<string, { rev: number; qty: number }>()
+            let totalRev = 0
+            for (const si of topSalesItems) {
+                const name = si.product?.name || `صنف #${si.productId}`
+                const r = Math.round((si.price || 0) * (si.quantity || 0))
+                totalRev += r
+                const prev = revByProd.get(name) || { rev: 0, qty: 0 }
+                prev.rev += r
+                prev.qty += si.quantity || 0
+                revByProd.set(name, prev)
+            }
+            const top5 = Array.from(revByProd.entries())
+                .sort((a, b) => b[1].rev - a[1].rev)
+                .slice(0, 5)
+            const top3Share =
+                totalRev > 0
+                    ? Math.round((top5.slice(0, 3).reduce((s, [, v]) => s + v.rev, 0) / totalRev) * 100)
+                    : 0
+
+            return NextResponse.json({
+                intent: 'PROFITABILITY_COPA',
+                title: 'تحليل الربحية وتصنيف ABC (SAP CO-PA)',
+                summary: `أعلى 3 أصناف (فئة A) تستحوذ على ${top3Share}% من إجمالي مبيعات الأصناف البالغة ${fmt(totalRev)} ${cur}. يمكنك مراجعة الهوامش الصافية وكشف الأصناف منخفضة الهامش عبر مركز تحليل الربحية.`,
+                metrics: [
+                    { label: 'إجمالي مبيعات الأصناف', value: `${fmt(totalRev)} ${cur}`, tone: 'blue' },
+                    { label: 'تركّز أعلى 3 أصناف', value: `${top3Share}%`, tone: 'emerald' },
+                    { label: 'الأصناف النشطة بيعياً', value: String(revByProd.size), tone: 'indigo' },
+                    { label: 'النجم الأعلى إيراداً', value: top5[0]?.[0]?.slice(0, 18) || '-', tone: 'amber' }
+                ],
+                tableHeaders: ['الصنف (فئة A)', 'الكمية المباعة', 'الإيراد'],
+                tableRows: top5.map(([name, v]) => ({
+                    col1: name,
+                    col2: String(v.qty),
+                    col3: `${fmt(v.rev)} ${cur}`
+                })),
+                actions: [
+                    { label: 'فتح مركز تحليل الربحية (CO-PA)', href: '/profitability' },
+                    { label: 'فتح التنبؤ والسيولة (IBP)', href: '/forecasting' }
+                ],
+                suggestions: baseSuggestions,
+                generatedAt: now.toISOString()
+            } satisfies AssistantResponsePayload)
+        }
+
         // 1. CASH, BANKS & LIQUIDITY
         if (/(سيول|نقد|كاش|خزين|بنك|بنوك|تسويه|تسوية)/.test(q) && !/(ملخص|شامل|وضع الشركه)/.test(q)) {
             const [bankAccounts, glLines, unmatchedBank] = await Promise.all([

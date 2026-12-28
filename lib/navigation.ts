@@ -39,6 +39,7 @@ import {
     FolderLock,
     Landmark as BankIcon,
     Sparkles,
+    PieChart,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -68,6 +69,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'لوحة التحكم', path: '/', icon: LayoutDashboard, hideForWarehouse: true },
             { name: 'لوحة الفروع الموحدة (BI/MRP)', path: '/executive', icon: BarChart3, requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'التنبؤ والسيولة (IBP)', path: '/forecasting', icon: Sparkles, requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'تحليل الربحية (CO-PA)', path: '/profitability', icon: PieChart, requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'مركز الاعتمادات والائتمان', path: '/approvals', icon: ShieldCheck, moduleKey: 'approvals', hideForWarehouse: true }
         ]
     },
