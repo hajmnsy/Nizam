@@ -33,6 +33,7 @@ import {
     Handshake,
     Scale,
     Plug,
+    Wrench,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -73,7 +74,8 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'فواتير المشتريات', path: '/purchases', icon: ShoppingBag, hideForWarehouse: true },
             { name: 'العربات واللوجستيات', path: '/logistics', icon: Truck, moduleKey: 'logistics' },
             { name: 'فواتير الاستلام', path: '/goods-receipts', icon: ClipboardCheck, moduleKey: 'goodsReceipts' },
-            { name: 'التصنيع وأوامر الإنتاج (PP)', path: '/manufacturing', icon: Cog, moduleKey: 'manufacturing' }
+            { name: 'التصنيع وأوامر الإنتاج (PP)', path: '/manufacturing', icon: Cog, moduleKey: 'manufacturing' },
+            { name: 'الجودة والصيانة (QM/PM)', path: '/operations', icon: Wrench, moduleKey: 'manufacturing' }
         ]
     },
     {

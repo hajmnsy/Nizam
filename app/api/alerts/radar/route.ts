@@ -7,7 +7,7 @@ import { toPeriodKey } from '@/lib/accounting'
 
 export interface RadarAlertItem {
     id: string
-    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE'
+    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE' | 'QM' | 'PM'
     severity: 'CRITICAL' | 'WARNING' | 'INFO'
     title: string
     detail: string
@@ -35,7 +35,10 @@ export async function GET() {
             dueCheques,
             overdueLeads,
             openRfqs,
-            pendingDeliveries
+            pendingDeliveries,
+            pendingQcList,
+            rejectedQcCount,
+            openMaintenanceList
         ] = await Promise.all([
             prisma.budgetItem.findMany({
                 where: { tenantId, periodKey, budgetType: 'EXPENSE' },
@@ -72,6 +75,17 @@ export async function GET() {
             }),
             prisma.sale.count({
                 where: { branchId: { in: branchIds }, status: { not: 'QUOTATION' }, deliveryStatus: { not: 'DELIVERED' } }
+            }),
+            prisma.qualityInspection.findMany({
+                where: { tenantId, decision: 'PENDING' },
+                select: { id: true, inspectionNumber: true, productName: true }
+            }),
+            prisma.qualityInspection.count({
+                where: { tenantId, decision: 'REJECTED' }
+            }),
+            prisma.maintenanceOrder.findMany({
+                where: { tenantId, status: { in: ['SCHEDULED', 'IN_PROGRESS'] } },
+                select: { id: true, orderNumber: true, assetName: true, title: true, scheduledDate: true, priority: true }
             })
         ])
 
@@ -215,6 +229,57 @@ export async function GET() {
                 detail: 'جاهزة للصرف والتحقق بالباركود من شاشة المخزن',
                 href: '/warehouse',
                 count: pendingDeliveries
+            })
+        }
+
+        // 9. SAP QM Pending / Rejected Quality Inspections
+        if (pendingQcList.length > 0) {
+            alerts.push({
+                id: 'qm-pending',
+                module: 'QM',
+                severity: 'WARNING',
+                title: `${pendingQcList.length} فحوصات جودة بانتظار الاعتماد والإفراج`,
+                detail: pendingQcList.slice(0, 2).map(q => `#QC-${String(q.inspectionNumber).padStart(4, '0')} (${q.productName})`).join(' • '),
+                href: '/operations?tab=QM',
+                count: pendingQcList.length
+            })
+        }
+        if (rejectedQcCount > 0) {
+            alerts.push({
+                id: 'qm-rejected',
+                module: 'QM',
+                severity: 'CRITICAL',
+                title: `${rejectedQcCount} تشغيلات مرفوضة في فحص الجودة (إسكراب/حجز)`,
+                detail: 'يرجى مراجعة أسباب الرفض والإجراء التصحيحي في شاشة الجودة',
+                href: '/operations?tab=QM',
+                count: rejectedQcCount
+            })
+        }
+
+        // 10. SAP PM Overdue / Upcoming Asset Maintenance Orders
+        const overduePm = openMaintenanceList.filter(m => new Date(m.scheduledDate).getTime() < now.getTime())
+        const upcomingPm = openMaintenanceList.filter(
+            m => new Date(m.scheduledDate).getTime() >= now.getTime() && new Date(m.scheduledDate).getTime() <= sevenDaysAhead.getTime()
+        )
+        if (overduePm.length > 0) {
+            alerts.push({
+                id: 'pm-overdue',
+                module: 'PM',
+                severity: 'CRITICAL',
+                title: `${overduePm.length} أوامر صيانة متأخرة عن الموعد المحدد`,
+                detail: overduePm.slice(0, 2).map(m => `#PM-${String(m.orderNumber).padStart(4, '0')} — ${m.assetName}`).join(' • '),
+                href: '/operations?tab=PM',
+                count: overduePm.length
+            })
+        } else if (upcomingPm.length > 0) {
+            alerts.push({
+                id: 'pm-upcoming',
+                module: 'PM',
+                severity: 'WARNING',
+                title: `${upcomingPm.length} صيانات وقائية مجدولة خلال 7 أيام`,
+                detail: upcomingPm.slice(0, 2).map(m => `${m.assetName}: ${m.title}`).join(' • '),
+                href: '/operations?tab=PM',
+                count: upcomingPm.length
             })
         }
 

@@ -126,6 +126,8 @@ export async function DELETE(
             async tx => {
                 // Batch 1: Leaf & transactional child tables (parallelized for low-latency cloud DBs)
                 await Promise.all([
+                    tx.qualityInspection.deleteMany({ where: { tenantId } }),
+                    tx.maintenanceOrder.deleteMany({ where: { tenantId } }),
                     tx.tenantApiKey.deleteMany({ where: { tenantId } }),
                     tx.tenantWebhook.deleteMany({ where: { tenantId } }),
                     tx.supplierRfq.deleteMany({ where: { tenantId } }),

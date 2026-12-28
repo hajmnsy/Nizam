@@ -52,7 +52,10 @@ export async function GET(request: Request) {
             openPipelineAgg,
             openRfqsCount,
             journalsCount,
-            activeEmployeesCount
+            activeEmployeesCount,
+            qcRows,
+            pmOpenCount,
+            pmCostAgg
         ] = await Promise.all([
             prisma.sale.aggregate({
                 where: { branchId: { in: branchIds }, status: { not: 'QUOTATION' } },
@@ -76,7 +79,10 @@ export async function GET(request: Request) {
             }),
             prisma.supplierRfq.count({ where: { tenantId, status: 'OPEN' } }),
             prisma.journalEntry.count({ where: { tenantId, status: 'POSTED' } }),
-            prisma.employee.count({ where: { branchId: { in: branchIds }, isActive: true } })
+            prisma.employee.count({ where: { branchId: { in: branchIds }, isActive: true } }),
+            prisma.qualityInspection.findMany({ where: { tenantId }, select: { decision: true } }),
+            prisma.maintenanceOrder.count({ where: { tenantId, status: { in: ['SCHEDULED', 'IN_PROGRESS'] } } }),
+            prisma.maintenanceOrder.aggregate({ where: { tenantId, status: 'COMPLETED' }, _sum: { totalCost: true } })
         ])
 
         await prisma.tenantApiKey.update({
@@ -85,6 +91,9 @@ export async function GET(request: Request) {
         })
 
         const lowStockCount = lowStockRows.filter(p => p.quantity <= p.minStock).length
+        const finalizedQc = qcRows.filter(q => q.decision !== 'PENDING')
+        const passedQc = finalizedQc.filter(q => q.decision === 'PASSED' || q.decision === 'CONDITIONAL').length
+        const qualityPassRatePct = finalizedQc.length > 0 ? Math.round((passedQc / finalizedQc.length) * 1000) / 10 : 100
 
         return NextResponse.json({
             apiVersion: 'v1',
@@ -111,7 +120,11 @@ export async function GET(request: Request) {
                 crmOpenPipelineValue: Math.round(openPipelineAgg._sum.expectedValue || 0),
                 openRfqsCount,
                 glPostedJournalsCount: journalsCount,
-                activeEmployeesCount
+                activeEmployeesCount,
+                qualityPendingCount: qcRows.filter(q => q.decision === 'PENDING').length,
+                qualityPassRatePct,
+                maintenanceOpenCount: pmOpenCount,
+                maintenanceTotalCost: Math.round(pmCostAgg._sum.totalCost || 0)
             }
         })
     } catch (error) {

@@ -59,6 +59,8 @@ model Tenant {
   supplierRfqs         SupplierRfq[]
   apiKeys              TenantApiKey[]
   webhooks             TenantWebhook[]
+  qualityInspections   QualityInspection[]
+  maintenanceOrders    MaintenanceOrder[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -126,6 +128,7 @@ model Product {
   bomRawUsages        BomItem[]           @relation("BomRawProduct")
   productionOutputs   ProductionOrder[]   @relation("ProdOrderOutputProduct")
   productionRawUsages ProductionOrderMaterial[] @relation("ProdOrderRawProduct")
+  qualityInspections  QualityInspection[]
   branchId            Int                 @default(1)
   branch           Branch           @relation(fields: [branchId], references: [id])
 
@@ -707,6 +710,8 @@ model Branch {
   budgetItems              BudgetItem[]
   crmLeads                 CrmLead[]
   supplierRfqs             SupplierRfq[]
+  qualityInspections       QualityInspection[]
+  maintenanceOrders        MaintenanceOrder[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -831,6 +836,7 @@ model GoodsReceipt {
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   items                GoodsReceiptItem[]
+  qualityInspections   QualityInspection[]
 
   @@index([branchId, receivedAt(sort: Desc)])
   @@index([warehouseBranchId])
@@ -1329,6 +1335,7 @@ model ProductionOrder {
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
   materials           ProductionOrderMaterial[]
+  qualityInspections  QualityInspection[]
 
   @@unique([tenantId, orderNumber])
   @@index([tenantId, status, createdAt(sort: Desc)])
@@ -1386,6 +1393,7 @@ model FixedAsset {
   createdAt               DateTime            @default(now())
   updatedAt               DateTime            @updatedAt
   depreciations           AssetDepreciation[]
+  maintenanceOrders       MaintenanceOrder[]
 
   @@unique([tenantId, assetCode])
   @@index([tenantId, status])
@@ -1564,4 +1572,82 @@ model TenantWebhook {
   createdAt        DateTime  @default(now())
 
   @@index([tenantId, isActive])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — SAP QM (QUALITY MANAGEMENT) & SAP PM (PLANT MAINTENANCE)
+// ============================================================================
+
+model QualityInspection {
+  id                Int              @id @default(autoincrement())
+  tenantId          Int              @default(1)
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId          Int              @default(1)
+  branch            Branch           @relation(fields: [branchId], references: [id])
+  inspectionNumber  Int
+  sourceType        String           @default("PRODUCTION") // PRODUCTION | GOODS_RECEIPT | INVENTORY
+  sourceRef         String?
+  productionOrderId Int?
+  productionOrder   ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  goodsReceiptId    Int?
+  goodsReceipt      GoodsReceipt?    @relation(fields: [goodsReceiptId], references: [id], onDelete: SetNull)
+  productId         Int?
+  product           Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName       String
+  batchCode         String?
+  inspectedQty      Int              @default(1)
+  passedQty         Int              @default(0)
+  rejectedQty       Int              @default(0)
+  scorePct          Float            @default(100)
+  decision          String           @default("PENDING") // PENDING | PASSED | CONDITIONAL | REJECTED
+  checklistJson     String?          @db.Text
+  inspectorName     String?
+  inspectedAt       DateTime?
+  notes             String?          @db.Text
+  createdById       Int?
+  createdByName     String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([tenantId, inspectionNumber])
+  @@index([tenantId, decision, createdAt(sort: Desc)])
+  @@index([branchId, decision])
+}
+
+model MaintenanceOrder {
+  id              Int        @id @default(autoincrement())
+  tenantId        Int        @default(1)
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId        Int        @default(1)
+  branch          Branch     @relation(fields: [branchId], references: [id])
+  orderNumber     Int
+  assetId         Int
+  asset           FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  assetCode       String
+  assetName       String
+  maintenanceType String     @default("PREVENTIVE") // PREVENTIVE | CORRECTIVE | INSPECTION
+  priority        String     @default("MEDIUM") // CRITICAL | HIGH | MEDIUM | LOW
+  title           String
+  description     String?    @db.Text
+  technicianName  String?
+  vendorName      String?
+  scheduledDate   DateTime   @default(now())
+  nextDueDate     DateTime?
+  completedAt     DateTime?
+  downtimeHours   Float      @default(0)
+  partsCost       Float      @default(0)
+  laborCost       Float      @default(0)
+  totalCost       Float      @default(0)
+  paymentMethod   String     @default("CASH") // CASH | BANK | CREDIT_PAYABLE
+  bankName        String?
+  status          String     @default("SCHEDULED") // SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
+  journalEntryId  Int?
+  createdById     Int?
+  createdByName   String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status, scheduledDate])
+  @@index([assetId, status])
 }

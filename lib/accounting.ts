@@ -51,6 +51,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS: GlAccountSeed[] = [
     { code: '5220', name: 'العتالة والترحيل واللوجستيات', nameEn: 'Freight & Logistics', type: 'EXPENSE', subType: 'LOGISTICS', normalSide: 'DEBIT', parentCode: '5200', description: 'تكاليف ترحيل العربات والوقود والميزان والتحويل الداخلي' },
     { code: '5230', name: 'النثريات والحوافز والأوفرتايم', nameEn: 'Allowances & Overtime', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'النثريات اليومية وحوافز السائقين والموظفين' },
     { code: '5240', name: 'مصروفات تشغيلية وإدارية', nameEn: 'Operating & Admin Expenses', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'الإيجارات والكهرباء والصيانة والمصروفات العامة' },
+    { code: '5245', name: 'مصروفات صيانة الآلات والمعدات', nameEn: 'Maintenance & Repairs Expense', type: 'EXPENSE', subType: 'MAINTENANCE', normalSide: 'DEBIT', parentCode: '5200', description: 'قطع الغيار وأجور الصيانة الوقائية والتصحيحية للأصول والمصنع' },
     { code: '5250', name: 'خسائر فروقات الصرف والعجز', nameEn: 'FX Loss & Variances', type: 'EXPENSE', subType: 'FX_DIFF', normalSide: 'DEBIT', parentCode: '5200', description: 'فروقات العملة وفروقات جرد الخزينة' },
     { code: '5260', name: 'مصروف إهلاك الأصول الثابتة', nameEn: 'Depreciation Expense', type: 'EXPENSE', subType: 'DEPRECIATION', normalSide: 'DEBIT', parentCode: '5200', description: 'قسط الإهلاك الشهري للآلات والشاحنات والمعدات' },
     { code: '5290', name: 'مصروفات أخرى', nameEn: 'Other Expenses', type: 'EXPENSE', subType: 'OPERATING_EXPENSE', normalSide: 'DEBIT', parentCode: '5200', description: 'مصروفات متنوعة غير مصنفة' }
@@ -199,6 +200,7 @@ export interface CreateJournalEntryInput {
         | 'FIXED_ASSET_ACQUISITION'
         | 'ASSET_DEPRECIATION'
         | 'FIXED_ASSET_DISPOSAL'
+        | 'MAINTENANCE_ORDER'
         | 'OPENING_BALANCE'
         | 'REVERSAL'
     sourceId?: number | null
@@ -990,6 +992,72 @@ export async function postFixedAssetDisposalJournal(
     }
 }
 
+export async function postMaintenanceOrderJournal(
+    orderId: number,
+    options?: { skipPeriodCheck?: boolean; upsert?: boolean }
+) {
+    try {
+        const order = await prisma.maintenanceOrder.findUnique({
+            where: { id: orderId },
+            include: { branch: true, asset: true }
+        })
+        if (!order || order.status !== 'COMPLETED' || !order.branch || (order.totalCost || 0) <= 0) return null
+
+        const cost = round2(order.totalCost)
+        const pmRef = `#PM-${String(order.orderNumber).padStart(4, '0')}`
+        let creditCode = '1110'
+        let creditMemo = `سداد مصروف صيانة نقداً (${pmRef})`
+        if (order.paymentMethod === 'BANK') {
+            creditCode = resolveBankAccountCode(order.bankName)
+            creditMemo = `سداد مصروف صيانة بتحويل بنكي (${order.bankName || 'بنك'}) — ${pmRef}`
+        } else if (order.paymentMethod === 'CREDIT_PAYABLE') {
+            creditCode = '2110'
+            creditMemo = `مستحق مورد/فني صيانة بالآجل (${order.vendorName || order.technicianName || pmRef})`
+        }
+
+        const entry = await createBalancedJournalEntry({
+            tenantId: order.tenantId,
+            entryDate: order.completedAt || order.updatedAt || new Date(),
+            sourceType: 'MAINTENANCE_ORDER',
+            sourceId: order.id,
+            sourceRef: `أمر صيانة ${pmRef}`,
+            description: `قيد صيانة أصل ثابت ${pmRef} — ${order.assetName} (${order.assetCode}): ${order.title}`,
+            branchId: order.branchId,
+            createdById: order.createdById,
+            createdByName: order.createdByName || 'إدارة الصيانة (PM)',
+            lines: [
+                {
+                    accountCode: '5245',
+                    debit: cost,
+                    memo: `صيانة ${order.assetName} (${order.assetCode}) — قطع: ${round2(order.partsCost)} + عمالة: ${round2(order.laborCost)}`,
+                    costCenter: order.branch.name,
+                    branchId: order.branchId
+                },
+                {
+                    accountCode: creditCode,
+                    credit: cost,
+                    memo: creditMemo,
+                    costCenter: order.branch.name,
+                    branchId: order.branchId
+                }
+            ],
+            skipPeriodCheck: options?.skipPeriodCheck,
+            upsert: options?.upsert
+        })
+
+        if (entry && order.journalEntryId !== entry.id) {
+            await prisma.maintenanceOrder.update({
+                where: { id: order.id },
+                data: { journalEntryId: entry.id }
+            })
+        }
+
+        return entry
+    } catch {
+        return null
+    }
+}
+
 export async function syncAllHistoricalJournals(tenantId: number, tenantBranchIds: number[]) {
     await ensureChartOfAccounts(tenantId)
 
@@ -1012,11 +1080,12 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
         productionOrdersPosted: 0,
         fixedAssetsPosted: 0,
         depreciationsPosted: 0,
+        maintenanceOrdersPosted: 0,
         totalCreated: 0
     }
 
     const branchScope = { branchId: { in: tenantBranchIds } }
-    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps, prodOrders, fixedAssets, assetDeps] =
+    const [sales, payments, returns, purchases, expenses, custDeposits, supDeposits, empLoans, empLoanReps, prodOrders, fixedAssets, assetDeps, maintOrders] =
         await Promise.all([
             prisma.sale.findMany({ where: { ...branchScope, status: { not: 'QUOTATION' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
             prisma.payment.findMany({ where: { sale: branchScope }, select: { id: true }, orderBy: { createdAt: 'asc' } }),
@@ -1029,7 +1098,8 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
             prisma.employeeLoanRepayment.findMany({ where: { loan: { tenantId } }, select: { id: true }, orderBy: { paidAt: 'asc' } }),
             prisma.productionOrder.findMany({ where: { tenantId, status: 'COMPLETED' }, select: { id: true }, orderBy: { completedAt: 'asc' } }),
             prisma.fixedAsset.findMany({ where: { tenantId }, select: { id: true, status: true }, orderBy: { purchaseDate: 'asc' } }),
-            prisma.assetDepreciation.findMany({ where: { tenantId }, select: { id: true }, orderBy: { postedAt: 'asc' } })
+            prisma.assetDepreciation.findMany({ where: { tenantId }, select: { id: true }, orderBy: { postedAt: 'asc' } }),
+            prisma.maintenanceOrder.findMany({ where: { tenantId, status: 'COMPLETED', totalCost: { gt: 0 } }, select: { id: true }, orderBy: { completedAt: 'asc' } })
         ])
 
     for (const s of sales) { if (!postedKeys.has(`SALE:${s.id}`) && (await postSaleJournal(s.id, { skipPeriodCheck: true }))) summary.salesPosted++ }
@@ -1047,12 +1117,14 @@ export async function syncAllHistoricalJournals(tenantId: number, tenantBranchId
         if (fa.status === 'DISPOSED' && !postedKeys.has(`FIXED_ASSET_DISPOSAL:${fa.id}`) && (await postFixedAssetDisposalJournal(fa.id, { skipPeriodCheck: true }))) summary.fixedAssetsPosted++
     }
     for (const dep of assetDeps) { if (!postedKeys.has(`ASSET_DEPRECIATION:${dep.id}`) && (await postDepreciationJournal(dep.id, { skipPeriodCheck: true }))) summary.depreciationsPosted++ }
+    for (const pm of maintOrders) { if (!postedKeys.has(`MAINTENANCE_ORDER:${pm.id}`) && (await postMaintenanceOrderJournal(pm.id, { skipPeriodCheck: true }))) summary.maintenanceOrdersPosted++ }
 
     summary.totalCreated =
         summary.salesPosted + summary.paymentsPosted + summary.returnsPosted +
         summary.purchasesPosted + summary.expensesPosted + summary.customerDepositsPosted +
         summary.supplierDepositsPosted + summary.employeeLoansPosted + summary.employeeLoanRepaymentsPosted +
-        summary.productionOrdersPosted + summary.fixedAssetsPosted + summary.depreciationsPosted
+        summary.productionOrdersPosted + summary.fixedAssetsPosted + summary.depreciationsPosted +
+        summary.maintenanceOrdersPosted
 
     return summary
 }
