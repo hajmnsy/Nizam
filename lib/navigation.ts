@@ -35,6 +35,7 @@ import {
     Plug,
     Wrench,
     Briefcase,
+    ReceiptText,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -116,6 +117,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'المحاسبة والقوائم المالية', path: '/accounting', icon: BookOpen, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'الأصول الثابتة والإهلاك (FI-AA)', path: '/assets', icon: Landmark, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'الموازنات والانحرافات (CO-OM)', path: '/budgets', icon: Target, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'الضرائب والقيمة المضافة والزكاة', path: '/tax', icon: ReceiptText, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'التقارير والأرباح', path: '/reports', icon: BarChart3, hideForWarehouse: true }
         ]
     },

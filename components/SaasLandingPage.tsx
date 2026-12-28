@@ -155,8 +155,7 @@ export default function SaasLandingPage() {
                         </h1>
 
                         <p className="text-slate-600 text-sm sm:text-[15px] leading-relaxed max-w-xl mx-auto lg:mx-0">
-                            قوة المحاسبة المؤسسية (قيد مزدوج آلي، قوائم مالية، قفل فترات، موارد بشرية HCM، سقوف ائتمان FD32، وتوقعات سيولة BI/MRP)
-                            مبنية خصيصاً لواقع المصانع والتجارة العربية: رقابة إشعارات بنكك، تعدد العملات، العربات، الوارد المستلم، والإسكراب.
+                            قوة 12 منظومة ERP مؤسسية متكاملة (المحاسبة FI/CO، الأصول FI-AA، الموازنات CO-OM، الضرائب والزكاة، التصنيع PP، الجودة QM، الصيانة PM، العقود PS، الموارد البشرية HCM، الـ CRM والـ RFQ، والرادار الذكي + REST API) مبنية خصيصاً لواقع المصانع والتجارة العربية.
                         </p>
 
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
@@ -351,12 +350,12 @@ export default function SaasLandingPage() {
             <section id="features" className="py-16 lg:py-20 bg-white">
                 <div className="container mx-auto max-w-7xl px-4 space-y-10">
                     <div className="text-center max-w-2xl mx-auto space-y-2">
-                        <span className="text-xs font-semibold text-blue-700">معمارية ERP مؤسسية شاملة</span>
+                        <span className="text-xs font-semibold text-blue-700">معمارية ERP مؤسسية شاملة (12 منظومة)</span>
                         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                            ثماني منظومات مترابطة تعمل كقلب مالي واحد
+                            12 منظومة مترابطة تعمل كقلب مالي وتشغيلي واحد
                         </h2>
                         <p className="text-slate-500 text-sm">
-                            كل فاتورة بيع أو مشتريات أو سلفة أو شحنة تترحّل تلقائياً إلى دفتر الأستاذ العام، مراكز التكلفة، وتوقعات السيولة.
+                            كل فاتورة بيع أو أمر إنتاج أو أمر صيانة أو عقد توريد يترحّل تلقائياً إلى دفتر الأستاذ العام، الضرائب، الرادار الذكي، وملف مجلس الإدارة A4.
                         </p>
                     </div>
 
@@ -364,59 +363,59 @@ export default function SaasLandingPage() {
                         {[
                             {
                                 icon: BookOpen,
-                                badge: 'FI / CO + AA',
+                                badge: 'FI / CO / AA / Tax',
                                 color: 'text-blue-700 bg-blue-50',
-                                title: 'المحاسبة، القوائم، والأصول الثابتة',
-                                desc: 'شجرة حسابات من 31 حساباً، قيد مزدوج، قفل فترات (OB52)، ميزان مراجعة، ميزانية عمومية، وسجل الأصول والإهلاك الشهري (FI-AA).'
+                                title: 'المحاسبة، الأصول، الموازنات والضرائب',
+                                desc: 'شجرة من 32 حساباً، قفل فترات (OB52)، إهلاك شهري (FI-AA)، موازنات (CO-OM)، وإقرار القيمة المضافة والزكاة.'
                             },
                             {
                                 icon: Users,
                                 badge: 'HCM',
                                 color: 'text-teal-700 bg-teal-50',
                                 title: 'الموارد البشرية والرواتب الشاملة',
-                                desc: 'رواتب بالدولار بسعر أول الشهر، حضور وانصراف، إجازات، سلف مجدولة (GL-1170)، عهد، نهاية الخدمة، وقسيمة A4 وواتساب.'
+                                desc: 'رواتب بالدولار بسعر أول الشهر، حضور وانصراف، إجازات، سلف مجدولة (GL-1170)، عهد، نهاية الخدمة، وقسيمة A4.'
                             },
                             {
                                 icon: Scale,
-                                badge: 'FD32',
+                                badge: 'GRC / RBAC / FD32',
                                 color: 'text-rose-700 bg-rose-50',
-                                title: 'الاعتمادات وسقوف الائتمان',
-                                desc: 'حماية سقف ائتمان العميل والحد الأدنى للربح، موافقة المدير الفورية والتنفيذ التلقائي، ومطابقة المشتريات الثلاثية (3-Way Match).'
+                                title: 'حوكمة الصلاحيات، التدقيق، والائتمان',
+                                desc: '6 قوالب أدوار و14 صلاحية دقيقة (RBAC)، سجل تدقيق سيادي بفروقات قبل/بعد، وسقوف ائتمان FD32.'
                             },
                             {
                                 icon: BarChart3,
-                                badge: 'BI / MRP',
+                                badge: 'BI / Boardroom A4',
                                 color: 'text-amber-700 bg-amber-50',
-                                title: 'الذكاء التنفيذي وتخطيط المخزون',
-                                desc: 'توقعات السيولة لـ 30 يوماً مباشرة من دفاتر الأستاذ، اقتراحات إعادة الطلب وتوازن الفروع، وتحليل ربحية الأصناف (ABC).'
-                            },
-                            {
-                                icon: Coins,
-                                badge: 'Multi-FX',
-                                color: 'text-indigo-700 bg-indigo-50',
-                                title: 'تعدد العملات والربح غير المحقق',
-                                desc: 'الجنيه والدولار والدرهم والريال مع بيع آجل متحرك بسعر يوم السداد وفصل فوري للربح المحقق عن غير المحقق.'
-                            },
-                            {
-                                icon: ShieldCheck,
-                                badge: 'Anti-Fraud',
-                                color: 'text-emerald-700 bg-emerald-50',
-                                title: 'رقابة إشعارات بنكك وتوريد المورد',
-                                desc: 'فحص تلقائي لآخر 5 أرقام لمنع تكرار الإشعار، تعدد الإشعارات، وتوجيه تحويل الزبون مباشرةً لحساب المورد.'
+                                title: 'ملف مجلس الإدارة وتخطيط المخزون',
+                                desc: 'تقرير مجلس إدارة تنفيذي A4/PDF بضغطة زر، توقعات سيولة 30 يوماً، تخطيط نواقص MRP، وتحليل ABC.'
                             },
                             {
                                 icon: Truck,
-                                badge: 'PP / BOM',
+                                badge: 'PP / QM / PM',
                                 color: 'text-slate-700 bg-gray-100',
-                                title: 'التصنيع والإنتاج، العربات والإسكراب',
-                                desc: 'قوائم مواد (BOM) وأوامر إنتاج بصرف خامات آلي وترحيل محاسبي، مع تتبع العربات والوارد المستلم وفصل الإسكراب.'
+                                title: 'التصنيع، فحص الجودة، وصيانة المصنع',
+                                desc: 'قوائم مواد BOM وأوامر إنتاج، شهادات جودة QM، وأوامر صيانة الأصول بترحيل آلي لحساب 5245.'
+                            },
+                            {
+                                icon: Building2,
+                                badge: 'PS / CRM / RFQ',
+                                color: 'text-indigo-700 bg-indigo-50',
+                                title: 'العقود والمشاريع، المبيعات وعروض الموردين',
+                                desc: 'إدارة عقود التوريد ومراحل WBS وضمان حسن الأداء، خط فرص CRM، ومقارنة عروض أسعار الموردين RFQ.'
+                            },
+                            {
+                                icon: ShieldCheck,
+                                badge: 'Radar + REST API',
+                                color: 'text-emerald-700 bg-emerald-50',
+                                title: 'الرادار الذكي (11 منظومة) و Webhooks',
+                                desc: 'جرس تنبيهات استباقي للمخاطر، بوابة REST API v1 للربط مع Power BI، و Webhooks موقّعة بـ HMAC-SHA256.'
                             },
                             {
                                 icon: Palette,
                                 badge: 'ZATCA + Portal',
                                 color: 'text-violet-700 bg-violet-50',
                                 title: 'ZATCA QR، بوابة العميل، وهوية كاملة',
-                                desc: 'فوترة إلكترونية ZATCA، رابط بوابة عميل ذاتية لكشف الحساب والاستلام عبر واتساب، وهويتك وشعارك على كل شاشة.'
+                                desc: 'فوترة إلكترونية ZATCA TLV، رابط بوابة عميل ذاتية عبر واتساب، تعدد عملات، وهويتك وشعارك الكامل.'
                             }
                         ].map((f, i) => (
                             <div
@@ -466,7 +465,7 @@ export default function SaasLandingPage() {
                                     {[
                                         {
                                             label: 'زمن التشغيل والانطلاق',
-                                            mizan: '60 ثانية — تجهيز آلي لشجرة الحسابات (28 حساباً) والفروع والقالب',
+                                            mizan: '60 ثانية — تجهيز آلي لشجرة الحسابات (32 حساباً) و12 منظومة ERP جاهزة فوراً',
                                             legacy: '6 إلى 18 شهراً مع فرق تنفيذ واستشارات مطوّلة'
                                         },
                                         {
