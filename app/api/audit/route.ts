@@ -18,6 +18,7 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url)
         const branchParam = searchParams.get('branchId') || 'ALL'
         const severityParam = searchParams.get('severity') || 'ALL'
+        const riskOnly = searchParams.get('riskOnly') === 'true'
         const actionParam = searchParams.get('action') || 'ALL'
         const startDate = searchParams.get('startDate')
         const endDate = searchParams.get('endDate')
@@ -28,7 +29,9 @@ export async function GET(request: Request) {
             const bId = parseInt(branchParam, 10)
             if (!isNaN(bId) && auth.tenantBranchIds.includes(bId)) whereClause.branchId = bId
         }
-        if (severityParam && severityParam !== 'ALL') {
+        if (riskOnly) {
+            whereClause.severity = { in: ['CRITICAL', 'WARNING'] }
+        } else if (severityParam && severityParam !== 'ALL') {
             whereClause.severity = severityParam
         }
         if (actionParam && actionParam !== 'ALL') {
@@ -84,12 +87,25 @@ export async function GET(request: Request) {
             })
         ])
 
+        const distinctActors = new Set(logs.map(l => l.username).filter(Boolean)).size
+        const withDiffCount = logs.filter(l => {
+            if (!l.details) return false
+            try {
+                const parsed = JSON.parse(l.details)
+                return Array.isArray(parsed?.changes) && parsed.changes.length > 0
+            } catch {
+                return false
+            }
+        }).length
+
         const summary = {
             totalLogs: logs.length,
             criticalCount: logs.filter(l => l.severity === 'CRITICAL').length,
             warningCount: logs.filter(l => l.severity === 'WARNING').length,
             todayCount: logs.filter(l => new Date(l.createdAt) >= todayStart).length,
-            duplicateAttemptsCount: duplicateAttempts.length
+            duplicateAttemptsCount: duplicateAttempts.length,
+            distinctActors,
+            withDiffCount
         }
 
         return NextResponse.json({

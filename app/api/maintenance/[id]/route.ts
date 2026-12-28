@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { checkFiscalPeriodLocked, postMaintenanceOrderJournal } from '@/lib/accounting'
+import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(
     request: Request,
@@ -91,6 +92,18 @@ export async function PUT(
                 const jv = await postMaintenanceOrderJournal(updated.id, { upsert: true })
                 if (jv) journalEntryNumber = jv.entryNumber
             }
+
+            await recordAuditLog({
+                action: 'PM_ORDER_COMPLETED',
+                severity: 'WARNING',
+                entityType: 'MAINTENANCE_ORDER',
+                entityId: updated.id,
+                summary: `إغلاق أمر الصيانة #PM-${String(updated.orderNumber).padStart(4, '0')} (${updated.assetName}) بتكلفة ${totalCost}${journalEntryNumber ? ` وترحيل قيد #JV-${String(journalEntryNumber).padStart(5, '0')}` : ''}`,
+                before: { status: existing.status, totalCost: existing.totalCost, downtimeHours: existing.downtimeHours },
+                after: { status: updated.status, totalCost: updated.totalCost, downtimeHours: updated.downtimeHours, journalEntryNumber },
+                auth,
+                branchId: updated.branchId
+            })
 
             return NextResponse.json({
                 success: true,

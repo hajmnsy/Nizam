@@ -136,18 +136,26 @@ export async function POST(request: Request) {
             }
         })
 
+        const finalResolved = resolveUserPermissions(user.role, user.permissions)
         await recordAuditLog({
             action: 'CREATE_USER',
             severity: 'INFO',
             entityType: 'USER',
             entityId: user.id,
             summary: `إضافة حساب موظف (${user.fullName || user.username}) بصلاحية (${user.role})`,
+            after: {
+                username: user.username,
+                fullName: user.fullName,
+                role: user.role,
+                branchId: user.branchId,
+                activePermissionsCount: Object.values(finalResolved).filter(Boolean).length
+            },
             auth
         })
 
         return NextResponse.json({
             ...user,
-            permissions: resolveUserPermissions(user.role, user.permissions)
+            permissions: finalResolved
         })
     } catch (error) {
         console.error('Error creating user:', error)

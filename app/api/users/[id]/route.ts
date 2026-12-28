@@ -71,18 +71,33 @@ export async function PUT(
             }
         })
 
+        const beforePerms = resolveUserPermissions(target.role, target.permissions)
+        const afterPerms = resolveUserPermissions(user.role, user.permissions)
+
         await recordAuditLog({
             action: 'UPDATE_USER',
             severity: 'WARNING',
             entityType: 'USER',
             entityId: user.id,
             summary: `تعديل بيانات/صلاحية الموظف (${user.fullName || user.username})`,
+            before: {
+                fullName: target.fullName,
+                role: target.role,
+                branchId: target.branchId,
+                ...beforePerms
+            },
+            after: {
+                fullName: user.fullName,
+                role: user.role,
+                branchId: user.branchId,
+                ...afterPerms
+            },
             auth
         })
 
         return NextResponse.json({
             ...user,
-            permissions: resolveUserPermissions(user.role, user.permissions)
+            permissions: afterPerms
         })
     } catch (error) {
         console.error('Error updating user:', error)

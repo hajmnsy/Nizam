@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
+import { recordAuditLog } from '@/lib/audit'
 
 export async function PUT(
     request: Request,
@@ -56,6 +57,18 @@ export async function PUT(
                 notes: body.notes !== undefined ? (String(body.notes).trim() || null) : existing.notes
             },
             include: { branch: { select: { id: true, name: true } } }
+        })
+
+        await recordAuditLog({
+            action: 'QM_DECISION_APPROVED',
+            severity: decision === 'REJECTED' ? 'CRITICAL' : 'INFO',
+            entityType: 'QUALITY_INSPECTION',
+            entityId: updated.id,
+            summary: `اعتماد قرار فحص الجودة #QC-${String(updated.inspectionNumber).padStart(4, '0')} (${updated.productName}) — ${decision} (${scorePct}%)`,
+            before: { decision: existing.decision, passedQty: existing.passedQty, rejectedQty: existing.rejectedQty, scorePct: existing.scorePct },
+            after: { decision: updated.decision, passedQty: updated.passedQty, rejectedQty: updated.rejectedQty, scorePct: updated.scorePct },
+            auth,
+            branchId: updated.branchId
         })
 
         return NextResponse.json({ success: true, inspection: updated })
