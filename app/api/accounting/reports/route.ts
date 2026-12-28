@@ -159,7 +159,57 @@ export async function GET(request: Request) {
         const totalAssets = Math.round(assetRows.reduce((s, r) => s + (r.totalDebit - r.totalCredit), 0))
         const totalLiabilities = Math.round(liabilityRows.reduce((s, r) => s + (r.totalCredit - r.totalDebit), 0))
         const baseEquity = Math.round(equityRows.reduce((s, r) => s + (r.totalCredit - r.totalDebit), 0))
-        const totalLiabilitiesAndEquity = Math.round(totalLiabilities + baseEquity + netIncome)
+        const totalEquity = Math.round(baseEquity + netIncome)
+        const totalLiabilitiesAndEquity = Math.round(totalLiabilities + totalEquity)
+
+        // IFRS IAS 7 Indirect Cash Flow Statement (Reconciles 100% with GL Cash & Banks 1110 + 112x)
+        const closingCashAndBanks = Math.round(
+            assetRows
+                .filter(r => r.code === '1110' || r.code.startsWith('112'))
+                .reduce((s, r) => s + (r.totalDebit - r.totalCredit), 0)
+        )
+        const fixedAssetsGross = Math.round((byCode.get('1210')?.totalDebit || 0) - (byCode.get('1210')?.totalCredit || 0))
+        const accumDepAddBack = Math.round((byCode.get('1290')?.totalCredit || 0) - (byCode.get('1290')?.totalDebit || 0))
+        const receivablesChange = Math.round(
+            assetRows
+                .filter(r => r.code === '1130' || r.code === '1140')
+                .reduce((s, r) => s + (r.totalDebit - r.totalCredit), 0)
+        )
+        const inventoryChange = Math.round((byCode.get('1150')?.totalDebit || 0) - (byCode.get('1150')?.totalCredit || 0))
+        const otherOperatingAssetsChange = Math.round(
+            assetRows
+                .filter(r => !['1110', '1130', '1140', '1150', '1210', '1290'].includes(r.code) && !r.code.startsWith('112'))
+                .reduce((s, r) => s + (r.totalDebit - r.totalCredit), 0)
+        )
+        const operatingLiabilitiesChange = totalLiabilities
+
+        const netOperatingCash = Math.round(
+            netIncome + accumDepAddBack - receivablesChange - inventoryChange - otherOperatingAssetsChange + operatingLiabilitiesChange
+        )
+        const netInvestingCash = -fixedAssetsGross
+        const netFinancingCash = baseEquity
+        const netChangeInCash = Math.round(netOperatingCash + netInvestingCash + netFinancingCash)
+        const cashFlowVariance = Math.round(netChangeInCash - closingCashAndBanks)
+
+        // 6 Executive CFO Financial Ratios
+        const currentAssets = Math.round(
+            assetRows.filter(r => r.code.startsWith('11')).reduce((s, r) => s + (r.totalDebit - r.totalCredit), 0)
+        )
+        const currentLiabilities = Math.round(
+            liabilityRows.filter(r => r.code.startsWith('21')).reduce((s, r) => s + (r.totalCredit - r.totalDebit), 0)
+        )
+        const arBalance = Math.max(0, Math.round((byCode.get('1140')?.totalDebit || 0) - (byCode.get('1140')?.totalCredit || 0)))
+
+        const financialRatios = {
+            currentRatio: currentLiabilities > 0 ? Number((currentAssets / currentLiabilities).toFixed(2)) : currentAssets > 0 ? 99 : 0,
+            roaPct: totalAssets > 0 ? Number(((netIncome / totalAssets) * 100).toFixed(1)) : 0,
+            roePct: totalEquity > 0 ? Number(((netIncome / totalEquity) * 100).toFixed(1)) : 0,
+            grossMarginPct,
+            netMarginPct,
+            debtToEquityPct: totalEquity > 0 ? Number(((totalLiabilities / totalEquity) * 100).toFixed(1)) : 0,
+            dsoDays: netRevenue > 0 ? Math.round((arBalance / netRevenue) * 30) : 0,
+            workingCapital: Math.round(currentAssets - currentLiabilities)
+        }
 
         const accById = new Map(accounts.map(a => [a.id, a]))
         const costCenters = branches.map(b => {
@@ -225,6 +275,30 @@ export async function GET(request: Request) {
                 totalLiabilitiesAndEquity,
                 isBalanced: Math.abs(totalAssets - totalLiabilitiesAndEquity) <= 5
             },
+            cashFlowStatement: {
+                operating: {
+                    netIncome,
+                    depreciationAddBack: accumDepAddBack,
+                    receivablesEffect: -receivablesChange,
+                    inventoryEffect: -inventoryChange,
+                    otherOperatingAssetsEffect: -otherOperatingAssetsChange,
+                    liabilitiesEffect: operatingLiabilitiesChange,
+                    netOperatingCash
+                },
+                investing: {
+                    fixedAssetsAcquisitions: -fixedAssetsGross,
+                    netInvestingCash
+                },
+                financing: {
+                    capitalAndEquityInflows: baseEquity,
+                    netFinancingCash
+                },
+                netChangeInCash,
+                closingCashAndBanks,
+                variance: cashFlowVariance,
+                isReconciled: Math.abs(cashFlowVariance) <= 5
+            },
+            financialRatios,
             costCenters,
             branches
         })

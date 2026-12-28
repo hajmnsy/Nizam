@@ -23,10 +23,11 @@ import {
     Layers,
     X,
     Eye,
-    Sparkles
+    Sparkles,
+    Activity
 } from 'lucide-react'
 
-type ActiveTab = 'TRIAL_BALANCE' | 'STATEMENTS' | 'JOURNALS' | 'COST_CENTERS' | 'ACCOUNTS' | 'PERIODS'
+type ActiveTab = 'TRIAL_BALANCE' | 'STATEMENTS' | 'CASH_FLOW' | 'JOURNALS' | 'COST_CENTERS' | 'ACCOUNTS' | 'PERIODS'
 
 const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     SALE: { label: 'فاتورة مبيعات', badge: 'bg-blue-50 text-blue-800 border-blue-200' },
@@ -379,6 +380,35 @@ export default function MizanAccountingCenterPage() {
             )
             return
         }
+        if (activeTab === 'CASH_FLOW' && reports?.cashFlowStatement) {
+            const cf = reports.cashFlowStatement
+            const fr = reports.financialRatios || {}
+            downloadExcelCsv(
+                `التدفقات-النقدية-IAS7-والنسب-المالية-${periodKey}.csv`,
+                ['القسم', 'البند', 'القيمة'],
+                [
+                    ['الأنشطة التشغيلية (CFO)', 'صافي الربح المحاسبي', cf.operating.netIncome],
+                    ['الأنشطة التشغيلية (CFO)', 'إضافة: إهلاك الأصول الثابتة (غير نقدي 1290)', cf.operating.depreciationAddBack],
+                    ['الأنشطة التشغيلية (CFO)', 'التغير في ذمم العملاء وأوراق القبض', cf.operating.receivablesEffect],
+                    ['الأنشطة التشغيلية (CFO)', 'التغير في المخزون', cf.operating.inventoryEffect],
+                    ['الأنشطة التشغيلية (CFO)', 'التغير في الدفعات المقدمة والسلف', cf.operating.otherOperatingAssetsEffect],
+                    ['الأنشطة التشغيلية (CFO)', 'التغير في الالتزامات وذمم الموردين', cf.operating.liabilitiesEffect],
+                    ['الأنشطة التشغيلية (CFO)', 'صافي التدفق النقدي التشغيلي', cf.operating.netOperatingCash],
+                    ['الأنشطة الاستثمارية (CFI)', 'اقتناء ورسملة أصول ثابتة (1210)', cf.investing.fixedAssetsAcquisitions],
+                    ['الأنشطة الاستثمارية (CFI)', 'صافي التدفق النقدي الاستثماري', cf.investing.netInvestingCash],
+                    ['الأنشطة التمويلية (CFF)', 'رأس المال والتمويل الافتتاحي (3xxx)', cf.financing.capitalAndEquityInflows],
+                    ['الأنشطة التمويلية (CFF)', 'صافي التدفق النقدي التمويلي', cf.financing.netFinancingCash],
+                    ['المطابقة النقدية', 'صافي التغير في النقدية (CFO + CFI + CFF)', cf.netChangeInCash],
+                    ['المطابقة النقدية', 'رصيد النقد والبنوك الدفتري (1110 + 112x)', cf.closingCashAndBanks],
+                    ['النسب المالية', 'نسبة التداول / السيولة الجارية', `${fr.currentRatio || 0}x`],
+                    ['النسب المالية', 'العائد على الأصول (ROA %)', `${fr.roaPct || 0}%`],
+                    ['النسب المالية', 'العائد على حقوق الملكية (ROE %)', `${fr.roePct || 0}%`],
+                    ['النسب المالية', 'نسبة المديونية لحقوق الملكية %', `${fr.debtToEquityPct || 0}%`],
+                    ['النسب المالية', 'متوسط فترة التحصيل (DSO يوم)', fr.dsoDays || 0]
+                ]
+            )
+            return
+        }
         if (activeTab === 'ACCOUNTS' && accounts.length > 0) {
             downloadExcelCsv(
                 `شجرة-الحسابات.csv`,
@@ -450,11 +480,14 @@ export default function MizanAccountingCenterPage() {
     const tbTotals = reports?.tbTotals
     const pl = reports?.incomeStatement
     const bs = reports?.balanceSheet
+    const cf = reports?.cashFlowStatement
+    const fr = reports?.financialRatios
     const closedPeriodsCount = periods.filter(p => p.status === 'CLOSED').length
 
     const tabs: Array<{ id: ActiveTab; label: string; icon: any }> = [
         { id: 'TRIAL_BALANCE', label: 'ميزان المراجعة', icon: Scale },
         { id: 'STATEMENTS', label: 'الدخل والميزانية', icon: FileSpreadsheet },
+        { id: 'CASH_FLOW', label: 'التدفقات والنسب (IAS 7)', icon: Activity },
         { id: 'JOURNALS', label: `دفتر اليومية (${journalsData.totalCount})`, icon: BookOpen },
         { id: 'COST_CENTERS', label: 'مراكز التكلفة', icon: Building2 },
         { id: 'ACCOUNTS', label: `الشجرة (${accounts.length})`, icon: Layers },
@@ -849,6 +882,124 @@ export default function MizanAccountingCenterPage() {
                                                     <span>إجمالي الالتزامات وحقوق الملكية</span>
                                                     <span className="font-mono">{fmt(bs?.totalLiabilitiesAndEquity)} {currencySym}</span>
                                                 </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* TAB 2B: IFRS IAS 7 CASH FLOW STATEMENT + 6 CFO FINANCIAL RATIOS */}
+                            {activeTab === 'CASH_FLOW' && (
+                                <div className="p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+                                    {/* Right: Official IAS 7 Indirect Cash Flow Statement (7 cols) */}
+                                    <div className="lg:col-span-7 border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+                                        <div className="px-3 py-2 border-b border-slate-200 bg-slate-900 text-white flex items-center justify-between">
+                                            <h2 className="font-extrabold">قائمة التدفقات النقدية الدولية (IFRS — IAS 7 Indirect)</h2>
+                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cf?.isReconciled ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-rose-500/20 text-rose-200'}`}>
+                                                {cf?.isReconciled ? 'مطابقة للنقدية 100% ✓' : 'مراجعة'}
+                                            </span>
+                                        </div>
+                                        <div className="p-3 space-y-2.5 flex-1">
+                                            {/* Operating Activities */}
+                                            <div className="space-y-1">
+                                                <div className="font-extrabold text-blue-800 border-b border-blue-100 pb-0.5">1. التدفقات النقدية من الأنشطة التشغيلية (Operating)</div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-700">صافي الربح المحاسبي للفترة</span>
+                                                    <span className="font-mono font-bold text-emerald-700">{fmt(cf?.operating?.netIncome)}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-600">يُضاف: إهلاك الأصول الثابتة (بند غير نقدي 1290)</span>
+                                                    <span className="font-mono font-bold text-slate-800">+{fmt(cf?.operating?.depreciationAddBack)}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-600">التغير في ذمم العملاء وأوراق القبض (1130 + 1140)</span>
+                                                    <span className="font-mono font-bold text-slate-800">{fmt(cf?.operating?.receivablesEffect)}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-600">التغير في رصيد المخزون والبضاعة (1150)</span>
+                                                    <span className="font-mono font-bold text-slate-800">{fmt(cf?.operating?.inventoryEffect)}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-600">التغير في الدفعات المقدمة وسلف الموظفين (1160 + 1170)</span>
+                                                    <span className="font-mono font-bold text-slate-800">{fmt(cf?.operating?.otherOperatingAssetsEffect)}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-slate-600">التغير في ذمم الموردين والالتزامات (2xxx)</span>
+                                                    <span className="font-mono font-bold text-emerald-700">+{fmt(cf?.operating?.liabilitiesEffect)}</span>
+                                                </div>
+                                                <div className="flex justify-between p-1.5 rounded bg-blue-50 border border-blue-200 font-extrabold text-blue-950">
+                                                    <span>صافي التدفق النقدي من الأنشطة التشغيلية (CFO)</span>
+                                                    <span className="font-mono">{fmt(cf?.operating?.netOperatingCash)} {currencySym}</span>
+                                                </div>
+                                            </div>
+
+                                            {/* Investing & Financing */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div className="p-2 rounded-lg border border-amber-200 bg-amber-50/40 space-y-1">
+                                                    <div className="font-extrabold text-amber-900">2. الأنشطة الاستثمارية (Investing)</div>
+                                                    <div className="flex justify-between text-[11px]">
+                                                        <span className="text-slate-600">اقتناء أصول ثابتة (1210):</span>
+                                                        <span className="font-mono font-black text-rose-800">{fmt(cf?.investing?.netInvestingCash)}</span>
+                                                    </div>
+                                                </div>
+                                                <div className="p-2 rounded-lg border border-purple-200 bg-purple-50/40 space-y-1">
+                                                    <div className="font-extrabold text-purple-900">3. الأنشطة التمويلية (Financing)</div>
+                                                    <div className="flex justify-between text-[11px]">
+                                                        <span className="text-slate-600">رأس المال والتمويل (3xxx):</span>
+                                                        <span className="font-mono font-black text-emerald-800">+{fmt(cf?.financing?.netFinancingCash)}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Net Reconciliation Footer */}
+                                            <div className="p-2.5 rounded-lg bg-emerald-700 text-white flex items-center justify-between font-black">
+                                                <div>
+                                                    <div className="text-xs">صافي التدفق النقدي (CFO + CFI + CFF)</div>
+                                                    <div className="text-[10px] text-emerald-100 font-normal">
+                                                        رصيد النقد والبنوك الدفتري (1110 + 112x): {fmt(cf?.closingCashAndBanks)} {currencySym} • الفارق: {fmt(cf?.variance)}
+                                                    </div>
+                                                </div>
+                                                <div className="text-sm font-mono">{fmt(cf?.netChangeInCash)} {currencySym}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Left: 6 Executive CFO Financial Ratios (5 cols) */}
+                                    <div className="lg:col-span-5 border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+                                        <div className="px-3 py-2 border-b border-slate-200 bg-indigo-50/70 flex items-center justify-between">
+                                            <h2 className="font-extrabold text-indigo-950">لوحة النسب المالية للرئيس التنفيذي (CFO Ratios)</h2>
+                                            <span className="text-[10px] font-bold text-indigo-700">مؤشرات قياسية</span>
+                                        </div>
+                                        <div className="p-3 grid grid-cols-2 gap-2 flex-1 content-start">
+                                            <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-emerald-800">نسبة السيولة الجارية (Current Ratio)</div>
+                                                <div className="text-lg font-black font-mono text-emerald-950">{fr?.currentRatio || 0}x</div>
+                                                <div className="text-[10px] text-emerald-700">المعيار الآمن ≥ 1.5x</div>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl border border-blue-200 bg-blue-50/50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-blue-800">العائد على الأصول (ROA)</div>
+                                                <div className="text-lg font-black font-mono text-blue-950">{fr?.roaPct || 0}%</div>
+                                                <div className="text-[10px] text-blue-700">كفاءة توظيف الأصول</div>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-indigo-800">العائد على حقوق الملكية (ROE)</div>
+                                                <div className="text-lg font-black font-mono text-indigo-950">{fr?.roePct || 0}%</div>
+                                                <div className="text-[10px] text-indigo-700">عائد استثمار الملاك</div>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl border border-teal-200 bg-teal-50/50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-teal-800">نسبة المديونية (Debt / Equity)</div>
+                                                <div className="text-lg font-black font-mono text-teal-950">{fr?.debtToEquityPct || 0}%</div>
+                                                <div className="text-[10px] text-teal-700">كلما قلّت زادت الملاءة</div>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-amber-800">متوسط التحصيل (DSO)</div>
+                                                <div className="text-lg font-black font-mono text-amber-950">{fr?.dsoDays || 0} يوم</div>
+                                                <div className="text-[10px] text-amber-700">دورة تحصيل ذمم العملاء</div>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-0.5">
+                                                <div className="text-[10px] font-bold text-slate-600">صافي رأس المال العامل</div>
+                                                <div className="text-sm font-black font-mono text-slate-950 mt-1">{fmt(fr?.workingCapital)} {currencySym}</div>
+                                                <div className="text-[10px] text-slate-500">هامش إجمالي {fr?.grossMarginPct || 0}% • صافي {fr?.netMarginPct || 0}%</div>
                                             </div>
                                         </div>
                                     </div>
