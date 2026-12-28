@@ -54,7 +54,10 @@ const ACTION_LABELS: Record<string, string> = {
     FISCAL_PERIOD_CLOSED: 'إقفال فترة محاسبية (OB52)',
     FISCAL_PERIOD_REOPENED: 'إعادة فتح فترة محاسبية',
     QM_DECISION_APPROVED: 'اعتماد قرار جودة (QM)',
-    PM_ORDER_COMPLETED: 'إغلاق صيانة وترحيل قيد (PM)'
+    PM_ORDER_COMPLETED: 'إغلاق صيانة وترحيل قيد (PM)',
+    PROJECT_CONTRACT_CREATE: 'تسجيل عقد توريد/مشروع (PS)',
+    PROJECT_CONTRACT_UPDATED: 'تحديث بيانات/حالة عقد (PS)',
+    PROJECT_MILESTONE_UPDATED: 'تحديث مرحلة/مستخلص عقد (PS)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {
@@ -70,6 +73,12 @@ const FIELD_ARABIC_LABELS: Record<string, string> = {
     totalCost: 'التكلفة الإجمالية',
     downtimeHours: 'ساعات التوقف',
     journalEntryNumber: 'رقم القيد المحاسبي',
+    milestoneStatus: 'حالة المرحلة',
+    milestoneActualCost: 'تكلفة المرحلة الفعلية',
+    progressPct: 'نسبة الإنجاز %',
+    collectedAmount: 'المحصّل الفعلي',
+    contractValue: 'قيمة العقد',
+    budgetedCost: 'التكلفة التقديرية',
     canViewCostsAndProfit: 'صلاحية: التكاليف والأرباح',
     canEditSales: 'صلاحية: تعديل الفواتير',
     canDeleteSales: 'صلاحية: حذف الفواتير',

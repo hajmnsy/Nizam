@@ -55,7 +55,8 @@ export async function GET(request: Request) {
             activeEmployeesCount,
             qcRows,
             pmOpenCount,
-            pmCostAgg
+            pmCostAgg,
+            psAgg
         ] = await Promise.all([
             prisma.sale.aggregate({
                 where: { branchId: { in: branchIds }, status: { not: 'QUOTATION' } },
@@ -82,7 +83,8 @@ export async function GET(request: Request) {
             prisma.employee.count({ where: { branchId: { in: branchIds }, isActive: true } }),
             prisma.qualityInspection.findMany({ where: { tenantId }, select: { decision: true } }),
             prisma.maintenanceOrder.count({ where: { tenantId, status: { in: ['SCHEDULED', 'IN_PROGRESS'] } } }),
-            prisma.maintenanceOrder.aggregate({ where: { tenantId, status: 'COMPLETED' }, _sum: { totalCost: true } })
+            prisma.maintenanceOrder.aggregate({ where: { tenantId, status: 'COMPLETED' }, _sum: { totalCost: true } }),
+            prisma.projectContract.aggregate({ where: { tenantId, status: 'ACTIVE' }, _count: { id: true }, _sum: { contractValue: true, collectedAmount: true } })
         ])
 
         await prisma.tenantApiKey.update({
@@ -124,7 +126,10 @@ export async function GET(request: Request) {
                 qualityPendingCount: qcRows.filter(q => q.decision === 'PENDING').length,
                 qualityPassRatePct,
                 maintenanceOpenCount: pmOpenCount,
-                maintenanceTotalCost: Math.round(pmCostAgg._sum.totalCost || 0)
+                maintenanceTotalCost: Math.round(pmCostAgg._sum.totalCost || 0),
+                activeContractsCount: psAgg._count.id || 0,
+                activeContractsValue: Math.round(psAgg._sum.contractValue || 0),
+                activeContractsCollected: Math.round(psAgg._sum.collectedAmount || 0)
             }
         })
     } catch (error) {

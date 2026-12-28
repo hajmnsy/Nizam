@@ -34,6 +34,7 @@ import {
     Scale,
     Plug,
     Wrench,
+    Briefcase,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -98,6 +99,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'راجع البضاعة', path: '/sales/returns', icon: RotateCcw, hideForWarehouse: true },
             { name: 'العملاء والحسابات', path: '/customers', icon: Users, hideForWarehouse: true },
             { name: 'الفرص البيعية (CRM)', path: '/crm', icon: Handshake, hideForWarehouse: true },
+            { name: 'العقود والمشاريع (PS)', path: '/projects', icon: Briefcase, hideForWarehouse: true },
             { name: 'أعمار الديون', path: '/aging', icon: Clock, hideForWarehouse: true }
         ]
     },
@@ -163,6 +165,7 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
     '/sales/returns/new': 'تسجيل مرتجع مبيعات',
     '/reports/movement': 'تقرير الحركة اليومية والخزنة',
     '/expenses/report': 'تقرير المنصرفات التفصيلي',
+    '/executive/boardroom': 'ملف مجلس الإدارة التنفيذي (A4)',
     '/pricing': 'الباقات والاشتراك'
 }
 

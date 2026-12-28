@@ -61,6 +61,7 @@ model Tenant {
   webhooks             TenantWebhook[]
   qualityInspections   QualityInspection[]
   maintenanceOrders    MaintenanceOrder[]
+  projectContracts     ProjectContract[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -525,9 +526,10 @@ model Customer {
   updatedAt   DateTime          @updatedAt
   branchId    Int               @default(1)
   branch      Branch            @relation(fields: [branchId], references: [id])
-  sales       Sale[]
-  deposits    CustomerDeposit[]
-  cheques     Cheque[]
+  sales            Sale[]
+  deposits         CustomerDeposit[]
+  cheques          Cheque[]
+  projectContracts ProjectContract[]
 
   @@index([branchId])
 }
@@ -712,6 +714,7 @@ model Branch {
   supplierRfqs             SupplierRfq[]
   qualityInspections       QualityInspection[]
   maintenanceOrders        MaintenanceOrder[]
+  projectContracts         ProjectContract[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -1650,4 +1653,61 @@ model MaintenanceOrder {
   @@unique([tenantId, orderNumber])
   @@index([tenantId, status, scheduledDate])
   @@index([assetId, status])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — SAP PS (PROJECT SYSTEMS & SUPPLY CONTRACTS COSTING)
+// ============================================================================
+
+model ProjectContract {
+  id              Int                @id @default(autoincrement())
+  tenantId        Int                @default(1)
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId        Int                @default(1)
+  branch          Branch             @relation(fields: [branchId], references: [id])
+  contractNumber  Int
+  code            String
+  title           String
+  customerId      Int?
+  customer        Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName    String
+  contractType    String             @default("SUPPLY") // SUPPLY | TENDER | TURNKEY
+  status          String             @default("ACTIVE") // DRAFT | ACTIVE | ON_HOLD | COMPLETED | CANCELLED
+  contractValue   Float              @default(0)
+  budgetedCost    Float              @default(0)
+  actualCost      Float              @default(0)
+  billedAmount    Float              @default(0)
+  collectedAmount Float              @default(0)
+  retentionPct    Float              @default(5)
+  progressPct     Float              @default(0)
+  startDate       DateTime           @default(now())
+  endDate         DateTime?
+  managerName     String?
+  notes           String?            @db.Text
+  createdById     Int?
+  createdByName   String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  milestones      ProjectMilestone[]
+
+  @@unique([tenantId, contractNumber])
+  @@index([tenantId, status])
+  @@index([branchId, status])
+}
+
+model ProjectMilestone {
+  id          Int             @id @default(autoincrement())
+  contractId  Int
+  contract    ProjectContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  title       String
+  weightPct   Float           @default(25)
+  amount      Float           @default(0)
+  actualCost  Float           @default(0)
+  dueDate     DateTime?
+  status      String          @default("PENDING") // PENDING | DELIVERED | BILLED | COLLECTED
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime        @default(now())
+
+  @@index([contractId, status])
 }

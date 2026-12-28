@@ -7,7 +7,7 @@ import { toPeriodKey } from '@/lib/accounting'
 
 export interface RadarAlertItem {
     id: string
-    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE' | 'QM' | 'PM'
+    module: 'CO-OM' | 'FI-AA' | 'FD32' | 'MRP' | 'TREASURY' | 'CRM' | 'RFQ' | 'WAREHOUSE' | 'QM' | 'PM' | 'PS'
     severity: 'CRITICAL' | 'WARNING' | 'INFO'
     title: string
     detail: string
@@ -38,7 +38,8 @@ export async function GET() {
             pendingDeliveries,
             pendingQcList,
             rejectedQcCount,
-            openMaintenanceList
+            openMaintenanceList,
+            activeContracts
         ] = await Promise.all([
             prisma.budgetItem.findMany({
                 where: { tenantId, periodKey, budgetType: 'EXPENSE' },
@@ -86,6 +87,10 @@ export async function GET() {
             prisma.maintenanceOrder.findMany({
                 where: { tenantId, status: { in: ['SCHEDULED', 'IN_PROGRESS'] } },
                 select: { id: true, orderNumber: true, assetName: true, title: true, scheduledDate: true, priority: true }
+            }),
+            prisma.projectContract.findMany({
+                where: { tenantId, status: 'ACTIVE' },
+                select: { id: true, contractNumber: true, title: true, budgetedCost: true, actualCost: true, endDate: true }
             })
         ])
 
@@ -280,6 +285,32 @@ export async function GET() {
                 detail: upcomingPm.slice(0, 2).map(m => `${m.assetName}: ${m.title}`).join(' • '),
                 href: '/operations?tab=PM',
                 count: upcomingPm.length
+            })
+        }
+
+        // 11. SAP PS Active Contracts Over-Budget or Approaching Deadline (14 days)
+        const fourteenDaysAhead = new Date(now.getTime() + 14 * 86400000)
+        const overBudgetContracts = activeContracts.filter(c => c.budgetedCost > 0 && c.actualCost > c.budgetedCost)
+        const dueSoonContracts = activeContracts.filter(c => c.endDate && new Date(c.endDate).getTime() <= fourteenDaysAhead.getTime())
+        if (overBudgetContracts.length > 0) {
+            alerts.push({
+                id: 'ps-overbudget',
+                module: 'PS',
+                severity: 'CRITICAL',
+                title: `${overBudgetContracts.length} عقود/مشاريع تجاوزت التكلفة التقديرية`,
+                detail: overBudgetContracts.slice(0, 2).map(c => `#PRJ-${String(c.contractNumber).padStart(4, '0')} — ${c.title}`).join(' • '),
+                href: '/projects',
+                count: overBudgetContracts.length
+            })
+        } else if (dueSoonContracts.length > 0) {
+            alerts.push({
+                id: 'ps-deadline',
+                module: 'PS',
+                severity: 'WARNING',
+                title: `${dueSoonContracts.length} عقود توريد تقترب من موعد التسليم النهائي`,
+                detail: dueSoonContracts.slice(0, 2).map(c => `#PRJ-${String(c.contractNumber).padStart(4, '0')} — ${c.title}`).join(' • '),
+                href: '/projects',
+                count: dueSoonContracts.length
             })
         }
 
