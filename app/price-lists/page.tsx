@@ -538,7 +538,7 @@ export default function PriceListsPage() {
                                                     <option value="">-- اختر الصنف --</option>
                                                     {(data?.products || []).map(p => (
                                                         <option key={p.id} value={p.id}>
-                                                            {p.name} ({p.price.toLocaleString()} {cur})
+                                                            {p.name}{p.branch?.name ? ` — ${p.branch.name}` : ''} ({p.price.toLocaleString()} {cur})
                                                         </option>
                                                     ))}
                                                 </select>
@@ -596,7 +596,12 @@ export default function PriceListsPage() {
                                                                 : 0
                                                         return (
                                                             <tr key={it.id} className="hover:bg-slate-50">
-                                                                <td className="p-2.5 font-black text-slate-900">{it.product.name}</td>
+                                                                <td className="p-2.5">
+                                                                    <div className="font-black text-slate-900">{it.product.name}</div>
+                                                                    {it.product.branch?.name && (
+                                                                        <div className="text-[10px] text-slate-500 font-bold">{it.product.branch.name}</div>
+                                                                    )}
+                                                                </td>
                                                                 <td className="p-2.5 text-center font-mono text-slate-500 line-through">
                                                                     {it.product.price.toLocaleString()} {cur}
                                                                 </td>

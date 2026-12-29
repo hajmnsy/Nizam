@@ -25,7 +25,15 @@ import {
     BookOpen,
     Users,
     Scale,
-    Sparkles
+    Sparkles,
+    Calculator,
+    PieChart,
+    Landmark,
+    FolderLock,
+    Tag,
+    ShieldAlert,
+    Bot,
+    Layers
 } from 'lucide-react'
 import { INDUSTRY_PRESETS, SAAS_PLANS } from '@/lib/tenant'
 import { MizanLogoMark, MizanWordmark } from './MizanLogo'
@@ -74,14 +82,173 @@ const INDUSTRY_ICONS: Record<string, any> = {
     GENERAL: Store
 }
 
+const ENTERPRISE_MODULES: Array<{
+    domain: 'FINANCE' | 'SALES' | 'SUPPLY' | 'GOVERNANCE'
+    icon: any
+    badge: string
+    color: string
+    title: string
+    desc: string
+}> = [
+    {
+        domain: 'FINANCE',
+        icon: BookOpen,
+        badge: 'FI / CO / IAS 7',
+        color: 'text-blue-700 bg-blue-50',
+        title: 'الأستاذ العام، التدفقات (IAS 7) والـ 6 نسب',
+        desc: 'شجرة 32 حساباً بقيد مزدوج آلي، ميزان مراجعة، قائمة دخل، مركز مالي، تدفقات نقدية IAS 7، و6 نسب CFO فورية.'
+    },
+    {
+        domain: 'FINANCE',
+        icon: Landmark,
+        badge: 'FI-AA / FI-BL',
+        color: 'text-indigo-700 bg-indigo-50',
+        title: 'الأصول الثابتة (AFAB) والتسوية البنكية',
+        desc: 'سجل الأصول والإهلاك الشهري التلقائي، ومطابقة كشوف البنوك الذكية مع ترحيل قيود الرسوم البنكية بضغطة زر.'
+    },
+    {
+        domain: 'FINANCE',
+        icon: Coins,
+        badge: 'CO-OM / Tax / Zakat',
+        color: 'text-amber-700 bg-amber-50',
+        title: 'الموازنات التقديرية، الضرائب والزكاة',
+        desc: 'مقارنة الموازنة بالفعل (CO-OM)، إقرار القيمة المضافة (15%/17%/5%) وحساب وعاء الزكاة الشرعية (2.5%) من الدفاتر.'
+    },
+    {
+        domain: 'FINANCE',
+        icon: Layers,
+        badge: 'Group Consolidation',
+        color: 'text-cyan-700 bg-cyan-50',
+        title: 'التوحيد المالي للفروع والشركات القابضة',
+        desc: 'توحيد لحظي لقوائم جميع الفروع أو الشركات التابعة مع التحويل الفوري بين العملة المحلية والدولار الأمريكي.'
+    },
+    {
+        domain: 'SALES',
+        icon: PieChart,
+        badge: 'SAP CO-PA / ABC',
+        color: 'text-emerald-700 bg-emerald-50',
+        title: 'تحليل الربحية الاستراتيجي وتصنيف ABC',
+        desc: 'تصنيف باريتو 80/20 للأصناف والعملاء، كشف الهوامش المنخفضة (<10%)، وصافي مساهمة كل فرع بعد المصاريف.'
+    },
+    {
+        domain: 'SALES',
+        icon: ShieldAlert,
+        badge: 'SAP FSCM / FD32',
+        color: 'text-rose-700 bg-rose-50',
+        title: 'التحصيل، الإنذارات (4 مستويات) وتجميد الائتمان',
+        desc: 'مكتب تحصيل بمطالبات واتساب مدمجة ببوابة العميل، وعود السداد، وتجميد ائتمان Credit Hold يُنفّذ آلياً في POS.'
+    },
+    {
+        domain: 'SALES',
+        icon: Tag,
+        badge: 'SD Pricing / CRM',
+        color: 'text-violet-700 bg-violet-50',
+        title: 'قوائم الأسعار التعاقدية وخط الفرص (CRM)',
+        desc: 'شرائح VIP والجملة والتجزئة وأسعار تعاقدية لكل صنف تُطبّق تلقائياً في نقطة البيع، مع متابعة الفرص البيعية.'
+    },
+    {
+        domain: 'SALES',
+        icon: Globe,
+        badge: 'Customer Portal + ZATCA',
+        color: 'text-sky-700 bg-sky-50',
+        title: 'بوابة العميل الذاتية وفوترة ZATCA QR',
+        desc: 'رابط مشفّر ليتابع عميلك فواتيره واستلاماته وكشف حسابه A4 بنفسه مع باركود ضريبي ZATCA TLV.'
+    },
+    {
+        domain: 'SUPPLY',
+        icon: Sparkles,
+        badge: 'SAP IBP Forecast',
+        color: 'text-indigo-700 bg-indigo-50',
+        title: 'التنبؤ بالسيولة (90 يوماً) وإعادة الطلب الذكي',
+        desc: 'منحنى السيولة بـ 3 سيناريوهات مع الكفاية النقدية (Runway) ورادار نفاد المخزون لإصدار RFQ تلقائي بضغطة زر.'
+    },
+    {
+        domain: 'SUPPLY',
+        icon: Scale,
+        badge: 'SAP Ariba Portal',
+        color: 'text-teal-700 bg-teal-50',
+        title: 'بوابة الموردين والمصانع والتسعير المباشر (RFQ)',
+        desc: 'بوابة ذاتية للمورد لمتابعة الودائع والوارد المستلم وتقديم عروض أسعاره إلكترونياً مباشرةً لمصفوفة المقارنة.'
+    },
+    {
+        domain: 'SUPPLY',
+        icon: Truck,
+        badge: 'PP / QM / PM / Fleet',
+        color: 'text-slate-700 bg-gray-100',
+        title: 'التصنيع (BOM)، الجودة (QM)، الصيانة والأسطول',
+        desc: 'أوامر إنتاج، شهادات فحص جودة، أوامر صيانة الأصول (قيد 5245)، وتتبع العربات والميزان والوارد والاسكراب.'
+    },
+    {
+        domain: 'SUPPLY',
+        icon: Building2,
+        badge: 'SAP PS Contracts',
+        color: 'text-orange-700 bg-orange-50',
+        title: 'عقود التوريد والمشاريع ومراحل WBS',
+        desc: 'متابعة عقود التوريد الكبرى، المستخلصات، ضمان حسن الأداء، ونسبة الإنجاز الفعلي مقابل الموازنة التقديرية.'
+    },
+    {
+        domain: 'GOVERNANCE',
+        icon: Users,
+        badge: 'SAP HCM Payroll',
+        color: 'text-teal-700 bg-teal-50',
+        title: 'الموارد البشرية والرواتب متعددة العملات',
+        desc: 'رواتب بالدولار بسعر أول الشهر، حضور وانصراف، إجازات، سلف مجدولة (GL-1170)، عهد، ونهاية الخدمة.'
+    },
+    {
+        domain: 'GOVERNANCE',
+        icon: Bot,
+        badge: 'CFO Copilot (Ctrl+J)',
+        color: 'text-purple-700 bg-purple-50',
+        title: 'المستشار المالي الذكي وملف مجلس الإدارة A4',
+        desc: 'مساعد تنفيذي لحظي يجيب بالعربية من الدفاتر الحية، وتقرير مجلس إدارة A4/PDF جاهز للطباعة خلال ثانية.'
+    },
+    {
+        domain: 'GOVERNANCE',
+        icon: ShieldCheck,
+        badge: 'RBAC / Audit / OB52',
+        color: 'text-rose-700 bg-rose-50',
+        title: 'الحوكمة، الصلاحيات، والتدقيق بفروقات قبل/بعد',
+        desc: '6 قوالب أدوار و14 صلاحية دقيقة، قفل فترات محاسبية OB52، وسجل تدقيق سيادي يوثّق كل تعديل.'
+    },
+    {
+        domain: 'GOVERNANCE',
+        icon: FolderLock,
+        badge: 'DMS + Radar + API v1',
+        color: 'text-emerald-700 bg-emerald-50',
+        title: 'أرشيف المستندات، الرادار الذكي، وREST API',
+        desc: 'تنبيهات انتهاء التراخيص والعقود، رادار مخاطر استباقي عبر 16 وحدة، وبوابة REST API v1 وWebhooks موقّعة.'
+    }
+]
+
 export default function SaasLandingPage() {
     const router = useRouter()
     const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY')
     const [demoLoading, setDemoLoading] = useState(false)
     const [previewIdx, setPreviewIdx] = useState(0)
+    const [moduleDomain, setModuleDomain] = useState<'ALL' | 'FINANCE' | 'SALES' | 'SUPPLY' | 'GOVERNANCE'>('ALL')
+
+    // Interactive ROI Calculator State
+    const [roiBranches, setRoiBranches] = useState(3)
+    const [roiUsers, setRoiUsers] = useState(15)
+    const [roiMonthlySalesK, setRoiMonthlySalesK] = useState(250) // in $1,000 USD
 
     const paidPlans = [SAAS_PLANS.BASIC, SAAS_PLANS.BUSINESS, SAAS_PLANS.ENTERPRISE]
     const activePreview = PREVIEW_PRESETS[previewIdx]
+
+    const filteredModules =
+        moduleDomain === 'ALL'
+            ? ENTERPRISE_MODULES
+            : ENTERPRISE_MODULES.filter(m => m.domain === moduleDomain)
+
+    // ROI Calculations (Conservative industry benchmarks)
+    const recommendedPlan =
+        roiBranches > 5 || roiUsers > 25 ? SAAS_PLANS.ENTERPRISE : roiBranches > 1 || roiUsers > 5 ? SAAS_PLANS.BUSINESS : SAAS_PLANS.BASIC
+    const mizanAnnualCost = recommendedPlan.annualUSD
+    const sapFirstYearCost = 95000 + roiUsers * 3200 + roiBranches * 12000
+    const odooAnnualCost = 4500 + roiUsers * 540 + roiBranches * 1800
+    const directSoftwareSavingsVsSap = Math.max(0, sapFirstYearCost - mizanAnnualCost)
+    const operationalRecoveryAnnual = Math.round(roiMonthlySalesK * 1000 * 12 * 0.015) // 1.5% recovered via AR Dunning + ABC margin + zero duplicate bank receipts
+    const totalFirstYearValue = directSoftwareSavingsVsSap + operationalRecoveryAnnual
 
     const handleInstantDemo = async () => {
         setDemoLoading(true)
@@ -113,10 +280,10 @@ export default function SaasLandingPage() {
                     </Link>
 
                     <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-600">
-                        <a href="#features" className="hover:text-blue-700 transition-colors">القدرات المؤسسية</a>
-                        <a href="#comparison" className="hover:text-blue-700 transition-colors">لماذا ميزان؟</a>
+                        <a href="#features" className="hover:text-blue-700 transition-colors">16 منظومة ERP</a>
+                        <a href="#roi" className="hover:text-blue-700 transition-colors">حاسبة الوفر (ROI)</a>
+                        <a href="#comparison" className="hover:text-blue-700 transition-colors">مقارنة SAP و Odoo</a>
                         <a href="#industries" className="hover:text-blue-700 transition-colors">القطاعات</a>
-                        <a href="#whitelabel" className="hover:text-blue-700 transition-colors">تخصيص الهوية</a>
                         <a href="#pricing" className="hover:text-blue-700 transition-colors">الباقات والأسعار</a>
                     </nav>
 
@@ -155,7 +322,7 @@ export default function SaasLandingPage() {
                         </h1>
 
                         <p className="text-slate-600 text-sm sm:text-[15px] leading-relaxed max-w-xl mx-auto lg:mx-0">
-                            قوة 12 منظومة ERP مؤسسية متكاملة (المحاسبة FI/CO، الأصول FI-AA، الموازنات CO-OM، الضرائب والزكاة، التصنيع PP، الجودة QM، الصيانة PM، العقود PS، الموارد البشرية HCM، الـ CRM والـ RFQ، والرادار الذكي + REST API) مبنية خصيصاً لواقع المصانع والتجارة العربية.
+                            قوة 16 منظومة ERP عالمية متكاملة (المحاسبة FI/CO وتدفقات IAS 7، الأصول FI-AA، التسوية FI-BL، الموازنات CO-OM، تحليل الربحية CO-PA، التنبؤ بالسيولة IBP، التحصيل FSCM، قوائم الأسعار SD، بوابة الموردين Ariba، التصنيع والجودة PP/QM/PM، العقود PS، الموارد البشرية HCM، والمستشار الذكي CFO) جاهزة بهويتك خلال 60 ثانية.
                         </p>
 
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
@@ -245,13 +412,13 @@ export default function SaasLandingPage() {
                                     </div>
                                     <div className="space-y-0.5 text-[10px] font-medium">
                                         {[
-                                            'لوحة القيادة BI / MRP',
-                                            'المحاسبة والقوائم FI/CO',
-                                            'التصنيع والإنتاج PP/BOM',
-                                            'الموارد البشرية HCM',
-                                            'مركز الاعتمادات FD32',
-                                            'المبيعات و ZATCA QR',
-                                            'العربات والوارد والإسكراب'
+                                            'التنبؤ والسيولة 90 يوماً (IBP)',
+                                            'تحليل الربحية وتصنيف ABC (CO-PA)',
+                                            'المحاسبة وتدفقات IAS 7',
+                                            'التحصيل والإنذارات (FSCM)',
+                                            'بوابة الموردين (SAP Ariba)',
+                                            'قوائم الأسعار (SD Pricing)',
+                                            'المستشار الذكي (CFO Ctrl+J)'
                                         ].map((item, idx) => (
                                             <div
                                                 key={item}
@@ -346,80 +513,47 @@ export default function SaasLandingPage() {
                 </div>
             </section>
 
-            {/* 8 Enterprise ERP Pillars */}
+            {/* 16 Enterprise ERP Modules Grid */}
             <section id="features" className="py-16 lg:py-20 bg-white">
-                <div className="container mx-auto max-w-7xl px-4 space-y-10">
+                <div className="container mx-auto max-w-7xl px-4 space-y-8">
                     <div className="text-center max-w-2xl mx-auto space-y-2">
-                        <span className="text-xs font-semibold text-blue-700">معمارية ERP مؤسسية شاملة (12 منظومة)</span>
+                        <span className="text-xs font-semibold text-blue-700">معمارية ERP عالمية مكتملة (16 منظومة مدمجة)</span>
                         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                            12 منظومة مترابطة تعمل كقلب مالي وتشغيلي واحد
+                            16 منظومة مترابطة تعمل كقلب مالي وتشغيلي واحد
                         </h2>
                         <p className="text-slate-500 text-sm">
-                            كل فاتورة بيع أو أمر إنتاج أو أمر صيانة أو عقد توريد يترحّل تلقائياً إلى دفتر الأستاذ العام، الضرائب، الرادار الذكي، وملف مجلس الإدارة A4.
+                            كل فاتورة بيع أو عرض سعر من بوابة المورد أو أمر إنتاج أو صيانة يترحّل لحظياً إلى الأستاذ العام، التدفقات النقدية IAS 7، التنبؤ IBP، والمستشار الذكي.
                         </p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {/* Domain Filter Pills */}
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                         {[
-                            {
-                                icon: BookOpen,
-                                badge: 'FI / CO / AA / Tax',
-                                color: 'text-blue-700 bg-blue-50',
-                                title: 'المحاسبة، الأصول، الموازنات والضرائب',
-                                desc: 'شجرة من 32 حساباً، قفل فترات (OB52)، إهلاك شهري (FI-AA)، موازنات (CO-OM)، وإقرار القيمة المضافة والزكاة.'
-                            },
-                            {
-                                icon: Users,
-                                badge: 'HCM',
-                                color: 'text-teal-700 bg-teal-50',
-                                title: 'الموارد البشرية والرواتب الشاملة',
-                                desc: 'رواتب بالدولار بسعر أول الشهر، حضور وانصراف، إجازات، سلف مجدولة (GL-1170)، عهد، نهاية الخدمة، وقسيمة A4.'
-                            },
-                            {
-                                icon: Scale,
-                                badge: 'GRC / RBAC / FD32',
-                                color: 'text-rose-700 bg-rose-50',
-                                title: 'حوكمة الصلاحيات، التدقيق، والائتمان',
-                                desc: '6 قوالب أدوار و14 صلاحية دقيقة (RBAC)، سجل تدقيق سيادي بفروقات قبل/بعد، وسقوف ائتمان FD32.'
-                            },
-                            {
-                                icon: BarChart3,
-                                badge: 'BI / Boardroom A4',
-                                color: 'text-amber-700 bg-amber-50',
-                                title: 'ملف مجلس الإدارة وتخطيط المخزون',
-                                desc: 'تقرير مجلس إدارة تنفيذي A4/PDF بضغطة زر، توقعات سيولة 30 يوماً، تخطيط نواقص MRP، وتحليل ABC.'
-                            },
-                            {
-                                icon: Truck,
-                                badge: 'PP / QM / PM',
-                                color: 'text-slate-700 bg-gray-100',
-                                title: 'التصنيع، فحص الجودة، وصيانة المصنع',
-                                desc: 'قوائم مواد BOM وأوامر إنتاج، شهادات جودة QM، وأوامر صيانة الأصول بترحيل آلي لحساب 5245.'
-                            },
-                            {
-                                icon: Building2,
-                                badge: 'PS / CRM / RFQ',
-                                color: 'text-indigo-700 bg-indigo-50',
-                                title: 'العقود والمشاريع، المبيعات وعروض الموردين',
-                                desc: 'إدارة عقود التوريد ومراحل WBS وضمان حسن الأداء، خط فرص CRM، ومقارنة عروض أسعار الموردين RFQ.'
-                            },
-                            {
-                                icon: ShieldCheck,
-                                badge: 'Radar + REST API',
-                                color: 'text-emerald-700 bg-emerald-50',
-                                title: 'الرادار الذكي (11 منظومة) و Webhooks',
-                                desc: 'جرس تنبيهات استباقي للمخاطر، بوابة REST API v1 للربط مع Power BI، و Webhooks موقّعة بـ HMAC-SHA256.'
-                            },
-                            {
-                                icon: Palette,
-                                badge: 'ZATCA + Portal',
-                                color: 'text-violet-700 bg-violet-50',
-                                title: 'ZATCA QR، بوابة العميل، وهوية كاملة',
-                                desc: 'فوترة إلكترونية ZATCA TLV، رابط بوابة عميل ذاتية عبر واتساب، تعدد عملات، وهويتك وشعارك الكامل.'
-                            }
-                        ].map((f, i) => (
+                            { id: 'ALL', label: 'الكل (16 منظومة)' },
+                            { id: 'FINANCE', label: 'المالية والمحاسبة (FI/CO/IAS 7)' },
+                            { id: 'SALES', label: 'المبيعات والتحصيل (SD/CO-PA/FSCM)' },
+                            { id: 'SUPPLY', label: 'الإمداد والتنبؤ والتصنيع (IBP/Ariba/PP)' },
+                            { id: 'GOVERNANCE', label: 'الموارد البشرية والقيادة والحوكمة' }
+                        ].map(tab => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setModuleDomain(tab.id as any)}
+                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                                    moduleDomain === tab.id
+                                        ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                                        : 'bg-white text-slate-600 border-gray-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {filteredModules.map((f, i) => (
                             <div
-                                key={i}
+                                key={f.badge + i}
                                 className="bg-white hover:border-blue-300 border border-gray-200/90 rounded-xl p-5 space-y-3 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.08)]"
                             >
                                 <div className="flex items-center justify-between">
@@ -438,16 +572,146 @@ export default function SaasLandingPage() {
                 </div>
             </section>
 
-            {/* Executive Comparison: Mizan ERP vs Legacy Heavy ERPs */}
-            <section id="comparison" className="py-14 bg-[#f6f8fa] border-t border-gray-200/80">
+            {/* Interactive Enterprise ROI & Cost-Savings Calculator */}
+            <section id="roi" className="py-14 bg-[#f6f8fa] border-t border-gray-200/80">
+                <div className="container mx-auto max-w-6xl px-4 space-y-8">
+                    <div className="text-center max-w-2xl mx-auto space-y-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                            <Calculator size={14} />
+                            <span>حاسبة عائد الاستثمار والوفر السنوي (ROI Calculator)</span>
+                        </span>
+                        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                            احسب كم ستوفّر شركتك مع ميزان ERP
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-500">
+                            حرّك المؤشرات وفق حجم شركتك لمقارنة التكلفة الحقيقية بين ميزان وSAP S/4HANA وOdoo خلال السنة الأولى.
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Controls Panel */}
+                        <div className="lg:col-span-5 bg-white border border-gray-200 rounded-xl p-5 space-y-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                            <div className="space-y-2">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-slate-700">عدد الفروع والمستودعات</span>
+                                    <span className="font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{roiBranches} فروع</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={1}
+                                    max={20}
+                                    value={roiBranches}
+                                    onChange={e => setRoiBranches(parseInt(e.target.value, 10))}
+                                    className="w-full accent-blue-700 cursor-pointer"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-slate-700">عدد المستخدمين النشطين</span>
+                                    <span className="font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{roiUsers} مستخدم</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={3}
+                                    max={100}
+                                    value={roiUsers}
+                                    onChange={e => setRoiUsers(parseInt(e.target.value, 10))}
+                                    className="w-full accent-blue-700 cursor-pointer"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-slate-700">متوسط المبيعات الشهرية</span>
+                                    <span className="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded" dir="ltr">
+                                        ${(roiMonthlySalesK * 1000).toLocaleString()} / mo
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={50}
+                                    max={2000}
+                                    step={50}
+                                    value={roiMonthlySalesK}
+                                    onChange={e => setRoiMonthlySalesK(parseInt(e.target.value, 10))}
+                                    className="w-full accent-emerald-600 cursor-pointer"
+                                />
+                            </div>
+
+                            <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
+                                <span className="text-slate-500 font-medium">الباقة المقترحة لشركتك:</span>
+                                <span className="font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg">
+                                    {recommendedPlan.nameAr} (${mizanAnnualCost.toLocaleString()} / سنوياً)
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Live ROI Results Panel */}
+                        <div className="lg:col-span-7 bg-white border border-gray-200 rounded-xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="rounded-xl p-3.5 bg-blue-50/80 border-2 border-blue-600">
+                                    <div className="text-[11px] font-bold text-blue-900">ميزان ERP (السنة الأولى)</div>
+                                    <div className="text-xl font-black font-mono text-blue-800 mt-1" dir="ltr">
+                                        ${mizanAnnualCost.toLocaleString()}
+                                    </div>
+                                    <div className="text-[10px] font-bold text-blue-700 mt-0.5">شامل الـ 16 منظومة والتشغيل</div>
+                                </div>
+
+                                <div className="rounded-xl p-3.5 bg-slate-50 border border-gray-200">
+                                    <div className="text-[11px] font-bold text-slate-600">Odoo Enterprise (تقديري)</div>
+                                    <div className="text-xl font-black font-mono text-slate-800 mt-1" dir="ltr">
+                                        ${odooAnnualCost.toLocaleString()}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 mt-0.5">تراخيص + استضافة + تخصيص</div>
+                                </div>
+
+                                <div className="rounded-xl p-3.5 bg-rose-50/60 border border-rose-200">
+                                    <div className="text-[11px] font-bold text-rose-800">SAP S/4HANA (تقديري)</div>
+                                    <div className="text-xl font-black font-mono text-rose-900 mt-1" dir="ltr">
+                                        ${sapFirstYearCost.toLocaleString()}+
+                                    </div>
+                                    <div className="text-[10px] text-rose-700 mt-0.5">تراخيص + تنفيذ واستشارات</div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl p-4 bg-emerald-50/80 border border-emerald-300 flex flex-wrap items-center justify-between gap-3">
+                                <div className="space-y-1">
+                                    <div className="text-xs font-bold text-emerald-900">
+                                        إجمالي الوفر والعائد التشغيلي المتوقع في السنة الأولى
+                                    </div>
+                                    <div className="flex flex-wrap items-baseline gap-3">
+                                        <span className="text-2xl sm:text-3xl font-black font-mono text-emerald-800" dir="ltr">
+                                            ${totalFirstYearValue.toLocaleString()}
+                                        </span>
+                                        <span className="text-[11px] font-bold text-emerald-700">
+                                            (وفر برمجيات ${directSoftwareSavingsVsSap.toLocaleString()} + تحصيل ومنع تسرب ~${operationalRecoveryAnnual.toLocaleString()})
+                                        </span>
+                                    </div>
+                                </div>
+                                <Link
+                                    href={`/register?plan=${recommendedPlan.key}`}
+                                    className="px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+                                >
+                                    <span>ابدأ التوفير الآن (14 يوماً مجاناً)</span>
+                                    <ArrowLeft size={14} />
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Executive 3-Way Comparison: Mizan ERP vs SAP S/4HANA vs Odoo */}
+            <section id="comparison" className="py-14 bg-white border-t border-gray-200/80">
                 <div className="container mx-auto max-w-6xl px-4 space-y-8">
                     <div className="text-center max-w-2xl mx-auto space-y-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
                             <Sparkles size={13} />
-                            <span>قيمة مؤسسية بدون تعقيد أو استشارات بملايين</span>
+                            <span>قيمة مؤسسية شفافة بدون استشارات بملايين</span>
                         </span>
                         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                            لماذا تختار الشركات ميزان ERP؟
+                            مقارنة شفافة: ميزان ERP مقابل SAP S/4HANA و Odoo
                         </h2>
                     </div>
 
@@ -456,48 +720,67 @@ export default function SaasLandingPage() {
                             <table className="w-full text-right text-xs">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-gray-200 text-slate-700 font-bold">
-                                        <th className="p-3.5 w-[26%]">المعيار التشغيلي والمالي</th>
-                                        <th className="p-3.5 w-[37%] bg-blue-50/70 text-blue-900 border-x border-blue-100">ميزان (Mizan ERP)</th>
-                                        <th className="p-3.5 w-[37%] text-slate-500">الأنظمة المؤسسية التقليدية</th>
+                                        <th className="p-3.5 w-[22%]">المعيار التشغيلي والمالي</th>
+                                        <th className="p-3.5 w-[30%] bg-blue-50/80 text-blue-950 border-x border-blue-200">ميزان (Mizan ERP)</th>
+                                        <th className="p-3.5 w-[24%] text-slate-600 border-l border-gray-200">SAP S/4HANA</th>
+                                        <th className="p-3.5 w-[24%] text-slate-600">Odoo Enterprise</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100 text-slate-700">
                                     {[
                                         {
                                             label: 'زمن التشغيل والانطلاق',
-                                            mizan: '60 ثانية — تجهيز آلي لشجرة الحسابات (32 حساباً) و12 منظومة ERP جاهزة فوراً',
-                                            legacy: '6 إلى 18 شهراً مع فرق تنفيذ واستشارات مطوّلة'
+                                            mizan: '60 ثانية — 16 منظومة و32 حساباً جاهزة تلقائياً',
+                                            sap: '6 إلى 18 شهراً بفرق استشاريين',
+                                            odoo: '2 إلى 6 أشهر مع شركاء تخصيص'
                                         },
                                         {
-                                            label: 'تكلفة الترخيص والتنفيذ',
-                                            mizan: 'اشتراك سحابي شفاف يبدأ من 29 دولاراً شهرياً بدون رسوم خفية',
-                                            legacy: 'تراخيص وتنفيذ وصيانة سنوية بمئات الآلاف أو الملايين'
+                                            label: 'التكلفة السنوية والتنفيذ',
+                                            mizan: 'تبدأ من 29 دولاراً شهرياً بدون رسوم تنفيذ',
+                                            sap: 'مئات الآلاف إلى ملايين الدولارات',
+                                            odoo: 'تسعير لكل مستخدم + تخصيص مدفوع'
                                         },
                                         {
-                                            label: 'واقع السوق المحلي والبنوك',
-                                            mizan: 'بنكك وفوري، البيع الآجل المتحرك، العربات والميزان والإسكراب جاهزة مسبقاً',
-                                            legacy: 'تتطلب برمجة وتخصيصاً خارجياً مكلفاً لكل تفصيلة محلية'
+                                            label: 'التدفقات IAS 7 والتوحيد المالي',
+                                            mizan: 'مدمجة بالكامل + 6 نسب CFO + ملف مجلس إدارة A4',
+                                            sap: 'متوفرة عبر وحدات Group Reporting منفصلة',
+                                            odoo: 'تحتاج إضافات خارجية لتوحيد العملات'
                                         },
                                         {
-                                            label: 'سرعة الاستخدام اليومي',
-                                            mizan: 'واجهات مبسطة بدون تمرير (Zero-Scroll) يتقنها الموظف في أول يوم',
-                                            legacy: 'شاشات معقدة تتطلب دورات تدريبية طويلة لكل مستخدم'
+                                            label: 'بوابات العملاء والموردين (Ariba)',
+                                            mizan: 'بوابة عميل + بوابة مورد مع تسعير RFQ مباشر مجاناً',
+                                            sap: 'اشتراك SAP Ariba مستقل ومكلف جداً',
+                                            odoo: 'بوابة أساسية بدون مقارنة تسعير متقدمة'
                                         },
                                         {
-                                            label: 'الضبط المالي والرقابة',
-                                            mizan: 'قيد مزدوج، قفل فترات OB52، سقوف ائتمان FD32، وتوقعات سيولة BI',
-                                            legacy: 'متوفرة لكنها مجزأة كوحدات إضافية بتكاليف منفصلة'
+                                            label: 'التنبؤ IBP والربحية CO-PA والتحصيل',
+                                            mizan: 'تنبؤ سيولة 90 يوماً + باريتو ABC + إنذارات واتساب',
+                                            sap: 'وحدات IBP وCO-PA وFSCM بتراخيص إضافية',
+                                            odoo: 'تقارير أساسية تحتاج تطوير BI خارجي'
+                                        },
+                                        {
+                                            label: 'واقع السوق العربي والبنوك',
+                                            mizan: 'بنكك/فوري، الآجل المتحرك، العربات والاسكراب، ZATCA',
+                                            sap: 'تخصيص ABAP مكلف لكل متطلب محلي',
+                                            odoo: 'تحتاج وحدات طرف ثالث وصيانة دورية'
+                                        },
+                                        {
+                                            label: 'المستشار الذكي وسهولة الاستخدام',
+                                            mizan: 'مساعد CFO لحظي (Ctrl+J) وواجهات عربية بدون تمرير',
+                                            sap: 'شاشات معقدة تحتاج تدريباً طويلاً',
+                                            odoo: 'متوسط التعقيد للمستخدمين غير التقنيين'
                                         }
                                     ].map((row, idx) => (
                                         <tr key={idx} className="hover:bg-slate-50/50">
                                             <td className="p-3.5 font-bold text-slate-900">{row.label}</td>
-                                            <td className="p-3.5 bg-blue-50/25 border-x border-blue-100/70 font-semibold text-slate-900">
+                                            <td className="p-3.5 bg-blue-50/30 border-x border-blue-100 font-semibold text-slate-900">
                                                 <span className="inline-flex items-start gap-2">
                                                     <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
                                                     <span>{row.mizan}</span>
                                                 </span>
                                             </td>
-                                            <td className="p-3.5 text-slate-500">{row.legacy}</td>
+                                            <td className="p-3.5 text-slate-500 border-l border-gray-100">{row.sap}</td>
+                                            <td className="p-3.5 text-slate-500">{row.odoo}</td>
                                         </tr>
                                     ))}
                                 </tbody>
