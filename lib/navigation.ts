@@ -42,6 +42,7 @@ import {
     PieChart,
     Tag,
     Upload,
+    Coins,
     type LucideIcon
 } from 'lucide-react'
 import type { TenantModules } from '@/lib/tenant'
@@ -125,6 +126,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'تقفيل الوردية اليومي', path: '/shifts', icon: Calculator, hideForWarehouse: true },
             { name: 'الموارد البشرية والرواتب', path: '/employees', icon: UserCog, moduleKey: 'payroll', hideForWarehouse: true },
             { name: 'المحاسبة والقوائم المالية', path: '/accounting', icon: BookOpen, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
+            { name: 'إعادة تقييم العملات (IAS 21)', path: '/fx-valuation', icon: Coins, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'الأصول الثابتة والإهلاك (FI-AA)', path: '/assets', icon: Landmark, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'الموازنات والانحرافات (CO-OM)', path: '/budgets', icon: Target, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'الضرائب والقيمة المضافة والزكاة', path: '/tax', icon: ReceiptText, moduleKey: 'accounting', requiresExecutiveAudit: true, hideForWarehouse: true },

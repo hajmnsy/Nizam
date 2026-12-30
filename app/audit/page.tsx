@@ -71,7 +71,9 @@ const ACTION_LABELS: Record<string, string> = {
     SD_PRICE_LIST_ASSIGNED: 'ربط عميل بقائمة أسعار (SD)',
     DATA_BULK_IMPORTED: 'استيراد بيانات جماعي (Excel/CSV)',
     FISCAL_YEAR_CLOSED: 'إقفال السنة المالية وترحيل الأرباح (FAGLGVTR)',
-    FISCAL_YEAR_CLOSE_REVERSED: 'عكس إقفال السنة المالية (FAGLGVTR)'
+    FISCAL_YEAR_CLOSE_REVERSED: 'عكس إقفال السنة المالية (FAGLGVTR)',
+    FX_REVALUATION_POSTED: 'ترحيل قيد إعادة تقييم عملات (IAS 21)',
+    FX_REVALUATION_REVERSED: 'عكس قيد إعادة تقييم عملات (IAS 21)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {

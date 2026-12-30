@@ -204,6 +204,7 @@ export interface CreateJournalEntryInput {
         | 'BANK_RECONCILIATION'
         | 'OPENING_BALANCE'
         | 'YEAR_END_CLOSE'
+        | 'FX_REVALUATION'
         | 'REVERSAL'
     sourceId?: number | null
     sourceRef?: string | null

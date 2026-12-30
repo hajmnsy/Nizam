@@ -48,6 +48,7 @@ const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     MANUAL: { label: 'قيد يدوي', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
     OPENING_BALANCE: { label: 'قيد افتتاحي', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
     YEAR_END_CLOSE: { label: 'إقفال سنوي (FAGLGVTR)', badge: 'bg-purple-100 text-purple-900 border-purple-300' },
+    FX_REVALUATION: { label: 'إعادة تقييم عملات (IAS 21)', badge: 'bg-cyan-100 text-cyan-900 border-cyan-300' },
     REVERSAL: { label: 'قيد عكسي', badge: 'bg-rose-100 text-rose-900 border-rose-300' }
 }
 
