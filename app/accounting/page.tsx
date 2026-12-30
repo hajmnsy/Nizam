@@ -47,6 +47,7 @@ const SOURCE_LABELS: Record<string, { label: string; badge: string }> = {
     BANK_RECONCILIATION: { label: 'تسوية بنكية (FI-BL)', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
     MANUAL: { label: 'قيد يدوي', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
     OPENING_BALANCE: { label: 'قيد افتتاحي', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
+    YEAR_END_CLOSE: { label: 'إقفال سنوي (FAGLGVTR)', badge: 'bg-purple-100 text-purple-900 border-purple-300' },
     REVERSAL: { label: 'قيد عكسي', badge: 'bg-rose-100 text-rose-900 border-rose-300' }
 }
 
@@ -87,6 +88,13 @@ export default function MizanAccountingCenterPage() {
     })
     const [accounts, setAccounts] = useState<any[]>([])
     const [periods, setPeriods] = useState<any[]>([])
+
+    // SAP FI Year-End Closing (FAGLGVTR) State
+    const [closingYear, setClosingYear] = useState<number>(new Date().getFullYear())
+    const [yearEndData, setYearEndData] = useState<any | null>(null)
+    const [yearEndLoading, setYearEndLoading] = useState(false)
+    const [yearEndBusy, setYearEndBusy] = useState(false)
+    const [lockAllOnClose, setLockAllOnClose] = useState(true)
 
     const [ledgerModal, setLedgerModal] = useState<{ open: boolean; loading: boolean; data: any | null }>({
         open: false,
@@ -186,6 +194,99 @@ export default function MizanAccountingCenterPage() {
         loadAll()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [branchId, periodKey, sourceTypeFilter])
+
+    const loadYearEnd = async (yr = closingYear) => {
+        setYearEndLoading(true)
+        try {
+            const res = await fetch(`/api/accounting/year-end?year=${yr}`, { cache: 'no-store' })
+            if (res.ok) setYearEndData(await res.json())
+        } catch (err) {
+            console.error('Failed to load year-end preview:', err)
+        } finally {
+            setYearEndLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        if (activeTab === 'PERIODS') {
+            loadYearEnd(closingYear)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTab, closingYear])
+
+    const handleRunYearEndClose = async () => {
+        if (!isAdmin || !yearEndData) return
+        if (
+            !confirm(
+                `تأكيد إقفال السنة المالية ${closingYear} (SAP FAGLGVTR)؟\nسيتم تصفير ${yearEndData.summary?.accountsToCloseCount || 0} حسابات إيرادات ومصروفات وترحيل صافي النتيجة (${fmt(yearEndData.summary?.netIncome)} ${currencySym}) إلى الأرباح المحتجزة (3200).`
+            )
+        ) {
+            return
+        }
+        setYearEndBusy(true)
+        try {
+            const res = await fetch('/api/accounting/year-end', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ year: closingYear, lockAllPeriods: lockAllOnClose })
+            })
+            const data = await res.json()
+            if (res.ok) {
+                alert(`تم إقفال السنة المالية ${closingYear} بنجاح بالقيد #JV-${String(data.entry?.entryNumber || 0).padStart(5, '0')} وترحيل الأرباح إلى (3200)!`)
+                await Promise.all([loadAll(), loadYearEnd(closingYear)])
+            } else {
+                alert(data.error || 'فشل إقفال السنة المالية')
+            }
+        } finally {
+            setYearEndBusy(false)
+        }
+    }
+
+    const handleReverseYearEndClose = async () => {
+        if (!isAdmin) return
+        if (!confirm(`هل تريد عكس قيد الإقفال السنوي للسنة ${closingYear} وإعادة فتح فتراتها للمراجعة؟`)) return
+        setYearEndBusy(true)
+        try {
+            const res = await fetch(`/api/accounting/year-end?year=${closingYear}`, { method: 'DELETE' })
+            const data = await res.json()
+            if (res.ok) {
+                alert(`تم عكس قيد الإقفال السنوي #JV-${String(data.reversedEntryNumber || 0).padStart(5, '0')} وإعادة فتح السنة للمراجعة بنجاح.`)
+                await Promise.all([loadAll(), loadYearEnd(closingYear)])
+            } else {
+                alert(data.error || 'فشل عكس الإقفال السنوي')
+            }
+        } finally {
+            setYearEndBusy(false)
+        }
+    }
+
+    const handleExportAuditorPack = () => {
+        if (!reports) return
+        const p = reports.incomeStatement || {}
+        const b = reports.balanceSheet || {}
+        const cfData = reports.cashFlowStatement || {}
+        const frData = reports.financialRatios || {}
+        const rows: Array<Array<string | number>> = [
+            ['=== حزمة المراجع الخارجي الشاملة (Mizan ERP Auditor Pack) ===', companyName, `الفترة: ${periodKey}`, `الحالة: ${reports.tbTotals?.isBalanced ? 'متوازن 100%' : 'مراجعة'}`],
+            ['', '', '', ''],
+            ['[1] ميزان المراجعة', 'الرمز', 'إجمالي مدين', 'إجمالي دائن / الرصيد'],
+            ...(reports.trialBalance || []).map((r: any) => [r.name, r.code, r.totalDebit, `${r.totalCredit} (صافي: ${r.netBalance})`]),
+            ['', '', '', ''],
+            ['[2] قائمة الدخل (P&L)', 'صافي الإيرادات', p.netRevenue || 0, `مجمل الربح: ${p.grossProfit || 0}`],
+            ['[2] قائمة الدخل (P&L)', 'تكلفة المبيعات (COGS)', p.totalCOGS || 0, `صافي الربح: ${p.netIncome || 0} (${p.netMarginPct || 0}%)`],
+            ['', '', '', ''],
+            ['[3] المركز المالي (Balance Sheet)', 'إجمالي الأصول', b.totalAssets || 0, `الالتزامات: ${b.totalLiabilities || 0}`],
+            ['[3] المركز المالي (Balance Sheet)', 'حقوق الملكية + أرباح الفترة', b.totalEquityWithEarnings || 0, `إجمالي الخصوم وحقوق الملكية: ${b.totalLiabilitiesAndEquity || 0}`],
+            ['', '', '', ''],
+            ['[4] التدفقات النقدية (IAS 7)', 'التشغيلي (CFO)', cfData.operating?.netOperatingCash || 0, `الاستثماري (CFI): ${cfData.investing?.netInvestingCash || 0}`],
+            ['[4] التدفقات النقدية (IAS 7)', 'التمويلي (CFF)', cfData.financing?.netFinancingCash || 0, `النقد والبنوك الختامي: ${cfData.closingCashAndBanks || 0}`],
+            ['[5] النسب المالية (CFO)', `التداول: ${frData.currentRatio || 0}x`, `ROA: ${frData.roaPct || 0}%`, `ROE: ${frData.roePct || 0}% | DSO: ${frData.dsoDays || 0}d`],
+            ['', '', '', ''],
+            ['[6] سجل القيود اليومية المعتمدة', 'التاريخ', 'البيان', 'القيمة المتوازنة'],
+            ...journalsData.entries.map((j: any) => [`#JV-${String(j.entryNumber).padStart(5, '0')}`, new Date(j.entryDate).toLocaleDateString('en-GB'), j.description, j.totalDebit])
+        ]
+        downloadExcelCsv(`حزمة-المراجع-الخارجي-${closingYear}-${periodKey}.csv`, ['القسم / المرجع', 'الحساب / البيان', 'القيمة 1', 'القيمة 2 / ملاحظات'], rows)
+    }
 
     const handleSyncHistorical = async () => {
         if (!isAdmin) return
@@ -491,7 +592,7 @@ export default function MizanAccountingCenterPage() {
         { id: 'JOURNALS', label: `دفتر اليومية (${journalsData.totalCount})`, icon: BookOpen },
         { id: 'COST_CENTERS', label: 'مراكز التكلفة', icon: Building2 },
         { id: 'ACCOUNTS', label: `الشجرة (${accounts.length})`, icon: Layers },
-        { id: 'PERIODS', label: `الفترات (${closedPeriodsCount} مقفلة)`, icon: Lock }
+        { id: 'PERIODS', label: `الفترات وإقفال السنة (${closedPeriodsCount})`, icon: Lock }
     ]
 
     return (
@@ -1156,64 +1257,219 @@ export default function MizanAccountingCenterPage() {
                                 </div>
                             )}
 
-                            {/* TAB 6: FISCAL PERIODS (OB52) */}
+                            {/* TAB 6: FISCAL PERIODS (OB52) + YEAR-END CLOSING (FAGLGVTR) & AUDITOR PACK */}
                             {activeTab === 'PERIODS' && (
-                                <div className="flex-1 min-h-0 overflow-auto">
-                                    <table className="w-full text-right border-collapse text-[11.5px]">
-                                        <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10.5px] text-slate-700 font-extrabold">
-                                            <tr>
-                                                <th className="py-1.5 px-2.5">الفترة</th>
-                                                <th className="py-1.5 px-2.5">الشهر</th>
-                                                <th className="py-1.5 px-2.5 text-center">عدد القيود</th>
-                                                <th className="py-1.5 px-2.5 text-left">حجم الحركة</th>
-                                                <th className="py-1.5 px-2.5 text-center">الحالة</th>
-                                                <th className="py-1.5 px-2.5">آخر تحديث</th>
-                                                <th className="py-1.5 px-2.5 text-center">إجراء المدير</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {periods.map(p => {
-                                                const isClosed = p.status === 'CLOSED'
-                                                return (
-                                                    <tr key={p.periodKey} className="hover:bg-slate-50">
-                                                        <td className="py-2 px-2.5 font-mono font-bold text-slate-800">{p.periodKey}</td>
-                                                        <td className="py-2 px-2.5 font-extrabold text-slate-900">{p.label}</td>
-                                                        <td className="py-2 px-2.5 text-center font-mono font-bold">{p.entriesCount}</td>
-                                                        <td className="py-2 px-2.5 text-left font-mono font-bold text-slate-800">{fmt(p.totalVolume)} {currencySym}</td>
-                                                        <td className="py-2 px-2.5 text-center">
-                                                            {isClosed ? (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] font-bold">
-                                                                    <Lock size={10} /> مقفلة
-                                                                </span>
-                                                            ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold">
-                                                                    <Unlock size={10} /> مفتوحة
-                                                                </span>
+                                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 overflow-hidden">
+                                    {/* Right: Monthly OB52 Period Locks */}
+                                    <div className="lg:col-span-5 border border-slate-200 rounded-lg overflow-hidden flex flex-col min-h-0 bg-white">
+                                        <div className="shrink-0 px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                            <span className="text-[11.5px] font-extrabold text-slate-900 flex items-center gap-1.5">
+                                                <Lock size={13} className="text-rose-700" />
+                                                <span>إقفال الفترات الشهرية (OB52)</span>
+                                            </span>
+                                            <span className="text-[10px] font-mono text-slate-500">{periods.length} فترة</span>
+                                        </div>
+                                        <div className="flex-1 min-h-0 overflow-auto">
+                                            <table className="w-full text-right border-collapse text-[11px]">
+                                                <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10px] text-slate-700 font-extrabold">
+                                                    <tr>
+                                                        <th className="py-1.5 px-2">الفترة</th>
+                                                        <th className="py-1.5 px-2 text-center">القيود</th>
+                                                        <th className="py-1.5 px-2 text-center">الحالة</th>
+                                                        <th className="py-1.5 px-2 text-center">إجراء</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {periods.map(p => {
+                                                        const isClosed = p.status === 'CLOSED'
+                                                        return (
+                                                            <tr key={p.periodKey} className="hover:bg-slate-50">
+                                                                <td className="py-2 px-2">
+                                                                    <div className="font-extrabold text-slate-900">{p.label}</div>
+                                                                    <div className="text-[10px] font-mono text-slate-500">{p.periodKey} • {fmt(p.totalVolume)}</div>
+                                                                </td>
+                                                                <td className="py-2 px-2 text-center font-mono font-bold">{p.entriesCount}</td>
+                                                                <td className="py-2 px-2 text-center">
+                                                                    {isClosed ? (
+                                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
+                                                                            <Lock size={9} /> مقفلة
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                                                            <Unlock size={9} /> مفتوحة
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                                <td className="py-2 px-2 text-center">
+                                                                    {isAdmin && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleTogglePeriod(p)}
+                                                                            className={`h-6 px-2 rounded text-[10px] font-bold inline-flex items-center gap-1 border ${
+                                                                                isClosed
+                                                                                    ? 'bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border-emerald-300'
+                                                                                    : 'bg-rose-50 hover:bg-rose-600 text-rose-800 hover:text-white border-rose-300'
+                                                                            }`}
+                                                                        >
+                                                                            {isClosed ? 'فتح' : 'إقفال'}
+                                                                        </button>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        )
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    {/* Left: SAP FI Year-End Closing Wizard (FAGLGVTR) & External Auditor Pack */}
+                                    <div className="lg:col-span-7 border border-purple-200 rounded-lg overflow-hidden flex flex-col min-h-0 bg-white">
+                                        <div className="shrink-0 px-3 py-2 bg-purple-50/70 border-b border-purple-200 flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <Sparkles size={14} className="text-purple-700" />
+                                                <span className="text-[11.5px] font-black text-purple-950">
+                                                    معالج إقفال السنة المالية وترحيل الأرباح (SAP FAGLGVTR)
+                                                </span>
+                                                <select
+                                                    value={closingYear}
+                                                    onChange={e => setClosingYear(parseInt(e.target.value, 10))}
+                                                    className="h-6 px-2 rounded border border-purple-300 bg-white text-[11px] font-mono font-black text-purple-900 outline-none"
+                                                >
+                                                    {(yearEndData?.availableYears || [new Date().getFullYear()]).map((yr: number) => (
+                                                        <option key={yr} value={yr}>
+                                                            سنة {yr}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={handleExportAuditorPack}
+                                                className="h-6 px-2.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-black flex items-center gap-1 shadow-2xs"
+                                            >
+                                                <Download size={11} />
+                                                <span>حزمة المراجع الخارجي (Auditor Pack)</span>
+                                            </button>
+                                        </div>
+
+                                        {yearEndLoading && !yearEndData ? (
+                                            <div className="flex-1 flex items-center justify-center text-xs text-slate-400 font-bold">
+                                                جاري احتساب أرصدة الإيرادات والمصروفات...
+                                            </div>
+                                        ) : yearEndData ? (
+                                            <>
+                                                {/* 3 Summary KPIs */}
+                                                <div className="shrink-0 grid grid-cols-3 gap-2 p-2.5 border-b border-slate-100 bg-slate-50/50">
+                                                    <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                                        <div className="text-[10px] font-bold text-slate-500">إيرادات السنة (4xxx)</div>
+                                                        <div className="text-xs font-black font-mono text-emerald-700 mt-0.5">
+                                                            {fmt(yearEndData.summary?.totalRevenue)} {currencySym}
+                                                        </div>
+                                                    </div>
+                                                    <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                                        <div className="text-[10px] font-bold text-slate-500">مصروفات السنة (5xxx)</div>
+                                                        <div className="text-xs font-black font-mono text-rose-700 mt-0.5">
+                                                            {fmt(yearEndData.summary?.totalExpenses)} {currencySym}
+                                                        </div>
+                                                    </div>
+                                                    <div className="rounded-lg bg-purple-50 border border-purple-200 p-2">
+                                                        <div className="text-[10px] font-bold text-purple-800">المرحّل للأرباح المحتجزة (3200)</div>
+                                                        <div className="text-xs font-black font-mono text-purple-950 mt-0.5">
+                                                            {fmt(yearEndData.summary?.netIncome)} {currencySym}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Closing Entry Preview Table */}
+                                                <div className="flex-1 min-h-0 overflow-auto">
+                                                    <table className="w-full text-right text-[11px] border-collapse">
+                                                        <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10px] text-slate-700 font-extrabold">
+                                                            <tr>
+                                                                <th className="py-1.5 px-2.5">الرمز</th>
+                                                                <th className="py-1.5 px-2.5">الحساب في قيد الإقفال السنوي</th>
+                                                                <th className="py-1.5 px-2.5 text-left">مدين الإقفال</th>
+                                                                <th className="py-1.5 px-2.5 text-left">دائن الإقفال</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody className="divide-y divide-slate-100">
+                                                            {(yearEndData.closingLines || []).map((l: any, idx: number) => (
+                                                                <tr
+                                                                    key={l.accountCode + idx}
+                                                                    className={l.accountCode === '3200' ? 'bg-purple-50/70 font-black' : 'hover:bg-slate-50'}
+                                                                >
+                                                                    <td className="py-1.5 px-2.5 font-mono font-bold text-purple-800">{l.accountCode}</td>
+                                                                    <td className="py-1.5 px-2.5 text-slate-900">{l.accountName}</td>
+                                                                    <td className="py-1.5 px-2.5 text-left font-mono font-bold text-slate-800">
+                                                                        {l.closingDebit > 0 ? fmt(l.closingDebit) : '—'}
+                                                                    </td>
+                                                                    <td className="py-1.5 px-2.5 text-left font-mono font-bold text-emerald-800">
+                                                                        {l.closingCredit > 0 ? fmt(l.closingCredit) : '—'}
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                            {(yearEndData.closingLines || []).length === 0 && (
+                                                                <tr>
+                                                                    <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
+                                                                        لا توجد أرصدة إيرادات أو مصروفات للسنة {closingYear}.
+                                                                    </td>
+                                                                </tr>
                                                             )}
-                                                        </td>
-                                                        <td className="py-2 px-2.5 text-[11px] text-slate-500">
-                                                            {isClosed && p.closedAt ? `أقفلها ${p.closedByName || 'المدير'}` : 'فترة نشطة'}
-                                                        </td>
-                                                        <td className="py-2 px-2.5 text-center">
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+
+                                                {/* Action Footer */}
+                                                <div className="shrink-0 px-3 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                                    {yearEndData.isClosed ? (
+                                                        <>
+                                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-emerald-800">
+                                                                <CheckCircle2 size={14} className="text-emerald-600" />
+                                                                <span>
+                                                                    السنة {closingYear} مقفلة بالقيد #JV-{String(yearEndData.closingEntry?.entryNumber || 0).padStart(5, '0')}
+                                                                </span>
+                                                            </span>
                                                             {isAdmin && (
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => handleTogglePeriod(p)}
-                                                                    className={`h-6 px-2.5 rounded text-[10.5px] font-bold inline-flex items-center gap-1 border ${
-                                                                        isClosed
-                                                                            ? 'bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border-emerald-300'
-                                                                            : 'bg-rose-50 hover:bg-rose-600 text-rose-800 hover:text-white border-rose-300'
-                                                                    }`}
+                                                                    disabled={yearEndBusy}
+                                                                    onClick={handleReverseYearEndClose}
+                                                                    className="h-7 px-3 rounded-md bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[11px] font-black flex items-center gap-1"
                                                                 >
-                                                                    {isClosed ? <><Unlock size={11} /> إعادة فتح</> : <><Lock size={11} /> إقفال الشهر</>}
+                                                                    <RotateCcw size={12} />
+                                                                    <span>{yearEndBusy ? 'جاري العكس...' : 'عكس الإقفال وإعادة الفتح'}</span>
                                                                 </button>
                                                             )}
-                                                        </td>
-                                                    </tr>
-                                                )
-                                            })}
-                                        </tbody>
-                                    </table>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={lockAllOnClose}
+                                                                    onChange={e => setLockAllOnClose(e.target.checked)}
+                                                                    className="accent-purple-700"
+                                                                />
+                                                                <span>قفل فترات السنة تلقائياً (OB52)</span>
+                                                            </label>
+                                                            {isAdmin && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={yearEndBusy || (yearEndData.closingLines || []).length < 2}
+                                                                    onClick={handleRunYearEndClose}
+                                                                    className="h-7 px-3 rounded-md bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-[11px] font-black flex items-center gap-1 shadow-xs"
+                                                                >
+                                                                    <Lock size={12} />
+                                                                    <span>{yearEndBusy ? 'جاري الترحيل...' : `ترحيل قيد الإقفال السنوي (${closingYear})`}</span>
+                                                                </button>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </>
+                                        ) : null}
+                                    </div>
                                 </div>
                             )}
                         </>

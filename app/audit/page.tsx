@@ -69,7 +69,9 @@ const ACTION_LABELS: Record<string, string> = {
     FSCM_CREDIT_HOLD_UPDATED: 'تحديث تجميد الائتمان (Credit Hold)',
     SD_PRICE_LIST_CREATED: 'إنشاء قائمة أسعار تجارية (SD)',
     SD_PRICE_LIST_ASSIGNED: 'ربط عميل بقائمة أسعار (SD)',
-    DATA_BULK_IMPORTED: 'استيراد بيانات جماعي (Excel/CSV)'
+    DATA_BULK_IMPORTED: 'استيراد بيانات جماعي (Excel/CSV)',
+    FISCAL_YEAR_CLOSED: 'إقفال السنة المالية وترحيل الأرباح (FAGLGVTR)',
+    FISCAL_YEAR_CLOSE_REVERSED: 'عكس إقفال السنة المالية (FAGLGVTR)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {

@@ -203,6 +203,7 @@ export interface CreateJournalEntryInput {
         | 'MAINTENANCE_ORDER'
         | 'BANK_RECONCILIATION'
         | 'OPENING_BALANCE'
+        | 'YEAR_END_CLOSE'
         | 'REVERSAL'
     sourceId?: number | null
     sourceRef?: string | null
