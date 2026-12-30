@@ -65,6 +65,7 @@ model Tenant {
   bankStatementLines   BankStatementLine[]
   companyDocuments     CompanyDocument[]
   priceLists           PriceList[]
+  salesTargets         SalesTarget[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -1817,4 +1818,34 @@ model PriceListItem {
 
   @@unique([priceListId, productId])
   @@index([priceListId])
+}
+
+// ============================================================================
+// MIZAN ENTERPRISE — SAP SD SALES TARGETS & CASH-COLLECTED COMMISSIONS
+// ============================================================================
+
+model SalesTarget {
+  id                  Int       @id @default(autoincrement())
+  tenantId            Int       @default(1)
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  monthKey            String    // YYYY-MM
+  scopeType           String    @default("USER") // USER | BRANCH
+  userId              Int?
+  branchId            Int?
+  targetName          String
+  targetAmount        Float     @default(0)
+  baseRatePct         Float     @default(0.5)
+  acceleratorRatePct  Float     @default(1.25)
+  basis               String    @default("COLLECTED") // COLLECTED | INVOICED
+  status              String    @default("ACTIVE") // ACTIVE | PAID
+  postedJournalId     Int?
+  postedJournalNumber Int?
+  postedAmount        Float     @default(0)
+  paidAt              DateTime?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([tenantId, monthKey, scopeType, targetName])
+  @@index([tenantId, monthKey])
 }
