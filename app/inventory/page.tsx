@@ -1,6 +1,6 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -235,411 +235,310 @@ export default function Inventory() {
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
-            <Navbar />
-            <div className="container mx-auto p-4 max-w-7xl">
-                <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 print:hidden">
-                    <div className="flex items-center gap-2">
-                        <Link href="/" className="text-gray-500 hover:text-blue-600">
-                            <ArrowLeft />
-                        </Link>
-                        <h1 className="text-2xl font-bold text-slate-800">إدارة المخزون</h1>
-                        <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-bold">
-                            {products.length} منتج
-                        </span>
+        <WorkspaceShell printable>
+            {/* Compact Header Bar */}
+            <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                        <Package size={16} />
                     </div>
-                    <div className="flex gap-2 w-full md:w-auto">
-                        <Button onClick={handlePrint} className="flex items-center gap-2 bg-slate-800 hover:bg-slate-900">
-                            <Printer size={20} />
-                            طباعة
-                        </Button>
-                        <div className="relative flex-1 md:w-64">
-                            <Search className="absolute right-3 top-2.5 text-gray-400" size={20} />
-                            <Input
-                                placeholder="بحث..."
-                                className="pr-10"
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                            />
-                        </div>
-                        <Link href="/inventory/add">
-                            <Button className="flex items-center gap-2">
-                                <Plus size={20} />
-                                منتج جديد
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
-
-                <div className="hidden print:block text-center mb-6">
-                    <h1 className="text-2xl font-bold text-slate-800 mb-1">
-                        {inventoryTab === 'MAIN' ? 'تقرير جرد المخزون الرئيسي (بدون الاسكراب)' : inventoryTab === 'SCRAP' ? 'تقرير جرد مخزون الاسكراب (الخردة)' : 'تقرير جرد كافة المخزون'}
-                    </h1>
-                    <div className="flex justify-center items-center gap-6 text-sm font-bold text-slate-700 mt-2 border-y py-2 border-slate-300">
-                        <span>تاريخ الطباعة: {new Date().toLocaleDateString('ar-SD')}</span>
-                        <span>إجمالي القيمة بالدولار: <span className="font-mono text-emerald-800">${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
-                        {exchangeRate > 0 && (
-                            <span>إجمالي القيمة بالجنيه: {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} ج.س</span>
-                        )}
-                    </div>
-                </div>
-
-                {/* Inventory Tabs: Main vs Scrap vs All */}
-                <div className="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3 print:hidden">
-                    <div className="flex items-center gap-2 bg-slate-200/60 p-1.5 rounded-xl">
+                    <h1 className="text-sm sm:text-base font-bold text-slate-900 shrink-0">إدارة أرصدة المخزون</h1>
+                    <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg mr-1">
                         <button
                             onClick={() => setInventoryTab('MAIN')}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all ${inventoryTab === 'MAIN' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                            className={`px-2.5 py-1 rounded-md font-bold text-[11px] flex items-center gap-1 ${inventoryTab === 'MAIN' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
                         >
-                            <Package size={16} className="text-blue-600" />
-                            <span>المخزون الرئيسي</span>
-                            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-mono">
-                                {mainProductsCount}
-                            </span>
+                            <span>الرئيسي</span>
+                            <span className="font-mono text-[10px] text-blue-700">({mainProductsCount})</span>
                         </button>
                         <button
                             onClick={() => setInventoryTab('SCRAP')}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all ${inventoryTab === 'SCRAP' ? 'bg-white text-amber-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                            className={`px-2.5 py-1 rounded-md font-bold text-[11px] flex items-center gap-1 ${inventoryTab === 'SCRAP' ? 'bg-white text-amber-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
                         >
-                            <Trash2 size={16} className="text-amber-600" />
-                            <span>مخزون الاسكراب (الخردة)</span>
-                            <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full font-mono">
-                                {scrapProductsCount}
-                            </span>
+                            <span>الاسكراب</span>
+                            <span className="font-mono text-[10px] text-amber-700">({scrapProductsCount})</span>
                         </button>
                         <button
                             onClick={() => setInventoryTab('ALL')}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all ${inventoryTab === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                            className={`px-2.5 py-1 rounded-md font-bold text-[11px] flex items-center gap-1 ${inventoryTab === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
                         >
-                            <span>كل المخزون</span>
-                            <span className="bg-slate-300 text-slate-800 text-xs px-2 py-0.5 rounded-full font-mono">
-                                {products.length}
-                            </span>
+                            <span>الكل</span>
+                            <span className="font-mono text-[10px]">({products.length})</span>
                         </button>
                     </div>
-
-                    {inventoryTab === 'SCRAP' && (
-                        <div className="flex items-center gap-2 bg-amber-50 text-amber-800 px-3 py-1.5 rounded-lg border border-amber-200 text-xs font-bold">
-                            <span>يتم حالياً عرض الأصناف الخاصة بالاسكراب فقط</span>
-                        </div>
-                    )}
                 </div>
 
-                {/* Total Value Summary Card */}
-                {!loading && (
-                    <Card className="mb-6 bg-white border border-slate-200 shadow-sm p-6 overflow-hidden relative print:hidden">
-                        {/* Decorative Background Icon */}
-                        <div className="absolute left-0 top-0 opacity-5 pointer-events-none -translate-x-1/4 -translate-y-1/4">
-                            <Package size={200} />
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="relative w-48 sm:w-56">
+                        <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+                        <input
+                            placeholder="بحث عن صنف..."
+                            className="w-full h-8 pr-8 pl-2 text-xs bg-slate-50 border border-slate-300 rounded-lg outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                            value={searchTerm}
+                            onChange={e => setSearchTerm(e.target.value)}
+                        />
+                    </div>
+                    <Button onClick={handlePrint} className="h-8 px-2.5 text-xs flex items-center gap-1 bg-slate-800 hover:bg-slate-900">
+                        <Printer size={13} />
+                        <span>طباعة</span>
+                    </Button>
+                    <Link href="/inventory/add">
+                        <Button className="h-8 px-3 text-xs flex items-center gap-1">
+                            <Plus size={13} />
+                            <span>منتج جديد</span>
+                        </Button>
+                    </Link>
+                </div>
+            </section>
+
+            {/* Print Only Header */}
+            <div className="hidden print:block text-center mb-6">
+                <h1 className="text-2xl font-bold text-slate-800 mb-1">
+                    {inventoryTab === 'MAIN' ? 'تقرير جرد المخزون الرئيسي (بدون الاسكراب)' : inventoryTab === 'SCRAP' ? 'تقرير جرد مخزون الاسكراب (الخردة)' : 'تقرير جرد كافة المخزون'}
+                </h1>
+                <div className="flex justify-center items-center gap-6 text-sm font-bold text-slate-700 mt-2 border-y py-2 border-slate-300">
+                    <span>تاريخ الطباعة: {new Date().toLocaleDateString('ar-SD')}</span>
+                    <span>إجمالي القيمة بالدولار: <span className="font-mono text-emerald-800">${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
+                    {exchangeRate > 0 && (
+                        <span>إجمالي القيمة بالجنيه: {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} ج.س</span>
+                    )}
+                </div>
+            </div>
+
+            {/* Compact Valuation & Ton Pricing Strip */}
+            {!loading && (
+                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs grid grid-cols-1 md:grid-cols-4 gap-2 items-center print:hidden">
+                    <div className="flex flex-col">
+                        <span className="text-[10.5px] font-bold text-slate-500">
+                            {inventoryTab === 'MAIN' ? 'قيمة المخزون الرئيسي (ج.س)' : inventoryTab === 'SCRAP' ? 'قيمة الاسكراب (ج.س)' : 'إجمالي قيمة المخزون (ج.س)'}
+                        </span>
+                        <div className="text-base font-black text-slate-900 font-mono">
+                            {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })}{' '}
+                            <span className="text-[10px] text-slate-500 font-sans font-bold">ج.س</span>
                         </div>
+                    </div>
 
-                        <div className="relative z-10 flex flex-col md:flex-row justify-between items-center gap-6">
-                            {/* Value in SDG */}
-                            <div className="flex flex-col items-center md:items-start text-center md:text-right w-full md:w-auto">
-                                <span className="text-sm font-bold text-slate-500 mb-1 flex items-center gap-2">
-                                    {inventoryTab === 'MAIN' ? 'إجمالي قيمة المخزون الرئيسي' : inventoryTab === 'SCRAP' ? 'إجمالي قيمة مخزون الاسكراب' : 'إجمالي قيمة كل المخزون'}
-                                </span>
-                                <div className="text-3xl font-black text-slate-800">
-                                    {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} <span className="text-lg text-slate-500 font-bold">ج.س</span>
-                                </div>
-                            </div>
-
-                            {/* Divider on desktop */}
-                            <div className="hidden md:block w-px h-16 bg-slate-200"></div>
-
-                            {/* Exchange Rate Input */}
-                            <div className="flex flex-col items-center flex-1 max-w-[200px] w-full">
-                                <label className="text-xs font-bold text-slate-500 mb-2">سعر صرف الدولار</label>
-                                <div className="flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-xl border border-slate-200 w-full focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500 transition-all">
-                                    <DollarSign size={20} className="text-emerald-500" />
-                                    <input
-                                        type="number"
-                                        placeholder="السعر..."
-                                        value={exchangeRate || ''}
-                                        onChange={(e) => setExchangeRate(Number(e.target.value))}
-                                        onBlur={(e) => saveExchangeRate(Number(e.target.value))}
-                                        className="bg-transparent border-none outline-none font-bold text-emerald-700 w-full text-center"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Divider on desktop */}
-                            <div className="hidden md:block w-px h-16 bg-slate-200"></div>
-
-                            {/* Selling Price per Ton Input */}
-                            <div className="flex flex-col items-center flex-1 max-w-[280px] w-full">
-                                <div className="flex justify-between items-center w-full mb-2 px-1">
-                                    <label className="text-xs font-bold text-slate-500">سعر بيع الطن بالدولار (حسب التصنيف)</label>
-                                    <button 
-                                        type="button"
-                                        onClick={() => setIsAddCategoryOpen(true)}
-                                        className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 hover:underline"
-                                    >
-                                        <Plus size={12} /> تصنيف جديد
-                                    </button>
-                                </div>
-                                <div className="flex items-center gap-1 w-full bg-slate-50 p-1.5 rounded-xl border border-slate-200">
-                                    <div className="flex items-center w-1/2 gap-1 bg-white border border-slate-200 rounded-lg p-1">
-                                        <select
-                                            className="bg-transparent outline-none text-xs font-bold text-slate-700 py-1 px-1 cursor-pointer w-full"
-                                            value={selectedCategoryId || ''}
-                                            onChange={(e) => setSelectedCategoryId(Number(e.target.value))}
-                                        >
-                                            {categories.map(c => (
-                                                <option key={c.id} value={c.id}>{c.name}</option>
-                                            ))}
-                                        </select>
-                                        {selectedCategoryId && (
-                                            <button
-                                                type="button"
-                                                onClick={handleDeleteCategory}
-                                                className="text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50 shrink-0"
-                                                title="حذف التصنيف المحدد"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-1 bg-white border border-slate-200 px-2 py-1.5 rounded-lg w-1/2 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
-                                        <DollarSign size={14} className="text-blue-500 shrink-0" />
-                                        <input
-                                            type="number"
-                                            placeholder="السعر..."
-                                            value={sellingPricePerTonUSD === 0 ? '' : sellingPricePerTonUSD}
-                                            onChange={(e) => setSellingPricePerTonUSD(Number(e.target.value))}
-                                            onBlur={(e) => saveSellingPricePerTon(Number(e.target.value))}
-                                            className="bg-transparent border-none outline-none font-bold text-blue-700 w-full text-center text-sm"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Value in USD */}
-                            <>
-                                {/* Divider on desktop */}
-                                <div className="hidden md:block w-px h-16 bg-slate-200"></div>
-
-                                <div className="flex flex-col items-center md:items-end text-center md:text-left w-full md:w-auto bg-emerald-50/50 p-4 rounded-xl border border-emerald-100 md:border-none md:bg-transparent md:p-0">
-                                    <span className="text-sm font-bold text-emerald-600 mb-1 flex items-center gap-1">
-                                        {inventoryTab === 'MAIN' ? 'قيمة المخزون الرئيسي بالدولار' : inventoryTab === 'SCRAP' ? 'قيمة الاسكراب بالدولار' : 'إجمالي قيمة المخزون بالدولار'}
-                                    </span>
-                                    <div className="text-3xl font-black text-emerald-700 font-mono">
-                                        ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                    </div>
-                                </div>
-                            </>
+                    <div className="flex flex-col md:border-r md:border-slate-200 md:pr-3">
+                        <span className="text-[10.5px] font-bold text-emerald-700">القيمة الإجمالية بالدولار</span>
+                        <div className="text-base font-black text-emerald-700 font-mono">
+                            ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
-                    </Card>
-                )}
+                    </div>
 
-                <Card className="overflow-hidden border border-slate-200 shadow-sm print:shadow-none print:border-none">
-                    <div className="overflow-x-auto print:overflow-visible">
-                        <table className="w-full text-right">
-                            <thead className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200 print:bg-transparent print:border-b-2 print:border-black">
+                    <div className="flex items-center gap-2 md:border-r md:border-slate-200 md:pr-3">
+                        <span className="text-[11px] font-bold text-slate-600 shrink-0">صرف $:</span>
+                        <div className="flex items-center gap-1 bg-slate-50 px-2 h-8 rounded-lg border border-slate-200 flex-1 max-w-[130px]">
+                            <DollarSign size={13} className="text-emerald-600 shrink-0" />
+                            <input
+                                type="number"
+                                placeholder="السعر"
+                                value={exchangeRate || ''}
+                                onChange={(e) => setExchangeRate(Number(e.target.value))}
+                                onBlur={(e) => saveExchangeRate(Number(e.target.value))}
+                                className="bg-transparent border-none outline-none font-mono font-bold text-emerald-700 w-full text-xs text-center"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 md:border-r md:border-slate-200 md:pr-3">
+                        <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-1 min-w-0">
+                            <select
+                                className="bg-white border border-slate-200 rounded px-1.5 h-6 outline-none text-[11px] font-bold text-slate-700 cursor-pointer flex-1 min-w-0"
+                                value={selectedCategoryId || ''}
+                                onChange={(e) => setSelectedCategoryId(Number(e.target.value))}
+                            >
+                                {categories.map(c => (
+                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </select>
+                            {selectedCategoryId && (
+                                <button type="button" onClick={handleDeleteCategory} className="text-rose-500 hover:bg-rose-50 p-0.5 rounded shrink-0" title="حذف التصنيف">
+                                    <Trash2 size={12} />
+                                </button>
+                            )}
+                            <div className="flex items-center bg-white border border-slate-200 px-1.5 h-6 rounded w-20 shrink-0">
+                                <DollarSign size={11} className="text-blue-600 shrink-0" />
+                                <input
+                                    type="number"
+                                    placeholder="طن $"
+                                    value={sellingPricePerTonUSD === 0 ? '' : sellingPricePerTonUSD}
+                                    onChange={(e) => setSellingPricePerTonUSD(Number(e.target.value))}
+                                    onBlur={(e) => saveSellingPricePerTon(Number(e.target.value))}
+                                    className="bg-transparent border-none outline-none font-mono font-bold text-blue-700 w-full text-center text-[11px]"
+                                />
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsAddCategoryOpen(true)}
+                            className="h-8 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold shrink-0"
+                            title="تصنيف جديد"
+                        >
+                            + تصنيف
+                        </button>
+                    </div>
+                </section>
+            )}
+
+            {/* Bounded Scrollable Printable Inventory Table */}
+            <Card className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs p-0 flex flex-col print:block print:shadow-none print:border-none print:overflow-visible">
+                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar print:overflow-visible">
+                    <table className="w-full text-right text-xs border-collapse">
+                        <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 font-bold border-b border-slate-200 text-[11px] print:static print:bg-transparent print:border-b-2 print:border-black">
+                            <tr>
+                                <th className="py-2 px-3 print:p-2">اسم المنتج</th>
+                                <th className="py-2 px-2.5 print:p-2 hidden md:table-cell print:table-cell">النوع</th>
+                                <th className="py-2 px-2.5 print:p-2 hidden sm:table-cell print:table-cell">السماكة</th>
+                                <th className="py-2 px-2.5 print:p-2">الكمية (متاح/محجوز)</th>
+                                <th className="py-2 px-2.5 print:p-2">الشراء ($)</th>
+                                <th className="py-2 px-2.5 print:p-2">الجملة ($)</th>
+                                <th className="py-2 px-2.5 print:hidden">الترحيل ($)</th>
+                                <th className="py-2 px-2.5 print:p-2">سعر البيع (ج.س)</th>
+                                <th className="py-2 px-2.5 print:p-2">الحالة</th>
+                                <th className="py-2 px-2.5 print:hidden text-center">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                            {loading ? (
                                 <tr>
-                                    <th className="p-4 print:p-2">اسم المنتج</th>
-                                    <th className="p-4 print:p-2 hidden md:table-cell print:table-cell">النوع</th>
-                                    <th className="p-4 print:p-2 hidden sm:table-cell print:table-cell">السماكة</th>
-                                    <th className="p-4 print:p-2">
-                                        <span>الكمية والمخزون</span>
-                                        <span className="block text-[10px] font-normal text-slate-400 print:hidden">(متاح / مباع / موجود)</span>
-                                    </th>
-                                    <th className="p-4 print:p-2">سعر الشراء ($)</th>
-                                    <th className="p-4 print:p-2">جملة الصنف ($)</th>
-                                    <th className="p-4 print:p-2 print:hidden">تكلفة الترحيل ($)</th>
-                                    <th className="p-4 print:p-2">سعر البيع (ج.س)</th>
-                                    <th className="p-4 print:p-2">الحالة</th>
-                                    <th className="p-4 print:hidden">إجراءات</th>
+                                    <td colSpan={10} className="p-8 text-center text-gray-500">جاري التحميل...</td>
                                 </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 print:divide-slate-200">
-                                {loading ? (
-                                    <tr>
-                                        <td colSpan={10} className="p-8 text-center text-gray-500">جاري التحميل...</td>
-                                    </tr>
-                                ) : filteredProducts.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={10} className="p-8 text-center text-gray-500">لا توجد منتجات</td>
-                                    </tr>
-                                ) : (
-                                    filteredProducts.map(product => (
-                                        <tr key={product.id} className="hover:bg-slate-50 transition-colors group print:border-b print:border-slate-200">
-                                            <td className="p-4 print:p-2 font-medium text-slate-800 print:text-black">{product.name}</td>
-                                            
-                                            <td className="p-4 print:p-2 hidden md:table-cell print:table-cell text-sm text-slate-500 print:text-black">
-                                                {product.type || '-'}
-                                            </td>
-                                            
-                                            <td className="p-4 print:p-2 hidden sm:table-cell print:table-cell font-mono text-sm text-slate-500 print:text-black">
-                                                {product.thickness ? `${product.thickness}mm` : '-'}
-                                            </td>
-
-                                            {/* Editable Quantity & Stock Breakdown */}
-                                            <td className="p-4 print:p-2 print:text-black">
-                                                {editingId === product.id ? (
-                                                    <input
-                                                        type="number"
-                                                        className="w-20 p-1 border rounded text-center focus:ring-2 focus:ring-blue-500 outline-none"
-                                                        value={editForm.quantity}
-                                                        onChange={e => setEditForm({ ...editForm, quantity: Number(e.target.value) })}
-                                                    />
-                                                ) : (
-                                                    <div className="flex flex-col gap-1">
-                                                        <div className="flex items-center gap-1.5 font-bold font-mono text-sm text-slate-900" title="الرصيد الحر المتاح للبيع">
-                                                            <span className="text-[10px] text-slate-500 font-sans">المتاح للبيع:</span>
-                                                            <span className={product.quantity < 10 ? 'text-amber-600' : 'text-slate-900'}>
-                                                                {product.quantity}
-                                                            </span>
-                                                        </div>
-                                                        {(product.pendingQuantity || 0) > 0 && (
-                                                            <div className="flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded w-fit" title="بضاعة مباعة بفواتير لم تُستلم بعد">
-                                                                <span>مباع لم يستلم:</span>
-                                                                <span className="font-mono">{product.pendingQuantity}</span>
-                                                            </div>
-                                                        )}
-                                                        {(product.pendingQuantity || 0) > 0 && (
-                                                            <div className="text-[9.5px] text-emerald-800 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded w-fit" title="الكمية المتواجدة حالياً على أرضية المخزن">
-                                                                <span>الموجود بالمخزن:</span>
-                                                                <span className="font-mono">{product.physicalQuantity ?? (product.quantity + (product.pendingQuantity || 0))}</span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            {/* Editable Purchase Price */}
-                                            <td className="p-4 print:p-2 font-bold text-emerald-700 print:text-black">
-                                                {editingId === product.id ? (
-                                                    <input
-                                                        type="number"
-                                                        step="any"
-                                                        className="w-24 p-1 border border-emerald-300 rounded text-center focus:ring-2 focus:ring-emerald-500 outline-none bg-emerald-50 text-emerald-700 font-bold"
-                                                        value={editForm.purchasePriceUSD}
-                                                        onChange={e => setEditForm({ ...editForm, purchasePriceUSD: Number(e.target.value) })}
-                                                    />
-                                                ) : (
-                                                    <span>${product.purchasePriceUSD || 0}</span>
-                                                )}
-                                            </td>
-
-                                            {/* Total Item Value in USD */}
-                                            <td className="p-4 print:p-2 font-bold font-mono text-emerald-800 print:text-black">
-                                                ${((product.quantity || 0) * (product.purchasePriceUSD || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            </td>
-
-                                            {/* Editable Transport Cost */}
-                                            <td className="p-4 print:hidden">
-                                                {editingId === product.id ? (
-                                                    <input
-                                                        type="number"
-                                                        step="any"
-                                                        className="w-20 p-1 border border-amber-300 rounded text-center focus:ring-2 focus:ring-amber-500 outline-none bg-amber-50 text-amber-700 font-bold"
-                                                        value={editForm.transportCostUSD}
-                                                        onChange={e => setEditForm({ ...editForm, transportCostUSD: Number(e.target.value) })}
-                                                    />
-                                                ) : (
-                                                    <span className="text-amber-700 font-bold" title="تكلفة الترحيل للمنتج">${product.transportCostUSD || 15}</span>
-                                                )}
-                                            </td>
-
-                                            {/* Editable Selling Price */}
-                                            <td className="p-4 print:p-2 print:text-black">
-                                                {editingId === product.id ? (
-                                                    <input
-                                                        type="number"
-                                                        className="w-24 p-1 border rounded text-center focus:ring-2 focus:ring-blue-500 outline-none"
-                                                        value={editForm.price}
-                                                        onChange={e => setEditForm({ ...editForm, price: Number(e.target.value) })}
-                                                    />
-                                                ) : (
-                                                    <span className="text-slate-700 font-bold">{product.price.toLocaleString()}</span>
-                                                )}
-                                            </td>
-
-                                            <td className="p-4 print:p-2">
-                                                {product.quantity === 0 ? (
-                                                    <span className="text-red-600 text-xs font-bold bg-red-50 print:bg-transparent print:text-black px-2 py-1 rounded-full">نفد المخزون</span>
-                                                ) : product.quantity < 10 ? (
-                                                    <span className="text-amber-600 text-xs font-bold bg-amber-50 print:bg-transparent print:text-black px-2 py-1 rounded-full">منخفض</span>
-                                                ) : (
-                                                    <span className="text-green-600 text-xs font-bold bg-green-50 print:bg-transparent print:text-black px-2 py-1 rounded-full">متوفر</span>
-                                                )}
-                                            </td>
-
-                                            {/* Actions */}
-                                            <td className="p-4 print:hidden">
-                                                <div className="flex gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                                    {editingId === product.id ? (
-                                                        <>
-                                                            <button
-                                                                onClick={() => saveEdit(product.id)}
-                                                                disabled={saving}
-                                                                className="p-1 px-2 bg-green-100 text-green-700 rounded hover:bg-green-200 flex items-center gap-1"
-                                                            >
-                                                                {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                                                                <span className="text-xs">حفظ</span>
-                                                            </button>
-                                                            <button
-                                                                onClick={cancelEdit}
-                                                                className="p-1 px-2 bg-gray-100 text-gray-600 rounded hover:bg-gray-200"
-                                                            >
-                                                                <X size={14} />
-                                                            </button>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Link
-                                                                href={`/inventory/edit/${product.id}`}
-                                                                className="p-1.5 text-amber-600 hover:bg-amber-50 rounded"
-                                                                title="تعديل شامل (الاسم وتفاصيل أخرى)"
-                                                            >
-                                                                <Settings size={16} />
-                                                            </Link>
-                                                            <button
-                                                                onClick={() => startEdit(product)}
-                                                                className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                                                                title="تعديل سريع (الكمية والسعر)"
-                                                            >
-                                                                <Edit size={16} />
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleDelete(product.id)}
-                                                                className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded"
-                                                                title="حذف"
-                                                            >
-                                                                <Trash2 size={16} />
-                                                            </button>
-                                                        </>
+                            ) : filteredProducts.length === 0 ? (
+                                <tr>
+                                    <td colSpan={10} className="p-8 text-center text-gray-500">لا توجد منتجات</td>
+                                </tr>
+                            ) : (
+                                filteredProducts.map(product => (
+                                    <tr key={product.id} className="hover:bg-slate-50 transition-colors group print:border-b print:border-slate-200">
+                                        <td className="py-2 px-3 print:p-2 font-semibold text-slate-800 print:text-black">{product.name}</td>
+                                        <td className="py-2 px-2.5 print:p-2 hidden md:table-cell print:table-cell text-slate-500 print:text-black">{product.type || '-'}</td>
+                                        <td className="py-2 px-2.5 print:p-2 hidden sm:table-cell print:table-cell font-mono text-slate-500 print:text-black">
+                                            {product.thickness ? `${product.thickness}mm` : '-'}
+                                        </td>
+                                        <td className="py-2 px-2.5 print:p-2 print:text-black">
+                                            {editingId === product.id ? (
+                                                <input
+                                                    type="number"
+                                                    className="w-16 p-1 border rounded text-center focus:ring-2 focus:ring-blue-500 outline-none"
+                                                    value={editForm.quantity}
+                                                    onChange={e => setEditForm({ ...editForm, quantity: Number(e.target.value) })}
+                                                />
+                                            ) : (
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className={`font-bold font-mono text-xs ${product.quantity < 10 ? 'text-amber-600' : 'text-slate-900'}`}>
+                                                        {product.quantity}
+                                                    </span>
+                                                    {(product.pendingQuantity || 0) > 0 && (
+                                                        <span className="text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded font-mono" title="محجوز / موجود بالمخزن">
+                                                            +{product.pendingQuantity} محجوز
+                                                        </span>
                                                     )}
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                            {!loading && filteredProducts.length > 0 && (
-                                <tfoot className="bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300 print:bg-transparent print:border-t-2 print:border-black">
-                                    <tr>
-                                        <td colSpan={3} className="p-4 print:p-2 text-right">المجموع الكلي:</td>
-                                        <td className="p-4 print:p-2 font-black">
-                                            {filteredProducts.reduce((sum, p) => sum + p.quantity, 0).toLocaleString()}
+                                            )}
                                         </td>
-                                        <td className="p-4 print:p-2 text-slate-400 print:text-black">-</td>
-                                        <td className="p-4 print:p-2 font-mono text-emerald-800 print:text-black font-black">
-                                            ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        <td className="py-2 px-2.5 print:p-2 font-bold font-mono text-emerald-700 print:text-black">
+                                            {editingId === product.id ? (
+                                                <input
+                                                    type="number"
+                                                    step="any"
+                                                    className="w-20 p-1 border border-emerald-300 rounded text-center bg-emerald-50 text-emerald-700 font-bold"
+                                                    value={editForm.purchasePriceUSD}
+                                                    onChange={e => setEditForm({ ...editForm, purchasePriceUSD: Number(e.target.value) })}
+                                                />
+                                            ) : (
+                                                <span>${product.purchasePriceUSD || 0}</span>
+                                            )}
                                         </td>
-                                        <td className="p-4 print:hidden">-</td>
-                                        <td className="p-4 print:p-2 font-black">
-                                            {exchangeRate > 0 ? `${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} ج.س` : '-'}
+                                        <td className="py-2 px-2.5 print:p-2 font-bold font-mono text-emerald-800 print:text-black">
+                                            ${((product.quantity || 0) * (product.purchasePriceUSD || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </td>
-                                        <td className="p-4 print:p-2" colSpan={2}></td>
+                                        <td className="py-2 px-2.5 print:hidden font-mono">
+                                            {editingId === product.id ? (
+                                                <input
+                                                    type="number"
+                                                    step="any"
+                                                    className="w-16 p-1 border border-amber-300 rounded text-center bg-amber-50 text-amber-700 font-bold"
+                                                    value={editForm.transportCostUSD}
+                                                    onChange={e => setEditForm({ ...editForm, transportCostUSD: Number(e.target.value) })}
+                                                />
+                                            ) : (
+                                                <span className="text-amber-700 font-bold">${product.transportCostUSD || 15}</span>
+                                            )}
+                                        </td>
+                                        <td className="py-2 px-2.5 print:p-2 print:text-black font-mono">
+                                            {editingId === product.id ? (
+                                                <input
+                                                    type="number"
+                                                    className="w-20 p-1 border rounded text-center"
+                                                    value={editForm.price}
+                                                    onChange={e => setEditForm({ ...editForm, price: Number(e.target.value) })}
+                                                />
+                                            ) : (
+                                                <span className="text-slate-800 font-bold">{product.price.toLocaleString()}</span>
+                                            )}
+                                        </td>
+                                        <td className="py-2 px-2.5 print:p-2">
+                                            {product.quantity === 0 ? (
+                                                <span className="text-red-600 text-[10.5px] font-bold bg-red-50 print:bg-transparent print:text-black px-2 py-0.5 rounded-full">نفد</span>
+                                            ) : product.quantity < 10 ? (
+                                                <span className="text-amber-600 text-[10.5px] font-bold bg-amber-50 print:bg-transparent print:text-black px-2 py-0.5 rounded-full">منخفض</span>
+                                            ) : (
+                                                <span className="text-green-600 text-[10.5px] font-bold bg-green-50 print:bg-transparent print:text-black px-2 py-0.5 rounded-full">متوفر</span>
+                                            )}
+                                        </td>
+                                        <td className="py-2 px-2.5 print:hidden text-center">
+                                            <div className="flex items-center justify-center gap-1">
+                                                {editingId === product.id ? (
+                                                    <>
+                                                        <button onClick={() => saveEdit(product.id)} disabled={saving} className="p-1 px-2 bg-green-100 text-green-700 rounded hover:bg-green-200 flex items-center gap-1 text-[11px] font-bold">
+                                                            {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                                                            <span>حفظ</span>
+                                                        </button>
+                                                        <button onClick={cancelEdit} className="p-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200">
+                                                            <X size={12} />
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Link href={`/inventory/edit/${product.id}`} className="p-1 text-amber-600 hover:bg-amber-50 rounded" title="تعديل شامل">
+                                                            <Settings size={14} />
+                                                        </Link>
+                                                        <button onClick={() => startEdit(product)} className="p-1 text-blue-600 hover:bg-blue-50 rounded" title="تعديل سريع">
+                                                            <Edit size={14} />
+                                                        </button>
+                                                        <button onClick={() => handleDelete(product.id)} className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded" title="حذف">
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
                                     </tr>
-                                </tfoot>
+                                ))
                             )}
-                        </table>
-                    </div>
-                </Card>
-            </div>
+                        </tbody>
+                        {!loading && filteredProducts.length > 0 && (
+                            <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300 print:static print:bg-transparent print:border-t-2 print:border-black">
+                                <tr>
+                                    <td colSpan={3} className="py-2 px-3 print:p-2 text-right">المجموع الكلي ({filteredProducts.length} صنف):</td>
+                                    <td className="py-2 px-2.5 print:p-2 font-mono font-black">
+                                        {filteredProducts.reduce((sum, p) => sum + p.quantity, 0).toLocaleString()}
+                                    </td>
+                                    <td className="py-2 px-2.5 print:p-2 text-slate-400 print:text-black">-</td>
+                                    <td className="py-2 px-2.5 print:p-2 font-mono text-emerald-800 print:text-black font-black">
+                                        ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </td>
+                                    <td className="py-2 px-2.5 print:hidden">-</td>
+                                    <td className="py-2 px-2.5 print:p-2 font-mono font-black">
+                                        {exchangeRate > 0 ? `${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })} ج.س` : '-'}
+                                    </td>
+                                    <td className="py-2 px-2.5 print:p-2" colSpan={2} />
+                                </tr>
+                            </tfoot>
+                        )}
+                    </table>
+                </div>
+            </Card>
 
             {/* Add Category Modal */}
             {isAddCategoryOpen && (
@@ -690,6 +589,6 @@ export default function Inventory() {
                     </Card>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

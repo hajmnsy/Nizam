@@ -1,6 +1,6 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
 import { COMPANY_BANKS } from '@/lib/companyBanks'
@@ -148,9 +148,7 @@ export default function MizanExpensesPage() {
     const getCategoryStyle = (cat: string) => CATEGORIES.find(c => c.id === cat)?.color || 'bg-slate-100 text-slate-700 border-slate-200'
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden bg-[#f6f8fa] flex flex-col font-sans">
-            <div className="shrink-0"><Navbar /></div>
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+        <WorkspaceShell>
                 <section className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                         <div>
@@ -259,7 +257,6 @@ export default function MizanExpensesPage() {
                         </div>
                     </section>
                 </div>
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

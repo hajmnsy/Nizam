@@ -1,6 +1,6 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import { Plus, Eye, FileText, CheckCircle, Clock, ChevronRight, ChevronLeft, CreditCard, X, Loader2, Printer, Edit, Search, Download, DollarSign, Wallet, AlertCircle, Building2, Calendar, RefreshCw, PackageCheck, Truck, RotateCcw, Layers } from 'lucide-react'
@@ -462,836 +462,477 @@ export default function SalesList() {
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
-            <Navbar />
-            <div className="container mx-auto p-3 sm:p-6 max-w-7xl animate-fade-in-up space-y-6">
-                
-                {/* Flat Architectural Page Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            {tab === 'ALL' ? <FileText className="text-blue-700" size={22} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={22} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={22} /> : <FileText className="text-blue-600" size={22} />}
-                            <span>{tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}</span>
-                        </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                            متابعة حركة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة
-                        </p>
+        <WorkspaceShell>
+            {/* Compact Header Bar */}
+            <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                        {tab === 'ALL' ? <FileText size={16} /> : tab === 'PAID' ? <CheckCircle className="text-emerald-600" size={16} /> : tab === 'CREDIT' ? <Clock className="text-amber-600" size={16} /> : <FileText size={16} />}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                        <Button
-                            onClick={exportToExcel}
-                            variant="secondary"
-                            size="sm"
-                            className="flex-1 sm:flex-none"
-                            title="تصدير إلى ملف إكسل"
-                        >
-                            <Download size={14} className="text-emerald-600" />
-                            <span>تصدير إكسل</span>
-                        </Button>
-
-                        <Link href="/sales/daily" className="flex-1 sm:flex-none">
-                            <Button variant="secondary" size="sm" className="w-full">
-                                <FileText size={14} className="text-blue-700" />
-                                <span>تقرير اليومية</span>
-                            </Button>
-                        </Link>
-
-                        <Link href="/sales/new" className="flex-1 sm:flex-none">
-                            <Button variant="primary" size="sm" className="w-full">
-                                <Plus size={14} />
-                                <span>فاتورة جديدة</span>
-                            </Button>
-                        </Link>
+                    <div className="min-w-0">
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                            {tab === 'ALL' ? 'سجل المبيعات والفواتير' : tab === 'PAID' ? 'فواتير المبيعات المسددة' : tab === 'CREDIT' ? 'المبيعات الآجلة (المتبقيات)' : 'عروض الأسعار والمسودات'}
+                        </h1>
+                        <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                            متابعة فواتير البيع اليومية، التحصيل المالي، والذمم المدينة وحالة تسليم المخازن
+                        </p>
                     </div>
                 </div>
 
-                {/* 1. Live Executive KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    {/* Total Invoiced */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-500">إجمالي المبيعات</span>
-                            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                                <DollarSign size={18} />
-                            </div>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-black text-slate-900 mt-2 font-mono">
-                            {kpi.totalSales.toLocaleString()} <span className="text-xs font-bold font-sans text-slate-400">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-slate-400 mt-1 block">
-                            من {kpi.totalCount} عملية بيع
-                        </span>
-                    </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={refreshSales}
+                        disabled={loading}
+                        className="h-8 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors"
+                        title="تحديث قائمة المبيعات"
+                    >
+                        <RefreshCw size={13} className={loading ? 'animate-spin text-blue-600' : ''} />
+                        <span className="hidden md:inline">تحديث</span>
+                    </button>
+                    <Button onClick={exportToExcel} variant="secondary" size="sm" className="h-8 text-xs px-2.5" title="تصدير إلى ملف إكسل">
+                        <Download size={13} className="text-emerald-600" />
+                        <span>تصدير إكسل</span>
+                    </Button>
+                    <Link href="/sales/daily">
+                        <Button variant="secondary" size="sm" className="h-8 text-xs px-2.5">
+                            <FileText size={13} className="text-blue-700" />
+                            <span>اليومية</span>
+                        </Button>
+                    </Link>
+                    <Link href="/sales/new">
+                        <Button variant="primary" size="sm" className="h-8 text-xs px-3">
+                            <Plus size={13} />
+                            <span>فاتورة جديدة</span>
+                        </Button>
+                    </Link>
+                </div>
+            </section>
 
-                    {/* Total Cash & Bank Collected */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-emerald-600">المحصل الفعلي (خزينة/بنك)</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <Wallet size={18} />
-                            </div>
+            {/* Compact 4-Card KPI Strip */}
+            <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">إجمالي المبيعات ({kpi.totalCount})</span>
+                        <div className="text-base font-black text-slate-900 font-mono truncate">
+                            {kpi.totalSales.toLocaleString()} <span className="text-[10px] font-sans font-bold text-slate-400">ج.س</span>
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-2 font-mono">
-                            {kpi.totalPaid.toLocaleString()} <span className="text-xs font-bold font-sans text-emerald-500">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-600/80 mt-1 block">
-                            سيولة نقدية محصلة
-                        </span>
                     </div>
+                    <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg shrink-0"><DollarSign size={15} /></div>
+                </div>
 
-                    {/* Total Receivables (Credit) */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-rose-600">الآجل المتبقي (الذمم)</span>
-                            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
-                                <AlertCircle size={18} />
-                            </div>
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-emerald-700 block">المحصل الفعلي (كاش/بنك)</span>
+                        <div className="text-base font-black text-emerald-700 font-mono truncate">
+                            {kpi.totalPaid.toLocaleString()} <span className="text-[10px] font-sans font-bold text-emerald-500">ج.س</span>
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-rose-700 mt-2 font-mono">
-                            {kpi.totalRemaining.toLocaleString()} <span className="text-xs font-bold font-sans text-rose-400">ج.س</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-rose-600/80 mt-1 block">
-                            {kpi.creditCount} فواتير آجلة
-                        </span>
                     </div>
+                    <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg shrink-0"><Wallet size={15} /></div>
+                </div>
 
-                    {/* Invoices Count Breakdown */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-500">عدد العمليات</span>
-                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                                <FileText size={18} />
-                            </div>
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-rose-700 block">الآجل المتبقي ({kpi.creditCount} فواتير)</span>
+                        <div className="text-base font-black text-rose-700 font-mono truncate">
+                            {kpi.totalRemaining.toLocaleString()} <span className="text-[10px] font-sans font-bold text-rose-400">ج.س</span>
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-indigo-900 mt-2 font-mono">
-                            {kpi.totalCount} <span className="text-xs font-bold font-sans text-slate-400">فاتورة</span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-[11px] font-bold">
-                            <span className="text-emerald-600">{kpi.paidCount} مسدد</span>
+                    </div>
+                    <div className="p-1.5 bg-rose-50 text-rose-600 rounded-lg shrink-0"><AlertCircle size={15} /></div>
+                </div>
+
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">توزيع الفواتير</span>
+                        <div className="flex items-center gap-1.5 text-xs font-bold mt-0.5 flex-wrap">
+                            <span className="text-emerald-700 font-mono">{kpi.paidCount} مسدد</span>
                             <span className="text-slate-300">•</span>
-                            <span className="text-amber-600">{kpi.creditCount} آجل</span>
+                            <span className="text-amber-700 font-mono">{kpi.creditCount} آجل</span>
                             {kpi.quotationCount > 0 && (
                                 <>
                                     <span className="text-slate-300">•</span>
-                                    <span className="text-blue-600">{kpi.quotationCount} عرض</span>
+                                    <span className="text-blue-700 font-mono">{kpi.quotationCount} عرض</span>
                                 </>
                             )}
                         </div>
                     </div>
+                    <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg shrink-0"><FileText size={15} /></div>
+                </div>
+            </section>
+
+            {/* Unified Compact 2-Row Filter & Tabs Toolbar */}
+            <section className="shrink-0 bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                {/* Line 1: Search + Branch + Period Presets + From/To Dates */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="relative flex-1 min-w-[200px]">
+                        <Search size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="بحث برقم الفاتورة، العميل، الصنف، أو إشعار بنكك..."
+                            className="w-full h-8 pr-8 pl-20 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:border-blue-500 transition-all"
+                        />
+                        {searchTerm && (
+                            <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                <span className="text-[10px] font-black font-mono bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded">
+                                    {filteredSales.length}
+                                </span>
+                                <button type="button" onClick={() => setSearchTerm('')} className="text-slate-400 hover:text-slate-700 p-0.5 rounded" title="مسح البحث">
+                                    <X size={12} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
+                        <div className="flex items-center gap-1 h-8 bg-slate-50 border border-slate-300 rounded-lg px-2 shrink-0">
+                            <Building2 size={13} className="text-indigo-600 shrink-0" />
+                            <select
+                                value={selectedBranchId}
+                                onChange={(e) => setSelectedBranchId(e.target.value)}
+                                className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                            >
+                                <option value="ALL">كل الفروع</option>
+                                {branches.map(b => (
+                                    <option key={b.id} value={String(b.id)}>{b.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : currentUser?.branch?.name ? (
+                        <div className="flex items-center gap-1 h-8 bg-slate-50 border border-slate-200 rounded-lg px-2 shrink-0 text-[11px] font-bold text-slate-700">
+                            <Building2 size={13} className="text-indigo-600 shrink-0" />
+                            <span>{currentUser.branch.name}</span>
+                        </div>
+                    ) : null}
+
+                    <div className="flex items-center bg-slate-100 rounded-lg p-0.5 gap-0.5 shrink-0">
+                        <button type="button" onClick={setTodayPreset} className={`px-2 py-1 text-[11px] font-bold rounded-md ${datePreset === 'TODAY' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'}`}>اليوم</button>
+                        <button type="button" onClick={setYesterdayPreset} className={`px-2 py-1 text-[11px] font-bold rounded-md ${datePreset === 'YESTERDAY' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'}`}>أمس</button>
+                        <button type="button" onClick={setThisWeekPreset} className={`px-2 py-1 text-[11px] font-bold rounded-md ${datePreset === 'THIS_WEEK' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'}`}>أسبوع</button>
+                        <button type="button" onClick={setThisMonthPreset} className={`px-2 py-1 text-[11px] font-bold rounded-md ${datePreset === 'THIS_MONTH' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'}`}>شهر</button>
+                        <button type="button" onClick={setAllTimePreset} className={`px-2 py-1 text-[11px] font-bold rounded-md ${datePreset === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}>الكل</button>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                        <input type="date" value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} className="h-8 px-1.5 w-[118px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-[11px] font-bold font-mono text-slate-800 outline-none" />
+                        <span className="text-[10px] text-slate-400">←</span>
+                        <input type="date" value={endDate} onChange={(e) => handleEndDateChange(e.target.value)} className="h-8 px-1.5 w-[118px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-[11px] font-bold font-mono text-slate-800 outline-none" />
+                        <div className="flex items-center bg-white rounded-lg border border-slate-300 overflow-hidden h-8">
+                            <button type="button" onClick={() => changeDateByDays(1)} className="h-full px-1.5 text-slate-600 hover:bg-slate-100 border-l border-slate-200" title="اليوم التالي"><ChevronRight size={13} /></button>
+                            <button type="button" onClick={() => changeDateByDays(-1)} className="h-full px-1.5 text-slate-600 hover:bg-slate-100" title="اليوم السابق"><ChevronLeft size={13} /></button>
+                        </div>
+                    </div>
                 </div>
 
-                {/* 2. Comprehensive Filter, Search & Date Range Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3.5">
-
-                    {/* Row 1: Wide Search Box + Branch Selector + Refresh */}
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-                        {/* Instant Search Box */}
-                        <div className="relative flex-1">
-                            <Search size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="ابحث برقم الفاتورة، اسم العميل، الصنف، الفرع، أو آخر 5 أرقام من إشعار بنكك..."
-                                className="w-full h-11 pr-10 pl-28 bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                            />
-                            {searchTerm && (
-                                <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                                    <span className="text-[11px] font-black font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded-md">
-                                        {filteredSales.length} نتيجة
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setSearchTerm('')}
-                                        className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-1 rounded-lg transition-colors"
-                                        title="مسح البحث"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Branch Filter (Admin chooses ALL or any branch; Staff sees their branch badge) */}
-                        {currentUser?.role === 'ADMIN' && branches.length > 1 ? (
-                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-300 rounded-xl px-3 shrink-0">
-                                <Building2 size={16} className="text-indigo-600 shrink-0" />
-                                <select
-                                    value={selectedBranchId}
-                                    onChange={(e) => setSelectedBranchId(e.target.value)}
-                                    className="bg-transparent text-xs sm:text-sm font-black text-slate-800 outline-none cursor-pointer min-w-[130px]"
-                                >
-                                    <option value="ALL">كل الفروع</option>
-                                    {branches.map(b => (
-                                        <option key={b.id} value={String(b.id)}>{b.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        ) : currentUser?.branch?.name ? (
-                            <div className="flex items-center gap-1.5 h-11 bg-slate-50 border border-slate-200 rounded-xl px-3 shrink-0 text-xs font-black text-slate-700">
-                                <Building2 size={15} className="text-indigo-600 shrink-0" />
-                                <span>{currentUser.branch.name}</span>
-                            </div>
-                        ) : null}
-
-                        <button
-                            type="button"
-                            onClick={refreshSales}
-                            disabled={loading}
-                            className="h-11 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-                            title="تحديث قائمة المبيعات"
-                        >
-                            <RefreshCw size={15} className={loading ? 'animate-spin text-blue-600' : ''} />
-                            <span className="hidden sm:inline">تحديث</span>
+                {/* Line 2: Financial Status Tabs + Delivery Status Pills */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                    <div className="flex items-center gap-1 overflow-x-auto">
+                        <button type="button" onClick={() => setTab('ALL')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${tab === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                            <span>الكل</span><span className={`px-1 rounded-full text-[10px] font-mono ${tab === 'ALL' ? 'bg-white/20' : 'bg-slate-200'}`}>{tabCounts.all}</span>
+                        </button>
+                        <button type="button" onClick={() => setTab('PAID')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${tab === 'PAID' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                            <CheckCircle size={12} /><span>مسددة</span><span className={`px-1 rounded-full text-[10px] font-mono ${tab === 'PAID' ? 'bg-white/20' : 'bg-emerald-100 text-emerald-800'}`}>{tabCounts.paid}</span>
+                        </button>
+                        <button type="button" onClick={() => setTab('CREDIT')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${tab === 'CREDIT' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                            <Clock size={12} /><span>آجلة</span><span className={`px-1 rounded-full text-[10px] font-mono ${tab === 'CREDIT' ? 'bg-white/20' : 'bg-amber-100 text-amber-900'}`}>{tabCounts.credit}</span>
+                        </button>
+                        <button type="button" onClick={() => setTab('QUOTATION')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${tab === 'QUOTATION' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                            <FileText size={12} /><span>عروض أسعار</span><span className={`px-1 rounded-full text-[10px] font-mono ${tab === 'QUOTATION' ? 'bg-white/20' : 'bg-blue-100 text-blue-800'}`}>{tabCounts.quotation}</span>
                         </button>
                     </div>
 
-                    {/* Row 2: Dedicated Spacious Date Range Bar (شريط المدة) */}
-                    <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-                        {/* Quick Period Presets */}
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-black text-slate-700 flex items-center gap-1 ml-1 shrink-0">
-                                <Calendar size={15} className="text-blue-600" />
-                                <span>المدة:</span>
-                            </span>
-                            <div className="flex items-center bg-white rounded-xl border border-slate-200 p-1 gap-1 flex-wrap shadow-2xs">
-                                <button
-                                    type="button"
-                                    onClick={setTodayPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'TODAY'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    اليوم
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setYesterdayPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'YESTERDAY'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    أمس
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setThisWeekPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'THIS_WEEK'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    هذا الأسبوع
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setThisMonthPreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'THIS_MONTH'
-                                            ? 'bg-blue-600 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    هذا الشهر
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={setAllTimePreset}
-                                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
-                                        datePreset === 'ALL'
-                                            ? 'bg-slate-900 text-white shadow-xs'
-                                            : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    كل التواريخ
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Custom From/To Date Pickers + Day Stepper */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <div className="flex items-center gap-1.5">
-                                <label className="text-[11px] font-black text-slate-600 shrink-0">من:</label>
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => handleStartDateChange(e.target.value)}
-                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
-                                />
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <label className="text-[11px] font-black text-slate-600 shrink-0">إلى:</label>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => handleEndDateChange(e.target.value)}
-                                    className="h-9 px-2.5 w-[142px] bg-white border border-slate-300 focus:border-blue-500 rounded-lg text-xs font-bold font-mono text-slate-800 outline-none shadow-2xs"
-                                />
-                            </div>
-
-                            {/* Quick +/- 1 Day Stepper */}
-                            <div className="flex items-center bg-white rounded-lg border border-slate-300 overflow-hidden shadow-2xs">
-                                <button
-                                    type="button"
-                                    onClick={() => changeDateByDays(1)}
-                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors border-l border-slate-200"
-                                    title="اليوم التالي"
-                                >
-                                    <ChevronRight size={15} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => changeDateByDays(-1)}
-                                    className="h-9 px-2 text-slate-600 hover:bg-slate-100 transition-colors"
-                                    title="اليوم السابق"
-                                >
-                                    <ChevronLeft size={15} />
-                                </button>
-                            </div>
-
-                            {searchTerm.trim() && datePreset !== 'ALL' && (
-                                <button
-                                    type="button"
-                                    onClick={setAllTimePreset}
-                                    className="h-9 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black transition-colors shadow-2xs"
-                                >
-                                    بحث في كل التواريخ
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Row 3: Financial Status Tabs (With Real Live Counts on ALL Tabs) */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex gap-1.5 overflow-x-auto">
-                            <button
-                                type="button"
-                                onClick={() => setTab('ALL')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'ALL'
-                                        ? 'bg-slate-900 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <span>الكل</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                                    {tabCounts.all}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('PAID')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'PAID'
-                                        ? 'bg-emerald-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <CheckCircle size={14} />
-                                <span>الفواتير المسددة</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'PAID' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                                    {tabCounts.paid}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('CREDIT')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'CREDIT'
-                                        ? 'bg-amber-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <Clock size={14} />
-                                <span>المبيعات الآجلة</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'CREDIT' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}`}>
-                                    {tabCounts.credit}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('QUOTATION')}
-                                className={`px-4 py-2 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    tab === 'QUOTATION'
-                                        ? 'bg-blue-600 text-white shadow-sm'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <FileText size={14} />
-                                <span>عروض الأسعار</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${tab === 'QUOTATION' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'}`}>
-                                    {tabCounts.quotation}
-                                </span>
-                            </button>
-                        </div>
+                    <div className="flex items-center gap-1 overflow-x-auto">
+                        <span className="text-[11px] font-bold text-slate-500 ml-1 hidden xl:inline-flex items-center gap-1"><PackageCheck size={13} className="text-blue-600" /> الاستلام:</span>
+                        <button type="button" onClick={() => setDeliveryTab('ALL')} className={`px-2 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap ${deliveryTab === 'ALL' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>الكل</button>
+                        <button type="button" onClick={() => setDeliveryTab('PENDING')} className={`px-2 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${deliveryTab === 'PENDING' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}>
+                            <Clock size={11} /><span>بانتظار الاستلام</span><span className="font-mono text-[10px]">({deliveryKPI.pending})</span>
+                        </button>
+                        <button type="button" onClick={() => setDeliveryTab('PARTIAL')} className={`px-2 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${deliveryTab === 'PARTIAL' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-900 border border-blue-200'}`}>
+                            <Layers size={11} /><span>جزئي</span><span className="font-mono text-[10px]">({deliveryKPI.partial})</span>
+                        </button>
+                        <button type="button" onClick={() => setDeliveryTab('DELIVERED')} className={`px-2 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap flex items-center gap-1 ${deliveryTab === 'DELIVERED' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+                            <CheckCircle size={11} /><span>مستلم</span><span className="font-mono text-[10px]">({deliveryKPI.delivered})</span>
+                        </button>
 
                         {(searchTerm || tab !== 'ALL' || deliveryTab !== 'ALL' || datePreset !== 'THIS_MONTH' || (currentUser?.role === 'ADMIN' && selectedBranchId !== 'ALL')) && (
-                            <button
-                                type="button"
-                                onClick={resetAllFilters}
-                                className="text-[11px] font-black text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
-                            >
-                                <RotateCcw size={12} />
-                                <span>إعادة ضبط الفلاتر</span>
+                            <button type="button" onClick={resetAllFilters} className="text-[11px] font-bold text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg flex items-center gap-1 shrink-0">
+                                <RotateCcw size={11} /><span>ضبط</span>
                             </button>
-                        )}
-                    </div>
-
-                    {/* Delivery Status Sub-Tabs */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex items-center gap-1.5 overflow-x-auto">
-                            <span className="text-xs font-black text-slate-700 ml-1 flex items-center gap-1 shrink-0">
-                                <PackageCheck size={15} className="text-blue-600" />
-                                <span>حالة استلام البضاعة:</span>
-                            </span>
-                            <button
-                                onClick={() => setDeliveryTab('ALL')}
-                                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all whitespace-nowrap ${
-                                    deliveryTab === 'ALL'
-                                        ? 'bg-slate-800 text-white shadow-xs'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                <span>الكل</span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('PENDING')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'PENDING'
-                                        ? 'bg-amber-500 text-slate-950 shadow-sm ring-2 ring-amber-400/50'
-                                        : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-300'
-                                }`}
-                                title="الفواتير التي لم يأتِ أصحابها لاستلام بضاعتهم بعد"
-                            >
-                                <Clock size={13} className="text-amber-800 animate-pulse" />
-                                <span>لم يأتِ صاحبه بعد للاستلام</span>
-                                <span className="bg-amber-200 text-amber-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.pending}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('PARTIAL')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'PARTIAL'
-                                        ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/50'
-                                        : 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
-                                }`}
-                                title="الفواتير التي تم استلام جزء منها وباقي جزء بالمخزن"
-                            >
-                                <Layers size={13} className="text-blue-700" />
-                                <span>استلام جزئي</span>
-                                <span className="bg-blue-200 text-blue-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.partial}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => setDeliveryTab('DELIVERED')}
-                                className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                    deliveryTab === 'DELIVERED'
-                                        ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50'
-                                        : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
-                                }`}
-                                title="الفواتير التي تم تسليم وصرف بضاعتها بالكامل"
-                            >
-                                <CheckCircle size={13} className="text-emerald-700" />
-                                <span>تم الاستلام والصرف بالكامل</span>
-                                <span className="bg-emerald-200 text-emerald-950 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold">
-                                    {deliveryKPI.delivered}
-                                </span>
-                            </button>
-                        </div>
-
-                        {deliveryTab === 'PENDING' && (
-                            <div className="text-[11px] text-amber-800 font-bold bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">
-                                يتم الآن عرض الفواتير التي لم يحضر أصحابها لاستلام البضاعة بعد
-                            </div>
-                        )}
-                        {deliveryTab === 'PARTIAL' && (
-                            <div className="text-[11px] text-blue-800 font-bold bg-blue-50 px-3 py-1 rounded-lg border border-blue-200">
-                                يتم الآن عرض الفواتير ذات الاستلام الجزئي (تم استلام جزء وباقي جزء بالمخزن)
-                            </div>
                         )}
                     </div>
                 </div>
+            </section>
 
-                {customerFilter && (
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl flex items-center justify-between shadow-xs">
-                        <span className="font-bold text-xs sm:text-sm flex items-center gap-2">
-                            <CheckCircle size={18} className="text-emerald-500" /> 
-                            يتم عرض نتائج البحث الخاصة بالعميل: <span className="font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">{customerFilter}</span>
-                        </span>
-                        <button 
-                            onClick={() => {
-                                setCustomerFilter('')
-                                setThisMonthPreset()
-                                window.history.replaceState({}, '', '/sales')
-                            }} 
-                            className="text-emerald-600 hover:bg-emerald-100 p-1.5 rounded-full transition-colors"
-                            title="إلغاء الفلتر"
-                        >
-                            <X size={16} />
-                        </button>
-                    </div>
-                )}
+            {customerFilter && (
+                <div className="shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-lg flex items-center justify-between text-xs">
+                    <span className="font-bold flex items-center gap-1.5">
+                        <CheckCircle size={14} className="text-emerald-500" />
+                        نتائج العميل: <span className="font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded">{customerFilter}</span>
+                    </span>
+                    <button
+                        onClick={() => {
+                            setCustomerFilter('')
+                            setThisMonthPreset()
+                            window.history.replaceState({}, '', '/sales')
+                        }}
+                        className="text-emerald-600 hover:bg-emerald-100 p-1 rounded-full"
+                        title="إلغاء الفلتر"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+            )}
 
-                <Card className="overflow-hidden border border-slate-200 shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-right text-xs sm:text-sm">
-                            <thead className="bg-slate-100/90 text-slate-700 font-black border-b border-slate-200 text-xs">
+            {/* Scrollable Sales Data Table */}
+            <Card className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs p-0 flex flex-col">
+                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+                    <table className="w-full text-right text-xs border-collapse">
+                        <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-black border-b border-slate-200 text-[11px]">
+                            <tr>
+                                <th className="py-2 px-2.5">{tab === 'QUOTATION' ? 'الرمز' : 'الرقم'}</th>
+                                <th className="py-2 px-2.5">العميل</th>
+                                <th className="py-2 px-2.5">الفرع</th>
+                                <th className="py-2 px-2.5">التاريخ</th>
+                                <th className="py-2 px-2.5">الإجمالي والدفع</th>
+                                <th className="py-2 px-2.5">الأصناف</th>
+                                <th className="py-2 px-2.5">السداد</th>
+                                <th className="py-2 px-2.5">الاستلام</th>
+                                <th className="py-2 px-2.5 text-center">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {loading ? (
                                 <tr>
-                                    <th className="p-3.5 sm:p-4">{tab === 'QUOTATION' ? 'الرمز' : 'رقم الفاتورة'}</th>
-                                    <th className="p-3.5 sm:p-4">العميل</th>
-                                    <th className="p-3.5 sm:p-4">الفرع والمستودع</th>
-                                    <th className="p-3.5 sm:p-4">التاريخ والوقت</th>
-                                    <th className="p-3.5 sm:p-4">الإجمالي وطريقة الدفع</th>
-                                    <th className="p-3.5 sm:p-4">تفاصيل الأصناف</th>
-                                    <th className="p-3.5 sm:p-4">حالة السداد</th>
-                                    <th className="p-3.5 sm:p-4">حالة استلام البضاعة</th>
-                                    <th className="p-3.5 sm:p-4 text-center">إجراءات</th>
+                                    <td colSpan={9} className="p-10 text-center text-slate-400">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <Loader2 size={24} className="animate-spin text-blue-600" />
+                                            <span className="font-bold text-xs">جاري تحميل سجل المبيعات...</span>
+                                        </div>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {loading ? (
-                                    <tr>
-                                        <td colSpan={9} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-2">
-                                                <Loader2 size={28} className="animate-spin text-blue-600" />
-                                                <span className="font-bold text-xs">جاري تحميل سجل المبيعات...</span>
+                            ) : filteredSales.length === 0 ? (
+                                <tr>
+                                    <td colSpan={9} className="p-10 text-center text-slate-400">
+                                        <div className="flex flex-col items-center justify-center gap-2.5">
+                                            <FileText size={32} className="opacity-40" />
+                                            <span className="font-black text-xs text-slate-700">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
+                                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                                {datePreset !== 'ALL' && (
+                                                    <button type="button" onClick={setAllTimePreset} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">
+                                                        عرض كل التواريخ
+                                                    </button>
+                                                )}
+                                                {tab !== 'ALL' && (
+                                                    <button type="button" onClick={() => setTab('ALL')} className="px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold">
+                                                        عرض كل الحالات
+                                                    </button>
+                                                )}
+                                                {searchTerm && (
+                                                    <button type="button" onClick={() => setSearchTerm('')} className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold">
+                                                        مسح البحث
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ) : (
+                                filteredSales.map(sale => (
+                                    <tr key={sale.id} className="hover:bg-blue-50/40 transition-colors">
+                                        <td className="py-2 px-2.5 font-mono font-black text-slate-800 whitespace-nowrap">
+                                            {sale.status === 'QUOTATION' ? (
+                                                <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[11px] font-bold">مسودة</span>
+                                            ) : (
+                                                <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100 font-mono font-black text-xs">
+                                                    #{sale.invoiceNumber || sale.id}
+                                                </span>
+                                            )}
+                                        </td>
+
+                                        <td className="py-2 px-2.5 font-black text-slate-900 max-w-[140px] truncate" title={sale.customer || 'عميل نقدي'}>
+                                            {sale.customer || 'عميل نقدي'}
+                                        </td>
+
+                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60">
+                                                <Building2 size={11} className="text-indigo-500" />
+                                                <span>{(sale as any).branch?.name || 'الفرع'}</span>
+                                            </span>
+                                            {(sale as any).dispatchBranch && (sale as any).dispatchBranchId !== sale.branch?.id && (
+                                                <span className="block text-[9.5px] text-amber-700 font-bold mt-0.5">
+                                                    صرف: {(sale as any).dispatchBranch?.name}
+                                                </span>
+                                            )}
+                                        </td>
+
+                                        <td className="py-2 px-2.5 text-slate-600 text-[11px] whitespace-nowrap">
+                                            <span className="font-bold text-slate-800 font-mono block">{new Date(sale.createdAt).toLocaleDateString('ar-SD')}</span>
+                                            <span className="text-[10px] text-slate-400 font-mono">{new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}</span>
+                                        </td>
+
+                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                            <div className="font-black text-slate-900 font-mono text-xs">
+                                                {sale.total.toLocaleString()} <span className="text-[10px] font-sans text-slate-500">ج.س</span>
+                                            </div>
+                                            {(sale as any).currency && (sale as any).currency !== 'SDG' && (
+                                                <span className="text-[10px] font-mono font-bold text-emerald-700 block">
+                                                    {(sale.total / ((sale as any).currencyRate || 1)).toLocaleString(undefined, { maximumFractionDigits: 2 })} {(sale as any).currency}
+                                                </span>
+                                            )}
+                                            <div className="mt-0.5">
+                                                {(sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? (
+                                                    <span className="text-[9.5px] bg-teal-50 text-teal-800 px-1.5 py-0.2 rounded font-bold border border-teal-200">خصم رصيد</span>
+                                                ) : (sale as any).paymentMethod === 'BANK' ? (
+                                                    <span className="text-[9.5px] bg-blue-50 text-blue-700 px-1.5 py-0.2 rounded font-bold border border-blue-200">
+                                                        {(sale as any).bankName || 'بنك'} {(sale as any).bankRef ? `#${(sale as any).bankRef}` : ''}
+                                                    </span>
+                                                ) : (sale as any).paymentMethod === 'CHEQUE' ? (
+                                                    <span className="text-[9.5px] bg-amber-50 text-amber-800 px-1.5 py-0.2 rounded font-bold border border-amber-200">شيك</span>
+                                                ) : (sale as any).paymentMethod === 'MULTIPLE' ? (
+                                                    <span className="text-[9.5px] bg-purple-50 text-purple-700 px-1.5 py-0.2 rounded font-bold border border-purple-200">دفع مجزأ</span>
+                                                ) : (sale as any).paymentMethod === 'CREDIT' ? (
+                                                    <span className="text-[9.5px] bg-rose-50 text-rose-700 px-1.5 py-0.2 rounded font-bold border border-rose-200">بيع آجل</span>
+                                                ) : (
+                                                    <span className="text-[9.5px] bg-emerald-50 text-emerald-700 px-1.5 py-0.2 rounded font-bold border border-emerald-200">نقدي</span>
+                                                )}
                                             </div>
                                         </td>
-                                    </tr>
-                                ) : filteredSales.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={9} className="p-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-3">
-                                                <FileText size={42} className="opacity-40" />
-                                                <span className="font-black text-sm text-slate-700">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
-                                                <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-                                                    {datePreset !== 'ALL' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={setAllTimePreset}
-                                                            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
-                                                        >
-                                                            عرض كل التواريخ
-                                                        </button>
-                                                    )}
-                                                    {tab !== 'ALL' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setTab('ALL')}
-                                                            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-black shadow-xs transition-colors"
-                                                        >
-                                                            عرض كل الحالات (المسدد والآجل)
-                                                        </button>
-                                                    )}
-                                                    {searchTerm && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSearchTerm('')}
-                                                            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-black transition-colors"
-                                                        >
-                                                            مسح نص البحث
-                                                        </button>
-                                                    )}
-                                                </div>
+
+                                        <td className="py-2 px-2.5">
+                                            <div className="flex flex-col gap-0.5 max-w-[200px]">
+                                                {sale.items.slice(0, 2).map((item: any, i: number) => (
+                                                    <span key={i} className="text-[10.5px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200/80 truncate">
+                                                        <span className="font-black text-blue-600">{item.quantity}</span> × {item.product?.name || 'صنف'}
+                                                    </span>
+                                                ))}
+                                                {sale.items.length > 2 && (
+                                                    <span className="text-[10px] text-slate-500 font-bold">+{sale.items.length - 2} أصناف أخرى</span>
+                                                )}
                                             </div>
                                         </td>
-                                    </tr>
-                                ) : (
-                                    filteredSales.map(sale => (
-                                        <tr key={sale.id} className="hover:bg-blue-50/40 transition-colors">
-                                            <td className="p-3.5 sm:p-4 font-mono font-black text-slate-800">
-                                                {sale.status === 'QUOTATION' ? (
-                                                    <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-xs font-mono font-bold">مسودة</span>
-                                                ) : (
-                                                    <span className="text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 font-mono font-black text-xs sm:text-sm">
-                                                        #{sale.invoiceNumber || sale.id}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="font-black text-slate-900 leading-snug">{sale.customer || 'عميل نقدي'}</div>
-                                            </td>
 
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex flex-col gap-1">
-                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md w-fit border border-slate-200/60">
-                                                        <Building2 size={12} className="text-indigo-500" />
-                                                        <span>{(sale as any).branch?.name || 'فرع الشركة'}</span>
-                                                    </span>
-                                                    {(sale as any).dispatchBranch && (sale as any).dispatchBranchId !== sale.branch?.id && (
-                                                        <span className="text-[10px] text-amber-700 font-bold">
-                                                            صرف: {(sale as any).dispatchBranch?.name}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4 text-slate-600 text-xs">
-                                                <span className="font-bold text-slate-800 font-mono block">
-                                                    {new Date(sale.createdAt).toLocaleDateString('ar-SD')}
+                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                            {sale.status === 'PAID' ? (
+                                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1">
+                                                    <CheckCircle size={11} /> مسددة
                                                 </span>
-                                                <span className="text-[11px] text-slate-400 font-mono">
-                                                    {new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
-                                                </span>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="font-black text-slate-900 font-mono text-sm">
-                                                    {sale.total.toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-500">ج.س</span>
-                                                </div>
-                                                
-                                                {/* Currency Tag */}
-                                                {(sale as any).currency && (sale as any).currency !== 'SDG' && (
-                                                    <span className="text-[10px] font-mono font-bold text-emerald-700 block mt-0.5">
-                                                        {((sale.total / ((sale as any).currencyRate || 1))).toLocaleString(undefined, { maximumFractionDigits: 2 })} {(sale as any).currency}
+                                            ) : sale.status === 'CREDIT' ? (
+                                                <div className="flex flex-col gap-0.5">
+                                                    <div className="flex items-center gap-1">
+                                                        <span className="bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded text-[10.5px] font-bold inline-flex items-center gap-0.5">
+                                                            <Clock size={10} /> آجلة
+                                                        </span>
+                                                        {sale.creditPricingMode === 'FLOATING_USD' && <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1 rounded text-[9.5px] font-bold">USD</span>}
+                                                        {sale.creditPricingMode === 'FLOATING_AED' && <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1 rounded text-[9.5px] font-bold">AED</span>}
+                                                    </div>
+                                                    <span className="text-[10.5px] text-rose-600 font-black font-mono">
+                                                        {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()} ج.س
                                                     </span>
-                                                )}
-
-                                                {/* Payment Method Details */}
-                                                <div className="mt-1 flex flex-wrap gap-1">
-                                                    {(sale as any).paymentMethod === 'CUSTOMER_BALANCE' ? (
-                                                        <span className="text-[10px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded font-black border border-teal-300">
-                                                            خصم من رصيد العميل
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'BANK' ? (
-                                                        <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200/80 flex items-center gap-1">
-                                                            <span>بنك: {(sale as any).bankName || 'تحويل'}</span>
-                                                            {(sale as any).bankRef && (
-                                                                <span className="font-mono text-blue-900 font-black">#{(sale as any).bankRef}</span>
-                                                            )}
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'CHEQUE' ? (
-                                                        <span className="text-[10px] bg-amber-50 text-amber-800 px-2 py-0.5 rounded font-bold border border-amber-200">
-                                                            شيك #{(sale as any).chequeNumber || ''}
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'MULTIPLE' ? (
-                                                        <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold border border-purple-200">
-                                                            دفع مجزأ
-                                                        </span>
-                                                    ) : (sale as any).paymentMethod === 'CREDIT' ? (
-                                                        <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded font-bold border border-rose-200">
-                                                            بيع آجل
-                                                        </span>
-                                                    ) : (
-                                                        <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-bold border border-emerald-200">
-                                                            نقدي (خزينة)
-                                                        </span>
-                                                    )}
                                                 </div>
-                                            </td>
+                                            ) : (
+                                                <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md text-[11px] font-bold">عرض سعر</span>
+                                            )}
+                                        </td>
 
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex flex-col gap-1 max-w-[260px]">
-                                                    {sale.items.map((item: any, i: number) => (
-                                                        <span key={i} className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200/80 w-fit whitespace-normal text-right leading-tight">
-                                                            <span className="font-black text-blue-600">{item.quantity}</span> × {item.product?.name || 'صنف'} {item.product?.thickness ? `(${item.product.thickness}مم)` : ''}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                {sale.status === 'PAID' ? (
-                                                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                        <CheckCircle size={13} className="text-emerald-600" />
-                                                        <span>مسددة</span>
+                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                            {sale.status === 'QUOTATION' ? (
+                                                <span className="text-slate-400 font-mono">-</span>
+                                            ) : sale.deliveryStatus === 'DELIVERED' ? (
+                                                <div className="flex flex-col gap-0.5 items-start">
+                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
+                                                        <PackageCheck size={11} /> مستلم
                                                     </span>
-                                                ) : sale.status === 'CREDIT' ? (
-                                                    <div className="flex flex-col gap-1">
-                                                        <div className="flex items-center gap-1 flex-wrap">
-                                                            <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                                <Clock size={12} className="text-amber-600" />
-                                                                <span>آجلة</span>
-                                                            </span>
-                                                            {sale.creditPricingMode === 'FLOATING_USD' && (
-                                                                <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (دولار)
-                                                                </span>
-                                                            )}
-                                                            {sale.creditPricingMode === 'FLOATING_AED' && (
-                                                                <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (درهم)
-                                                                </span>
-                                                            )}
-                                                            {sale.creditPricingMode === 'FLOATING_ITEM_PRICE' && (
-                                                                <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-black">
-                                                                    متحرك (صنف)
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <span className="text-[11px] text-rose-600 font-black font-mono whitespace-nowrap">
-                                                            {sale.liveValuation?.isFloating ? 'المستحق اليوم: ' : 'المتبقي: '}
-                                                            {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()} ج.س
-                                                        </span>
-                                                        {sale.creditPricingMode === 'FLOATING_USD' && (sale.liveValuation?.remainingUSD || sale.remainingUSD || 0) > 0 && (
-                                                            <span className="text-[10px] text-blue-700 font-mono font-bold">
-                                                                (${Number((sale.liveValuation?.remainingUSD ?? sale.remainingUSD ?? 0).toFixed(2)).toLocaleString()})
-                                                            </span>
-                                                        )}
-                                                        {sale.creditPricingMode === 'FLOATING_AED' && (sale.liveValuation?.remainingAED || sale.remainingAED || 0) > 0 && (
-                                                            <span className="text-[10px] text-teal-700 font-mono font-bold">
-                                                                ({Number((sale.liveValuation?.remainingAED ?? sale.remainingAED ?? 0).toFixed(2)).toLocaleString()} د.إ)
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit">
-                                                        <FileText size={13} className="text-blue-600" />
-                                                        <span>عرض سعر</span>
-                                                    </span>
-                                                )}
-                                            </td>
-
-                                            {/* Delivery Status & Correction Cell */}
-                                            <td className="p-3.5 sm:p-4">
-                                                {sale.status === 'QUOTATION' ? (
-                                                    <span className="text-slate-400 text-xs font-mono">-</span>
-                                                ) : sale.deliveryStatus === 'DELIVERED' ? (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <PackageCheck size={13} className="text-emerald-600" />
-                                                            <span>تم الاستلام والصرف بالكامل</span>
-                                                        </span>
-                                                        {sale.deliveredAt && (
-                                                            <span className="text-[10px] text-slate-500 font-mono">
-                                                                {new Date(sale.deliveredAt).toLocaleDateString('ar-SD')} {new Date(sale.deliveredAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}
-                                                            </span>
-                                                        )}
-                                                        {sale.deliveredBy && (
-                                                            <span className="text-[10px] text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
-                                                                المستلم: {sale.deliveredBy}
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-black mt-0.5 flex items-center gap-0.5"
-                                                            title="تصحيح أو تعديل بيانات الاستلام"
-                                                        >
-                                                            <RotateCcw size={10} />
-                                                            <span>تصحيح الاستلام</span>
-                                                        </button>
-                                                    </div>
-                                                ) : sale.deliveryStatus === 'PARTIAL' ? (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-blue-50 text-blue-900 border border-blue-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <Layers size={13} className="text-blue-600" />
-                                                            <span>استلام جزئي</span>
-                                                        </span>
-                                                        {sale.deliveredBy && (
-                                                            <span className="text-[10px] text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
-                                                                المستلم: {sale.deliveredBy}
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[11px] bg-blue-600 hover:bg-blue-700 text-white font-black px-2.5 py-1 rounded-md shadow-xs mt-1 flex items-center gap-1 transition-all"
-                                                            title="متابعة أو تصحيح صرف باقي الأصناف"
-                                                        >
-                                                            <Layers size={12} />
-                                                            <span>صرف الباقي / تصحيح</span>
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="bg-amber-50 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1">
-                                                            <Clock size={13} className="text-amber-600 animate-pulse" />
-                                                            <span>لم يأتِ صاحبه بعد</span>
-                                                        </span>
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className="text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-black px-2.5 py-1 rounded-md shadow-xs mt-1 flex items-center gap-1 transition-all"
-                                                            title="تأكيد أو تصحيح استلام البضاعة"
-                                                        >
-                                                            <CheckCircle size={12} />
-                                                            <span>تأكيد / تسليم</span>
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            <td className="p-3.5 sm:p-4">
-                                                <div className="flex items-center gap-1.5 justify-center">
-                                                    {/* Quick Delivery Correction Button */}
-                                                    {sale.status !== 'QUOTATION' && (
-                                                        <Button
-                                                            variant="outline"
-                                                            onClick={() => {
-                                                                setSelectedDeliverySale(sale)
-                                                                setDeliveryModalOpen(true)
-                                                            }}
-                                                            className={`p-1.5 text-xs border ${
-                                                                sale.deliveryStatus === 'DELIVERED'
-                                                                    ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
-                                                                    : 'border-amber-300 text-amber-800 hover:bg-amber-50'
-                                                            }`}
-                                                            title="تصحيح / تحديث حالة الاستلام"
-                                                        >
-                                                            <PackageCheck size={15} />
-                                                        </Button>
-                                                    )}
-                                                    {sale.status === 'CREDIT' && (
-                                                        <Button 
-                                                            variant="outline" 
-                                                            onClick={() => {
-                                                                setSelectedSale(sale)
-                                                                setPaymentAmount(sale.remainingAmount?.toString() || '')
-                                                                setPaymentModalOpen(true)
-                                                            }}
-                                                            className="px-2.5 py-1 text-xs bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-black"
-                                                            title="تسجيل دفعة تحصيل"
-                                                        >
-                                                            <CreditCard size={13} className="ml-1 text-amber-600" />
-                                                            <span>تسديد</span>
-                                                        </Button>
-                                                    )}
-                                                    <Link href={`/sales/${sale.id}`}>
-                                                        <Button variant="outline" className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-blue-50 hover:text-blue-700" title="عرض وطباعة الفاتورة">
-                                                            <Eye size={15} />
-                                                        </Button>
-                                                    </Link>
-                                                    <Link href={`/sales/${sale.id}/edit`}>
-                                                        <Button variant="outline" className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700" title="تعديل الفاتورة">
-                                                            <Edit size={15} />
-                                                        </Button>
-                                                    </Link>
-                                                    <Button 
-                                                        variant="outline" 
-                                                        onClick={() => window.open(`/sales/${sale.id}?print=true`, '_blank')}
-                                                        className="p-1.5 text-xs border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
-                                                        title="طباعة مباشرة"
+                                                    <button
+                                                        onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
+                                                        className="text-[10px] text-blue-600 hover:underline font-bold flex items-center gap-0.5"
                                                     >
-                                                        <Printer size={15} />
-                                                    </Button>
+                                                        <RotateCcw size={9} /> تصحيح
+                                                    </button>
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </Card>
-            </div>
+                                            ) : sale.deliveryStatus === 'PARTIAL' ? (
+                                                <div className="flex flex-col gap-0.5 items-start">
+                                                    <span className="bg-blue-50 text-blue-900 border border-blue-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
+                                                        <Layers size={11} /> جزئي
+                                                    </span>
+                                                    <button
+                                                        onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
+                                                        className="text-[10px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded"
+                                                    >
+                                                        صرف الباقي
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <div className="flex flex-col gap-0.5 items-start">
+                                                    <span className="bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
+                                                        <Clock size={11} /> بانتظار
+                                                    </span>
+                                                    <button
+                                                        onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
+                                                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-1.5 py-0.5 rounded"
+                                                    >
+                                                        تسليم
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </td>
 
-            {/* Smart Credit Payment Modal (Supports Fixed, Floating USD, and Floating Item-Price) */}
+                                        <td className="py-2 px-2.5">
+                                            <div className="flex items-center gap-1 justify-center">
+                                                {sale.status !== 'QUOTATION' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
+                                                        className={`p-1 text-xs border ${sale.deliveryStatus === 'DELIVERED' ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' : 'border-amber-300 text-amber-800 hover:bg-amber-50'}`}
+                                                        title="تصحيح / تحديث حالة الاستلام"
+                                                    >
+                                                        <PackageCheck size={13} />
+                                                    </Button>
+                                                )}
+                                                {sale.status === 'CREDIT' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            setSelectedSale(sale)
+                                                            setPaymentAmount(sale.remainingAmount?.toString() || '')
+                                                            setPaymentModalOpen(true)
+                                                        }}
+                                                        className="px-2 py-1 text-[11px] bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-bold"
+                                                        title="تسجيل دفعة تحصيل"
+                                                    >
+                                                        <CreditCard size={12} className="ml-0.5 text-amber-600" />
+                                                        <span>تسديد</span>
+                                                    </Button>
+                                                )}
+                                                <Link href={`/sales/${sale.id}`}>
+                                                    <Button variant="outline" className="p-1 border-slate-200 text-slate-700 hover:bg-blue-50 hover:text-blue-700" title="عرض الفاتورة">
+                                                        <Eye size={13} />
+                                                    </Button>
+                                                </Link>
+                                                <Link href={`/sales/${sale.id}/edit`}>
+                                                    <Button variant="outline" className="p-1 border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700" title="تعديل الفاتورة">
+                                                        <Edit size={13} />
+                                                    </Button>
+                                                </Link>
+                                                <Button
+                                                    variant="outline"
+                                                    onClick={() => window.open(`/sales/${sale.id}?print=true`, '_blank')}
+                                                    className="p-1 border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                                                    title="طباعة مباشرة"
+                                                >
+                                                    <Printer size={13} />
+                                                </Button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+
+            {/* Smart Credit Payment Modal */}
             <CreditPaymentModal
                 isOpen={paymentModalOpen}
                 saleId={selectedSale?.id ?? null}
@@ -1316,6 +957,6 @@ export default function SalesList() {
                     setSales(prev => prev.map(s => s.id === updated.id ? { ...s, ...updated } : s))
                 }}
             />
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -1100,277 +1100,249 @@ export default function CustomersPage() {
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
-            <Navbar />
-
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Page Title & Action */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-3xl font-black text-slate-800 flex items-center gap-3">
-                            <Users className="text-emerald-600" size={32} />
+        <WorkspaceShell>
+            {/* Compact Header Bar */}
+            <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        <Users size={16} />
+                    </div>
+                    <div className="min-w-0">
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
                             إدارة حسابات العملاء والإيداعات
                         </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            متابعة ودائع وأمانات العملاء بالعملات (جنيه / دولار / درهم)، تعدد الإشعارات، التحويل المباشر لحساب الموردين، وكشف الحساب بدقة.
+                        <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                            متابعة ودائع وأمانات العملاء (جنيه / دولار / درهم)، تعدد الإشعارات، وبوابات العملاء الذاتية.
                         </p>
                     </div>
+                </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                            href="/aging"
-                            className="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-black text-xs px-4 py-3 rounded-2xl flex items-center gap-1.5 shadow-sm transition-colors"
-                        >
-                            <Clock size={16} />
-                            <span>تقرير أعمار الديون</span>
-                        </Link>
-                        <Button
-                            onClick={() => {
-                                const today = getTodaySudanStr()
-                                setFormData(createEmptyAddForm())
-                                setInitTransfers([createTransferRow(today)])
-                                setInitChecks({})
-                                setShowAddModal(true)
-                            }}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-emerald-500/20"
-                        >
-                            <Plus size={20} />
-                            <span>إضافة عميل جديد</span>
-                        </Button>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <Link
+                        href="/aging"
+                        className="h-8 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+                    >
+                        <Clock size={13} />
+                        <span>أعمار الديون</span>
+                    </Link>
+                    <Button
+                        onClick={() => {
+                            const today = getTodaySudanStr()
+                            setFormData(createEmptyAddForm())
+                            setInitTransfers([createTransferRow(today)])
+                            setInitChecks({})
+                            setShowAddModal(true)
+                        }}
+                        className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+                    >
+                        <Plus size={14} />
+                        <span>إضافة عميل جديد</span>
+                    </Button>
+                </div>
+            </section>
+
+            {/* Compact 4-Card KPI Strip */}
+            <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">عدد العملاء</span>
+                        <div className="text-base font-black text-slate-900 font-mono">
+                            {customers.length} <span className="text-[10px] text-slate-400 font-sans font-bold">عميل</span>
+                        </div>
                     </div>
+                    <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg shrink-0"><Users size={15} /></div>
                 </div>
 
-                {/* Overall KPI Metrics Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">عدد العملاء</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <Users size={20} />
-                            </div>
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">إجمالي الودائع (معادل)</span>
+                        <div className="text-base font-black text-blue-700 font-mono truncate">
+                            {grandTotalDeposits.toLocaleString()} <span className="text-[10px] text-slate-400 font-sans font-bold">ج.س</span>
                         </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                            {customers.length} <span className="text-xs text-slate-400 font-sans font-bold">عميل</span>
-                        </div>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">إجمالي الودائع (معادل بالجنيه)</span>
-                            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                                <Wallet size={20} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-blue-700 font-mono">
-                            {grandTotalDeposits.toLocaleString()} <span className="text-xs text-slate-400 font-sans font-bold">ج.س</span>
-                        </div>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-emerald-200 bg-emerald-50/30 shadow-sm rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-emerald-800">أمانات العملاء بالعملات الأجنبية</span>
-                            <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
-                                <DollarSign size={20} />
-                            </div>
-                        </div>
-                        <div className="space-y-1">
-                            <div className="text-xl font-black text-emerald-800 font-mono">
-                                ${grandUSDDeposits.toLocaleString()} <span className="text-xs font-sans text-emerald-600 font-bold">USD</span>
-                            </div>
-                            <div className="text-xs font-bold text-slate-600 font-mono">
-                                د.إ {grandAEDDeposits.toLocaleString()} AED
-                            </div>
-                        </div>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-slate-200 shadow-sm rounded-2xl border-r-4 border-r-emerald-500">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">صافي أرصدة العملاء المتبقية</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <CheckCircle2 size={20} />
-                            </div>
-                        </div>
-                        <div className={`text-2xl font-black font-mono ${grandRemainingBalance >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {grandRemainingBalance.toLocaleString()} <span className="text-xs text-slate-400 font-sans font-bold">ج.س</span>
-                        </div>
-                    </Card>
+                    </div>
+                    <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg shrink-0"><Wallet size={15} /></div>
                 </div>
 
-                {/* Filter & Search Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-                    <Search className="text-slate-400" size={20} />
-                    <input
-                        type="text"
-                        placeholder="ابحث عن عميل بالاسم، اسم المحل/الشركة، أو رقم الهاتف..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full text-sm font-bold bg-transparent outline-none text-slate-800 placeholder-slate-400"
-                    />
+                <div className="bg-emerald-50/40 px-3 py-2 rounded-xl border border-emerald-200 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-emerald-800 block">أمانات بالعملات الأجنبية</span>
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className="text-sm font-black text-emerald-800 font-mono">${grandUSDDeposits.toLocaleString()}</span>
+                            <span className="text-[11px] font-bold text-slate-600 font-mono">{grandAEDDeposits.toLocaleString()} د.إ</span>
+                        </div>
+                    </div>
+                    <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg shrink-0"><DollarSign size={15} /></div>
                 </div>
 
-                {/* Customers Table */}
-                <Card className="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden p-0">
-                    {loading ? (
-                        <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                            <Loader2 className="animate-spin text-emerald-600" size={40} />
-                            <span>جاري تحميل قائمة العملاء...</span>
+                <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 border-r-4 border-r-emerald-500 shadow-2xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">صافي الأرصدة المتبقية</span>
+                        <div className={`text-base font-black font-mono truncate ${grandRemainingBalance >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                            {grandRemainingBalance.toLocaleString()} <span className="text-[10px] text-slate-400 font-sans font-bold">ج.س</span>
                         </div>
-                    ) : filteredCustomers.length === 0 ? (
-                        <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                            <Users size={48} className="text-slate-300" />
-                            <span>لا يوجد عملاء مسجلين حالياً. اضغط زر &quot;إضافة عميل جديد&quot; بالأعلى.</span>
-                        </div>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-right border-collapse">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-black">
-                                        <th className="p-4">اسم العميل</th>
-                                        <th className="p-4">الشركة / المحل</th>
-                                        <th className="p-4">الهاتف</th>
-                                        <th className="p-4 text-center">إجمالي الودائع والعملات</th>
-                                        <th className="p-4 text-center">المخصوم من الرصيد / الآجل</th>
-                                        <th className="p-4 text-center">صافي الرصيد المتبقي</th>
-                                        <th className="p-4 text-center">إجراءات الحساب</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 text-sm font-bold text-slate-800">
-                                    {filteredCustomers.map((customer) => {
-                                        const depUSD = customer.depositsByCurrency?.USD || 0
-                                        const depAED = customer.depositsByCurrency?.AED || 0
-                                        const depSDG = customer.depositsByCurrency?.SDG || 0
-                                        const hasDeposits = depUSD > 0 || depAED > 0 || depSDG > 0
-                                        const debits = customer.totalAccountDebits ?? ((customer.totalBalanceUsed || 0) + (customer.totalUnpaidCredit || 0))
+                    </div>
+                    <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg shrink-0"><CheckCircle2 size={15} /></div>
+                </div>
+            </section>
 
-                                        return (
-                                            <tr key={customer.id} className="hover:bg-slate-50/80 transition-colors">
-                                                <td className="p-4">
-                                                    <div className="font-black text-slate-900">{customer.name}</div>
+            {/* Compact Search Bar */}
+            <section className="shrink-0 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs flex items-center gap-2">
+                <Search className="text-slate-400 shrink-0" size={15} />
+                <input
+                    type="text"
+                    placeholder="ابحث عن عميل بالاسم، اسم المحل/الشركة، أو رقم الهاتف..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full h-7 text-xs font-bold bg-transparent outline-none text-slate-800 placeholder-slate-400"
+                />
+                <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">
+                    {filteredCustomers.length} / {customers.length}
+                </span>
+            </section>
+
+            {/* Bounded Scrollable Customers Table */}
+            <Card className="flex-1 min-h-0 bg-white border border-slate-200 shadow-2xs rounded-xl overflow-hidden p-0 flex flex-col">
+                {loading ? (
+                    <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
+                        <Loader2 className="animate-spin text-emerald-600" size={28} />
+                        <span>جاري تحميل قائمة العملاء...</span>
+                    </div>
+                ) : filteredCustomers.length === 0 ? (
+                    <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
+                        <Users size={36} className="text-slate-300" />
+                        <span>لا يوجد عملاء مسجلين حالياً. اضغط زر &quot;إضافة عميل جديد&quot; بالأعلى.</span>
+                    </div>
+                ) : (
+                    <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+                        <table className="w-full text-right border-collapse">
+                            <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-slate-600 text-[11px] font-black">
+                                <tr>
+                                    <th className="py-2 px-3">اسم العميل</th>
+                                    <th className="py-2 px-3">الشركة / المحل</th>
+                                    <th className="py-2 px-3">الهاتف</th>
+                                    <th className="py-2 px-3 text-center">إجمالي الودائع والعملات</th>
+                                    <th className="py-2 px-3 text-center">المخصوم / الآجل</th>
+                                    <th className="py-2 px-3 text-center">صافي الرصيد</th>
+                                    <th className="py-2 px-3 text-center">إجراءات الحساب</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs font-bold text-slate-800">
+                                {filteredCustomers.map((customer) => {
+                                    const depUSD = customer.depositsByCurrency?.USD || 0
+                                    const depAED = customer.depositsByCurrency?.AED || 0
+                                    const depSDG = customer.depositsByCurrency?.SDG || 0
+                                    const hasDeposits = depUSD > 0 || depAED > 0 || depSDG > 0
+                                    const debits = customer.totalAccountDebits ?? ((customer.totalBalanceUsed || 0) + (customer.totalUnpaidCredit || 0))
+
+                                    return (
+                                        <tr key={customer.id} className="hover:bg-slate-50/80 transition-colors">
+                                            <td className="py-2 px-3">
+                                                <div className="font-black text-slate-900">{customer.name}</div>
+                                                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                                                     {(customer.creditLimit || 0) > 0 && (
-                                                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 font-mono">
-                                                            سقف ائتماني: {Number(customer.creditLimit).toLocaleString()} ج.س
+                                                        <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-50 text-amber-900 border border-amber-200 font-mono">
+                                                            سقف: {Number(customer.creditLimit).toLocaleString()}
                                                         </span>
                                                     )}
                                                     {customer.address && (
-                                                        <div className="text-xs text-slate-400 font-medium flex items-center gap-1 mt-0.5">
-                                                            <MapPin size={12} />
+                                                        <span className="text-[10.5px] text-slate-400 font-medium inline-flex items-center gap-0.5">
+                                                            <MapPin size={10} />
                                                             <span>{customer.address}</span>
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td className="p-4 text-slate-600 font-bold">
-                                                    {customer.company || '-'}
-                                                </td>
-                                                <td className="p-4 text-slate-600 font-mono font-bold" dir="ltr">
-                                                    {customer.phone || '-'}
-                                                </td>
-                                                <td className="p-4 text-center">
-                                                    {hasDeposits ? (
-                                                        <div className="flex flex-col items-center gap-1">
-                                                            <div className="flex flex-wrap justify-center gap-1">
-                                                                {depUSD > 0 && (
-                                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                                                        ${depUSD.toLocaleString()} USD
-                                                                    </span>
-                                                                )}
-                                                                {depAED > 0 && (
-                                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-black bg-purple-100 text-purple-800 border border-purple-300">
-                                                                        {depAED.toLocaleString()} د.إ
-                                                                    </span>
-                                                                )}
-                                                                {depSDG > 0 && (
-                                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                                                        {depSDG.toLocaleString()} ج.س
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <span className="text-[11px] font-mono font-black text-slate-700">
-                                                                المعادل الكلي: {customer.totalDeposits.toLocaleString()} ج.س
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-400 font-normal">لا توجد ودائع</span>
-                                                    )}
-                                                </td>
-                                                <td className="p-4 text-center">
-                                                    <div className="font-mono font-black text-purple-700">
-                                                        {debits.toLocaleString()} ج.س
-                                                    </div>
-                                                    {customer.totalSales !== debits && customer.totalSales > 0 && (
-                                                        <span className="text-[10px] text-slate-400 font-mono block">
-                                                            إجمالي فواتيره: {customer.totalSales.toLocaleString()} ج.س
                                                         </span>
                                                     )}
-                                                </td>
-                                                <td className="p-4 text-center">
-                                                    <span className={`px-3 py-1 rounded-full text-xs font-black font-mono ${
-                                                        customer.remainingBalance > 0
-                                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                                            : customer.remainingBalance < 0
-                                                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                                            : 'bg-slate-100 text-slate-600'
-                                                    }`}>
-                                                        {customer.remainingBalance > 0
-                                                            ? `له أمانات: ${customer.remainingBalance.toLocaleString()}`
-                                                            : customer.remainingBalance < 0
-                                                            ? `عليه: ${Math.abs(customer.remainingBalance).toLocaleString()}`
-                                                            : '0'}{' '}
-                                                        ج.س
-                                                    </span>
-                                                </td>
-                                                <td className="p-4 text-center">
-                                                    <div className="flex items-center justify-center gap-1.5">
-                                                        <Button
-                                                            onClick={() => openDepositModal(customer)}
-                                                            size="sm"
-                                                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-emerald-200/60 shadow-sm flex items-center gap-1"
-                                                            title="تسجيل إيداع / توريدة جديدة للعميل"
-                                                        >
-                                                            <Wallet size={14} />
-                                                            <span>+ إيداع</span>
-                                                        </Button>
-                                                        <Button
-                                                            onClick={() => openStatementModal(customer)}
-                                                            size="sm"
-                                                            className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-indigo-200/60 shadow-sm flex items-center gap-1"
-                                                        >
-                                                            <FileText size={14} />
-                                                            <span>كشف الحساب</span>
-                                                        </Button>
-                                                        <Button
-                                                            onClick={() => handleOpenPortalLink(customer)}
-                                                            disabled={openingPortalId === customer.id}
-                                                            size="sm"
-                                                            className="bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-sky-200/80 shadow-sm flex items-center gap-1"
-                                                            title="فتح أو مشاركة رابط بوابة العميل الذاتية عبر واتساب"
-                                                        >
-                                                            <ExternalLink size={13} />
-                                                            <span>{openingPortalId === customer.id ? '...' : 'بوابة العميل'}</span>
-                                                        </Button>
-                                                        <button
-                                                            onClick={() => openEditModal(customer)}
-                                                            title="تعديل بيانات العميل"
-                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors border border-transparent hover:border-blue-200"
-                                                        >
-                                                            <Edit2 size={16} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDeleteCustomer(customer)}
-                                                            title="حذف العميل"
-                                                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors border border-transparent hover:border-rose-200"
-                                                        >
-                                                            <Trash2 size={16} />
-                                                        </button>
+                                                </div>
+                                            </td>
+                                            <td className="py-2 px-3 text-slate-600">{customer.company || '-'}</td>
+                                            <td className="py-2 px-3 text-slate-600 font-mono" dir="ltr">{customer.phone || '-'}</td>
+                                            <td className="py-2 px-3 text-center">
+                                                {hasDeposits ? (
+                                                    <div className="flex flex-col items-center gap-0.5">
+                                                        <div className="flex flex-wrap justify-center gap-1">
+                                                            {depUSD > 0 && <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">${depUSD.toLocaleString()}</span>}
+                                                            {depAED > 0 && <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-200">{depAED.toLocaleString()} د.إ</span>}
+                                                            {depSDG > 0 && <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200">{depSDG.toLocaleString()} ج.س</span>}
+                                                        </div>
+                                                        <span className="text-[10.5px] font-mono font-black text-slate-700">{customer.totalDeposits.toLocaleString()} ج.س</span>
                                                     </div>
-                                                </td>
-                                            </tr>
-                                        )
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </Card>
+                                                ) : (
+                                                    <span className="text-[11px] text-slate-400 font-normal">لا توجد ودائع</span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-3 text-center">
+                                                <div className="font-mono font-black text-purple-700">{debits.toLocaleString()} ج.س</div>
+                                                {customer.totalSales !== debits && customer.totalSales > 0 && (
+                                                    <span className="text-[10px] text-slate-400 font-mono block">فواتير: {customer.totalSales.toLocaleString()}</span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black font-mono ${
+                                                    customer.remainingBalance > 0
+                                                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                                        : customer.remainingBalance < 0
+                                                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                        : 'bg-slate-100 text-slate-600'
+                                                }`}>
+                                                    {customer.remainingBalance > 0
+                                                        ? `له: ${customer.remainingBalance.toLocaleString()}`
+                                                        : customer.remainingBalance < 0
+                                                        ? `عليه: ${Math.abs(customer.remainingBalance).toLocaleString()}`
+                                                        : '0'}{' '}
+                                                    ج.س
+                                                </span>
+                                            </td>
+                                            <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <Button
+                                                        onClick={() => openDepositModal(customer)}
+                                                        size="sm"
+                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] px-2 py-1 rounded-lg flex items-center gap-1"
+                                                        title="تسجيل إيداع / توريدة جديدة للعميل"
+                                                    >
+                                                        <Wallet size={12} />
+                                                        <span>+ إيداع</span>
+                                                    </Button>
+                                                    <Button
+                                                        onClick={() => openStatementModal(customer)}
+                                                        size="sm"
+                                                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] px-2 py-1 rounded-lg flex items-center gap-1"
+                                                    >
+                                                        <FileText size={12} />
+                                                        <span>كشف</span>
+                                                    </Button>
+                                                    <Button
+                                                        onClick={() => handleOpenPortalLink(customer)}
+                                                        disabled={openingPortalId === customer.id}
+                                                        size="sm"
+                                                        className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] px-2 py-1 rounded-lg flex items-center gap-1"
+                                                        title="فتح أو مشاركة رابط بوابة العميل الذاتية عبر واتساب"
+                                                    >
+                                                        <ExternalLink size={11} />
+                                                        <span>{openingPortalId === customer.id ? '...' : 'البوابة'}</span>
+                                                    </Button>
+                                                    <button
+                                                        onClick={() => openEditModal(customer)}
+                                                        title="تعديل بيانات العميل"
+                                                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                    >
+                                                        <Edit2 size={14} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteCustomer(customer)}
+                                                        title="حذف العميل"
+                                                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Card>
 
                 {/* Customer Self-Service Portal Link Modal */}
                 {portalModal && (
@@ -2329,7 +2301,6 @@ export default function CustomersPage() {
                         </Card>
                     </div>
                 )}
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }
