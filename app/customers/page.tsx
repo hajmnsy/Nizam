@@ -1201,7 +1201,7 @@ export default function CustomersPage() {
             </section>
 
             {/* Bounded Scrollable Customers Table */}
-            <Card className="flex-1 min-h-0 bg-white border border-slate-200 shadow-2xs rounded-xl overflow-hidden p-0 flex flex-col">
+            <Card noPadding className="flex-1 min-h-0 bg-white border border-slate-200 shadow-2xs rounded-xl overflow-hidden flex flex-col">
                 {loading ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
                         <Loader2 className="animate-spin text-emerald-600" size={28} />

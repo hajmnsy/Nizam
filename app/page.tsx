@@ -296,7 +296,7 @@ export default function Home() {
 
             {/* 4 Precision Compact KPI Cards */}
             <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
-                <Card variant="enterprise" className="p-2.5 hover:border-gray-300 transition-colors">
+                <Card variant="enterprise" noPadding className="p-2.5 hover:border-gray-300 transition-colors">
                     <div className="flex items-center justify-between mb-1">
                         <span className="text-[11px] font-semibold text-slate-500">مبيعات اليوم</span>
                         <div className="w-6 h-6 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center">
@@ -318,7 +318,7 @@ export default function Home() {
                     </div>
                 </Card>
 
-                <Card variant="enterprise" className="p-2.5 hover:border-gray-300 transition-colors">
+                <Card variant="enterprise" noPadding className="p-2.5 hover:border-gray-300 transition-colors">
                     <div className="flex items-center justify-between mb-1">
                         <span className="text-[11px] font-semibold text-slate-500">مبيعات الشهر</span>
                         <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-700 flex items-center justify-center">
@@ -340,7 +340,7 @@ export default function Home() {
                     </div>
                 </Card>
 
-                <Card variant="enterprise" className="p-2.5 hover:border-gray-300 transition-colors">
+                <Card variant="enterprise" noPadding className="p-2.5 hover:border-gray-300 transition-colors">
                     <div className="flex items-center justify-between mb-1">
                         <span className="text-[11px] font-semibold text-slate-500">مصروفات الشهر</span>
                         <div className="w-6 h-6 rounded-md bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -356,7 +356,7 @@ export default function Home() {
                     </div>
                 </Card>
 
-                <Card variant="enterprise" className="p-2.5 hover:border-gray-300 transition-colors border-t-2 border-t-emerald-600">
+                <Card variant="enterprise" noPadding className="p-2.5 hover:border-gray-300 transition-colors border-t-2 border-t-emerald-600">
                     <div className="flex items-center justify-between mb-1">
                         <span className="text-[11px] font-semibold text-slate-500">صافي الربح الشهري</span>
                         <div className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-700 flex items-center justify-center">
@@ -388,7 +388,7 @@ export default function Home() {
                 {/* Right Column (7 cols): 14-Day Cashflow Chart + Realized/Unrealized Profit Statement */}
                 <div className="lg:col-span-7 min-h-0 flex flex-col gap-2">
                     {/* 14-Day Cashflow Chart */}
-                    <Card variant="enterprise" className="shrink-0 p-3">
+                    <Card variant="enterprise" noPadding className="shrink-0 p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-gray-100">
                             <div className="flex items-center gap-2 min-w-0">
                                 <div className="w-6 h-6 rounded-md bg-gray-100 text-slate-700 flex items-center justify-center shrink-0">
@@ -428,9 +428,9 @@ export default function Home() {
                         </div>
 
                         {loading ? (
-                            <div className="h-[132px] bg-gray-100 rounded-lg animate-pulse" />
+                            <div className="h-[118px] bg-gray-100 rounded-lg animate-pulse" />
                         ) : !chartGeometry || (chartGeometry.totalSales14d === 0 && chartGeometry.totalExp14d === 0) ? (
-                            <div className="h-[132px] flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-slate-400 bg-gray-50/70 rounded-lg border border-dashed border-gray-200">
+                            <div className="h-[118px] flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-slate-400 bg-gray-50/70 rounded-lg border border-dashed border-gray-200">
                                 <BarChart3 size={18} className="text-slate-300" />
                                 <span>ستظهر بيانات التدفق النقدي تلقائياً بمجرد تسجيل المبيعات أو المصروفات</span>
                             </div>
@@ -438,7 +438,7 @@ export default function Home() {
                             <div className="w-full overflow-x-auto">
                                 <svg
                                     viewBox={`0 0 ${chartGeometry.W} ${chartGeometry.H}`}
-                                    className="w-full h-[132px] min-w-[440px] select-none"
+                                    className="w-full h-[118px] min-w-[440px] select-none"
                                     onMouseLeave={() => setHoveredIdx(null)}
                                 >
                                     <defs>
@@ -552,7 +552,7 @@ export default function Home() {
                     </Card>
 
                     {/* Realized vs Unrealized Profit Statement */}
-                    <Card variant="enterprise" className="flex-1 min-h-0 p-3 flex flex-col overflow-hidden">
+                    <Card variant="enterprise" noPadding className="flex-1 min-h-0 p-2.5 flex flex-col overflow-hidden">
                         <div className="shrink-0 flex items-center justify-between gap-2 pb-2 mb-2 border-b border-gray-100">
                             <div className="flex items-center gap-2">
                                 <div className="w-6 h-6 bg-blue-50 text-blue-700 rounded-md flex items-center justify-center">
@@ -693,7 +693,7 @@ export default function Home() {
                 {/* Left Column (5 cols): Recent Sales Table + Low Stock Alerts */}
                 <div className="lg:col-span-5 min-h-0 flex flex-col gap-2">
                     {/* Recent Sales Data Table */}
-                    <Card variant="enterprise" className="flex-1 min-h-0 p-0 overflow-hidden flex flex-col">
+                    <Card variant="enterprise" noPadding className="flex-1 min-h-0 overflow-hidden flex flex-col">
                         <div className="shrink-0 flex justify-between items-center px-3 py-2 border-b border-gray-100">
                             <div className="flex items-center gap-2">
                                 <div className="w-6 h-6 bg-blue-50 text-blue-700 rounded-md flex items-center justify-center">
@@ -787,7 +787,7 @@ export default function Home() {
                     </Card>
 
                     {/* Compact Low Stock Alerts */}
-                    <Card variant="enterprise" className="shrink-0 max-h-[168px] p-2.5 flex flex-col overflow-hidden">
+                    <Card variant="enterprise" noPadding className="shrink-0 max-h-[155px] p-2.5 flex flex-col overflow-hidden">
                         <div className="shrink-0 flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-gray-100">
                             <div className="flex items-center gap-2">
                                 <div className="w-6 h-6 bg-amber-50 text-amber-600 rounded-md flex items-center justify-center">

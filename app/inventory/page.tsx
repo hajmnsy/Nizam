@@ -307,8 +307,8 @@ export default function Inventory() {
 
             {/* Compact Valuation & Ton Pricing Strip */}
             {!loading && (
-                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs grid grid-cols-1 md:grid-cols-4 gap-2 items-center print:hidden">
-                    <div className="flex flex-col">
+                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center print:hidden">
+                    <div className="lg:col-span-3 flex flex-col">
                         <span className="text-[10.5px] font-bold text-slate-500">
                             {inventoryTab === 'MAIN' ? 'قيمة المخزون الرئيسي (ج.س)' : inventoryTab === 'SCRAP' ? 'قيمة الاسكراب (ج.س)' : 'إجمالي قيمة المخزون (ج.س)'}
                         </span>
@@ -318,17 +318,17 @@ export default function Inventory() {
                         </div>
                     </div>
 
-                    <div className="flex flex-col md:border-r md:border-slate-200 md:pr-3">
-                        <span className="text-[10.5px] font-bold text-emerald-700">القيمة الإجمالية بالدولار</span>
+                    <div className="lg:col-span-2 flex flex-col lg:border-r lg:border-slate-200 lg:pr-3">
+                        <span className="text-[10.5px] font-bold text-emerald-700">القيمة بالدولار</span>
                         <div className="text-base font-black text-emerald-700 font-mono">
                             ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 md:border-r md:border-slate-200 md:pr-3">
+                    <div className="lg:col-span-2 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-3">
                         <span className="text-[11px] font-bold text-slate-600 shrink-0">صرف $:</span>
-                        <div className="flex items-center gap-1 bg-slate-50 px-2 h-8 rounded-lg border border-slate-200 flex-1 max-w-[130px]">
-                            <DollarSign size={13} className="text-emerald-600 shrink-0" />
+                        <div className="flex items-center gap-1 bg-slate-50 px-2 h-8 rounded-lg border border-slate-200 flex-1 min-w-[78px]">
+                            <DollarSign size={12} className="text-emerald-600 shrink-0" />
                             <input
                                 type="number"
                                 placeholder="السعر"
@@ -340,10 +340,10 @@ export default function Inventory() {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 md:border-r md:border-slate-200 md:pr-3">
-                        <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-1 min-w-0">
+                    <div className="lg:col-span-5 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-3">
+                        <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-1 min-w-0">
                             <select
-                                className="bg-white border border-slate-200 rounded px-1.5 h-6 outline-none text-[11px] font-bold text-slate-700 cursor-pointer flex-1 min-w-0"
+                                className="bg-white border border-slate-200 rounded px-2 h-7 outline-none text-[11px] font-bold text-slate-700 cursor-pointer flex-1 min-w-[140px] truncate"
                                 value={selectedCategoryId || ''}
                                 onChange={(e) => setSelectedCategoryId(Number(e.target.value))}
                             >
@@ -352,11 +352,11 @@ export default function Inventory() {
                                 ))}
                             </select>
                             {selectedCategoryId && (
-                                <button type="button" onClick={handleDeleteCategory} className="text-rose-500 hover:bg-rose-50 p-0.5 rounded shrink-0" title="حذف التصنيف">
+                                <button type="button" onClick={handleDeleteCategory} className="text-rose-500 hover:bg-rose-50 p-1 rounded shrink-0" title="حذف التصنيف">
                                     <Trash2 size={12} />
                                 </button>
                             )}
-                            <div className="flex items-center bg-white border border-slate-200 px-1.5 h-6 rounded w-20 shrink-0">
+                            <div className="flex items-center bg-white border border-slate-200 px-1.5 h-7 rounded w-20 shrink-0">
                                 <DollarSign size={11} className="text-blue-600 shrink-0" />
                                 <input
                                     type="number"
@@ -371,7 +371,7 @@ export default function Inventory() {
                         <button
                             type="button"
                             onClick={() => setIsAddCategoryOpen(true)}
-                            className="h-8 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold shrink-0"
+                            className="h-8 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold shrink-0 whitespace-nowrap"
                             title="تصنيف جديد"
                         >
                             + تصنيف
@@ -381,7 +381,7 @@ export default function Inventory() {
             )}
 
             {/* Bounded Scrollable Printable Inventory Table */}
-            <Card className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs p-0 flex flex-col print:block print:shadow-none print:border-none print:overflow-visible">
+            <Card noPadding className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs flex flex-col print:block print:shadow-none print:border-none print:overflow-visible">
                 <div className="flex-1 min-h-0 overflow-auto custom-scrollbar print:overflow-visible">
                     <table className="w-full text-right text-xs border-collapse">
                         <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 font-bold border-b border-slate-200 text-[11px] print:static print:bg-transparent print:border-b-2 print:border-black">

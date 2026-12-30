@@ -474,7 +474,7 @@ export default function WarehouseDashboard() {
 
             {/* TAB 1: BOUNDED INVENTORY TABLE */}
             {activeTab === 'INVENTORY' && (
-                <Card className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs p-0 flex flex-col">
+                <Card noPadding className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs flex flex-col">
                     <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                         <table className="w-full text-right border-collapse">
                             <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 font-black text-[11px] border-b border-slate-200">
@@ -586,7 +586,7 @@ export default function WarehouseDashboard() {
                                 const remainingQty = Math.max(0, totalQty - deliveredQty)
 
                                 return (
-                                    <Card key={order.id} className={`p-3 border-t-4 shadow-2xs flex flex-col justify-between ${isPartial ? 'border-t-blue-500' : 'border-t-amber-500'}`}>
+                                    <Card key={order.id} noPadding className={`p-3 border-t-4 shadow-2xs flex flex-col justify-between ${isPartial ? 'border-t-blue-500' : 'border-t-amber-500'}`}>
                                         <div>
                                             <div className="flex justify-between items-start mb-2 border-b border-slate-100 pb-2">
                                                 <div>

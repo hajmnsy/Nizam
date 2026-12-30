@@ -685,26 +685,25 @@ export default function SalesList() {
             )}
 
             {/* Scrollable Sales Data Table */}
-            <Card className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs p-0 flex flex-col">
+            <Card noPadding className="flex-1 min-h-0 overflow-hidden border border-slate-200 shadow-2xs flex flex-col">
                 <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                     <table className="w-full text-right text-xs border-collapse">
                         <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-black border-b border-slate-200 text-[11px]">
                             <tr>
-                                <th className="py-2 px-2.5">{tab === 'QUOTATION' ? 'الرمز' : 'الرقم'}</th>
-                                <th className="py-2 px-2.5">العميل</th>
-                                <th className="py-2 px-2.5">الفرع</th>
-                                <th className="py-2 px-2.5">التاريخ</th>
-                                <th className="py-2 px-2.5">الإجمالي والدفع</th>
-                                <th className="py-2 px-2.5">الأصناف</th>
-                                <th className="py-2 px-2.5">السداد</th>
-                                <th className="py-2 px-2.5">الاستلام</th>
-                                <th className="py-2 px-2.5 text-center">إجراءات</th>
+                                <th className="py-2 px-2">{tab === 'QUOTATION' ? 'الرمز' : 'الرقم / الفرع'}</th>
+                                <th className="py-2 px-2">العميل</th>
+                                <th className="py-2 px-2">التاريخ</th>
+                                <th className="py-2 px-2">الإجمالي والدفع</th>
+                                <th className="py-2 px-2">الأصناف</th>
+                                <th className="py-2 px-2">السداد</th>
+                                <th className="py-2 px-2">الاستلام</th>
+                                <th className="py-2 px-2 text-center">إجراءات</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
                                 <tr>
-                                    <td colSpan={9} className="p-10 text-center text-slate-400">
+                                    <td colSpan={8} className="p-10 text-center text-slate-400">
                                         <div className="flex flex-col items-center justify-center gap-2">
                                             <Loader2 size={24} className="animate-spin text-blue-600" />
                                             <span className="font-bold text-xs">جاري تحميل سجل المبيعات...</span>
@@ -713,7 +712,7 @@ export default function SalesList() {
                                 </tr>
                             ) : filteredSales.length === 0 ? (
                                 <tr>
-                                    <td colSpan={9} className="p-10 text-center text-slate-400">
+                                    <td colSpan={8} className="p-10 text-center text-slate-400">
                                         <div className="flex flex-col items-center justify-center gap-2.5">
                                             <FileText size={32} className="opacity-40" />
                                             <span className="font-black text-xs text-slate-700">لا توجد فواتير مطابقة للبحث أو الفلتر المختار</span>
@@ -740,43 +739,36 @@ export default function SalesList() {
                             ) : (
                                 filteredSales.map(sale => (
                                     <tr key={sale.id} className="hover:bg-blue-50/40 transition-colors">
-                                        <td className="py-2 px-2.5 font-mono font-black text-slate-800 whitespace-nowrap">
-                                            {sale.status === 'QUOTATION' ? (
-                                                <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[11px] font-bold">مسودة</span>
-                                            ) : (
-                                                <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100 font-mono font-black text-xs">
-                                                    #{sale.invoiceNumber || sale.id}
-                                                </span>
-                                            )}
+                                        <td className="py-1.5 px-2 whitespace-nowrap">
+                                            <div className="font-mono font-black text-slate-800">
+                                                {sale.status === 'QUOTATION' ? (
+                                                    <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10.5px] font-bold">مسودة</span>
+                                                ) : (
+                                                    <span className="text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 font-mono font-black text-[11px]">
+                                                        #{sale.invoiceNumber || sale.id}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="block text-[9.5px] font-bold text-slate-500 mt-0.5 max-w-[95px] truncate">
+                                                {(sale as any).branch?.name || 'الفرع'}
+                                            </span>
                                         </td>
 
-                                        <td className="py-2 px-2.5 font-black text-slate-900 max-w-[140px] truncate" title={sale.customer || 'عميل نقدي'}>
+                                        <td className="py-1.5 px-2 font-black text-slate-900 max-w-[130px] truncate" title={sale.customer || 'عميل نقدي'}>
                                             {sale.customer || 'عميل نقدي'}
                                         </td>
 
-                                        <td className="py-2 px-2.5 whitespace-nowrap">
-                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60">
-                                                <Building2 size={11} className="text-indigo-500" />
-                                                <span>{(sale as any).branch?.name || 'الفرع'}</span>
-                                            </span>
-                                            {(sale as any).dispatchBranch && (sale as any).dispatchBranchId !== sale.branch?.id && (
-                                                <span className="block text-[9.5px] text-amber-700 font-bold mt-0.5">
-                                                    صرف: {(sale as any).dispatchBranch?.name}
-                                                </span>
-                                            )}
-                                        </td>
-
-                                        <td className="py-2 px-2.5 text-slate-600 text-[11px] whitespace-nowrap">
+                                        <td className="py-1.5 px-2 text-slate-600 text-[10.5px] whitespace-nowrap">
                                             <span className="font-bold text-slate-800 font-mono block">{new Date(sale.createdAt).toLocaleDateString('ar-SD')}</span>
-                                            <span className="text-[10px] text-slate-400 font-mono">{new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}</span>
+                                            <span className="text-[9.5px] text-slate-400 font-mono">{new Date(sale.createdAt).toLocaleTimeString('ar-SD', { hour: '2-digit', minute: '2-digit' })}</span>
                                         </td>
 
-                                        <td className="py-2 px-2.5 whitespace-nowrap">
-                                            <div className="font-black text-slate-900 font-mono text-xs">
-                                                {sale.total.toLocaleString()} <span className="text-[10px] font-sans text-slate-500">ج.س</span>
+                                        <td className="py-1.5 px-2 whitespace-nowrap">
+                                            <div className="font-black text-slate-900 font-mono text-[11.5px]">
+                                                {sale.total.toLocaleString()} <span className="text-[9.5px] font-sans text-slate-500">ج.س</span>
                                             </div>
                                             {(sale as any).currency && (sale as any).currency !== 'SDG' && (
-                                                <span className="text-[10px] font-mono font-bold text-emerald-700 block">
+                                                <span className="text-[9.5px] font-mono font-bold text-emerald-700 block">
                                                     {(sale.total / ((sale as any).currencyRate || 1)).toLocaleString(undefined, { maximumFractionDigits: 2 })} {(sale as any).currency}
                                                 </span>
                                             )}
@@ -799,77 +791,77 @@ export default function SalesList() {
                                             </div>
                                         </td>
 
-                                        <td className="py-2 px-2.5">
-                                            <div className="flex flex-col gap-0.5 max-w-[200px]">
+                                        <td className="py-1.5 px-2">
+                                            <div className="flex flex-col gap-0.5 max-w-[155px]">
                                                 {sale.items.slice(0, 2).map((item: any, i: number) => (
-                                                    <span key={i} className="text-[10.5px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200/80 truncate">
+                                                    <span key={i} className="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200/80 truncate">
                                                         <span className="font-black text-blue-600">{item.quantity}</span> × {item.product?.name || 'صنف'}
                                                     </span>
                                                 ))}
                                                 {sale.items.length > 2 && (
-                                                    <span className="text-[10px] text-slate-500 font-bold">+{sale.items.length - 2} أصناف أخرى</span>
+                                                    <span className="text-[9.5px] text-slate-500 font-bold">+{sale.items.length - 2} أخرى</span>
                                                 )}
                                             </div>
                                         </td>
 
-                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                        <td className="py-1.5 px-2 whitespace-nowrap">
                                             {sale.status === 'PAID' ? (
-                                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1">
-                                                    <CheckCircle size={11} /> مسددة
+                                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold inline-flex items-center gap-0.5">
+                                                    <CheckCircle size={10} /> مسددة
                                                 </span>
                                             ) : sale.status === 'CREDIT' ? (
                                                 <div className="flex flex-col gap-0.5">
-                                                    <div className="flex items-center gap-1">
-                                                        <span className="bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded text-[10.5px] font-bold inline-flex items-center gap-0.5">
-                                                            <Clock size={10} /> آجلة
+                                                    <div className="flex items-center gap-0.5">
+                                                        <span className="bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded text-[10px] font-bold inline-flex items-center gap-0.5">
+                                                            <Clock size={9} /> آجلة
                                                         </span>
-                                                        {sale.creditPricingMode === 'FLOATING_USD' && <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1 rounded text-[9.5px] font-bold">USD</span>}
-                                                        {sale.creditPricingMode === 'FLOATING_AED' && <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1 rounded text-[9.5px] font-bold">AED</span>}
+                                                        {sale.creditPricingMode === 'FLOATING_USD' && <span className="bg-blue-50 text-blue-800 border border-blue-200 px-1 rounded text-[9px] font-bold">USD</span>}
+                                                        {sale.creditPricingMode === 'FLOATING_AED' && <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1 rounded text-[9px] font-bold">AED</span>}
                                                     </div>
-                                                    <span className="text-[10.5px] text-rose-600 font-black font-mono">
-                                                        {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()} ج.س
+                                                    <span className="text-[10px] text-rose-600 font-black font-mono">
+                                                        {(sale.liveValuation?.liveRemainingSDG ?? sale.remainingAmount ?? 0).toLocaleString()}
                                                     </span>
                                                 </div>
                                             ) : (
-                                                <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md text-[11px] font-bold">عرض سعر</span>
+                                                <span className="bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold">عرض</span>
                                             )}
                                         </td>
 
-                                        <td className="py-2 px-2.5 whitespace-nowrap">
+                                        <td className="py-1.5 px-2 whitespace-nowrap">
                                             {sale.status === 'QUOTATION' ? (
                                                 <span className="text-slate-400 font-mono">-</span>
                                             ) : sale.deliveryStatus === 'DELIVERED' ? (
                                                 <div className="flex flex-col gap-0.5 items-start">
-                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
-                                                        <PackageCheck size={11} /> مستلم
+                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5">
+                                                        <PackageCheck size={10} /> مستلم
                                                     </span>
                                                     <button
                                                         onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
-                                                        className="text-[10px] text-blue-600 hover:underline font-bold flex items-center gap-0.5"
+                                                        className="text-[9.5px] text-blue-600 hover:underline font-bold flex items-center gap-0.5"
                                                     >
-                                                        <RotateCcw size={9} /> تصحيح
+                                                        <RotateCcw size={8} /> تصحيح
                                                     </button>
                                                 </div>
                                             ) : sale.deliveryStatus === 'PARTIAL' ? (
                                                 <div className="flex flex-col gap-0.5 items-start">
-                                                    <span className="bg-blue-50 text-blue-900 border border-blue-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
-                                                        <Layers size={11} /> جزئي
+                                                    <span className="bg-blue-50 text-blue-900 border border-blue-200 px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5">
+                                                        <Layers size={10} /> جزئي
                                                     </span>
                                                     <button
                                                         onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
-                                                        className="text-[10px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded"
+                                                        className="text-[9.5px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.2 rounded"
                                                     >
                                                         صرف الباقي
                                                     </button>
                                                 </div>
                                             ) : (
                                                 <div className="flex flex-col gap-0.5 items-start">
-                                                    <span className="bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1">
-                                                        <Clock size={11} /> بانتظار
+                                                    <span className="bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5">
+                                                        <Clock size={10} /> بانتظار
                                                     </span>
                                                     <button
                                                         onClick={() => { setSelectedDeliverySale(sale); setDeliveryModalOpen(true) }}
-                                                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-1.5 py-0.5 rounded"
+                                                        className="text-[9.5px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-1.5 py-0.2 rounded"
                                                     >
                                                         تسليم
                                                     </button>
@@ -877,7 +869,7 @@ export default function SalesList() {
                                             )}
                                         </td>
 
-                                        <td className="py-2 px-2.5">
+                                        <td className="py-1.5 px-1.5 whitespace-nowrap">
                                             <div className="flex items-center gap-1 justify-center">
                                                 {sale.status !== 'QUOTATION' && (
                                                     <Button
@@ -886,7 +878,7 @@ export default function SalesList() {
                                                         className={`p-1 text-xs border ${sale.deliveryStatus === 'DELIVERED' ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' : 'border-amber-300 text-amber-800 hover:bg-amber-50'}`}
                                                         title="تصحيح / تحديث حالة الاستلام"
                                                     >
-                                                        <PackageCheck size={13} />
+                                                        <PackageCheck size={12} />
                                                     </Button>
                                                 )}
                                                 {sale.status === 'CREDIT' && (
@@ -897,21 +889,21 @@ export default function SalesList() {
                                                             setPaymentAmount(sale.remainingAmount?.toString() || '')
                                                             setPaymentModalOpen(true)
                                                         }}
-                                                        className="px-2 py-1 text-[11px] bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-bold"
+                                                        className="px-1.5 py-1 text-[10.5px] bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-bold"
                                                         title="تسجيل دفعة تحصيل"
                                                     >
-                                                        <CreditCard size={12} className="ml-0.5 text-amber-600" />
+                                                        <CreditCard size={11} className="ml-0.5 text-amber-600" />
                                                         <span>تسديد</span>
                                                     </Button>
                                                 )}
                                                 <Link href={`/sales/${sale.id}`}>
                                                     <Button variant="outline" className="p-1 border-slate-200 text-slate-700 hover:bg-blue-50 hover:text-blue-700" title="عرض الفاتورة">
-                                                        <Eye size={13} />
+                                                        <Eye size={12} />
                                                     </Button>
                                                 </Link>
                                                 <Link href={`/sales/${sale.id}/edit`}>
                                                     <Button variant="outline" className="p-1 border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700" title="تعديل الفاتورة">
-                                                        <Edit size={13} />
+                                                        <Edit size={12} />
                                                     </Button>
                                                 </Link>
                                                 <Button
@@ -920,7 +912,7 @@ export default function SalesList() {
                                                     className="p-1 border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
                                                     title="طباعة مباشرة"
                                                 >
-                                                    <Printer size={13} />
+                                                    <Printer size={12} />
                                                 </Button>
                                             </div>
                                         </td>
