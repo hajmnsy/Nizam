@@ -142,6 +142,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { name: 'سجل الرقابة والتدقيق', path: '/audit', icon: ShieldAlert, requiresExecutiveAudit: true, hideForWarehouse: true },
             { name: 'أرشيف المستندات (DMS)', path: '/documents', icon: FolderLock, hideForWarehouse: true },
             { name: 'استيراد البيانات (Excel)', path: '/import', icon: Upload, adminOnly: true },
+            { name: 'الجاهزية والنسخ الاحتياطي', path: '/system-health', icon: ShieldCheck, adminOnly: true },
             { name: 'الرادار والتكاملات (API)', path: '/integrations', icon: Plug, adminOnly: true },
             { name: 'التخصيص والهوية', path: '/settings', icon: Settings, adminOnly: true },
             { name: 'المستخدمين والصلاحيات', path: '/users', icon: UserCheck, adminOnly: true },

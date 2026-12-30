@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import crypto from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
@@ -12,6 +13,7 @@ export async function GET() {
             return NextResponse.json({ error: 'تنزيل النسخة الاحتياطية متاح لمدير المنشأة فقط' }, { status: 403 })
         }
 
+        const tId = auth.tenantId
         const bFilter = { in: auth.tenantBranchIds }
 
         const [
@@ -33,9 +35,24 @@ export async function GET() {
             employees,
             shiftCloses,
             stocktakeSessions,
-            bankReceipts
+            bankReceipts,
+            glAccounts,
+            journalEntries,
+            fiscalPeriods,
+            fixedAssets,
+            budgetItems,
+            crmLeads,
+            supplierRfqs,
+            projectContracts,
+            qualityInspections,
+            maintenanceOrders,
+            bankStatementLines,
+            companyDocuments,
+            priceLists,
+            salesTargets,
+            employeeLoans
         ] = await Promise.all([
-            prisma.branch.findMany({ where: { tenantId: auth.tenantId }, orderBy: { id: 'asc' } }),
+            prisma.branch.findMany({ where: { tenantId: tId }, orderBy: { id: 'asc' } }),
             prisma.setting.findMany({ where: { branchId: bFilter } }),
             prisma.category.findMany({ where: { branchId: bFilter } }),
             prisma.product.findMany({ where: { branchId: bFilter } }),
@@ -53,53 +70,91 @@ export async function GET() {
             prisma.employee.findMany({ where: { branchId: bFilter } }),
             prisma.shiftClose.findMany({ where: { branchId: bFilter } }),
             prisma.stocktakeSession.findMany({ where: { branchId: bFilter }, include: { items: true } }),
-            prisma.bankReceiptRegistry.findMany({ where: { tenantId: auth.tenantId } })
+            prisma.bankReceiptRegistry.findMany({ where: { tenantId: tId } }),
+            prisma.glAccount.findMany({ where: { tenantId: tId }, orderBy: { code: 'asc' } }),
+            prisma.journalEntry.findMany({ where: { tenantId: tId }, include: { lines: true }, orderBy: { entryNumber: 'asc' } }),
+            prisma.fiscalPeriod.findMany({ where: { tenantId: tId } }),
+            prisma.fixedAsset.findMany({ where: { tenantId: tId } }),
+            prisma.budgetItem.findMany({ where: { tenantId: tId } }),
+            prisma.crmLead.findMany({ where: { tenantId: tId } }),
+            prisma.supplierRfq.findMany({ where: { tenantId: tId }, include: { quotes: true } }),
+            prisma.projectContract.findMany({ where: { tenantId: tId }, include: { milestones: true } }),
+            prisma.qualityInspection.findMany({ where: { tenantId: tId } }),
+            prisma.maintenanceOrder.findMany({ where: { tenantId: tId } }),
+            prisma.bankStatementLine.findMany({ where: { tenantId: tId } }),
+            prisma.companyDocument.findMany({ where: { tenantId: tId } }),
+            prisma.priceList.findMany({ where: { tenantId: tId }, include: { items: true } }),
+            prisma.salesTarget.findMany({ where: { tenantId: tId } }),
+            prisma.employeeLoan.findMany({ where: { tenantId: tId }, include: { repayments: true } })
         ])
+
+        const dataBlock = {
+            branches,
+            settings,
+            categories,
+            products,
+            customers,
+            customerDeposits,
+            suppliers,
+            supplierDeposits,
+            sales,
+            purchases,
+            goodsReceipts,
+            stockTransfers,
+            truckTrips,
+            cheques,
+            expenses,
+            employees,
+            shiftCloses,
+            stocktakeSessions,
+            bankReceipts,
+            glAccounts,
+            journalEntries,
+            fiscalPeriods,
+            fixedAssets,
+            budgetItems,
+            crmLeads,
+            supplierRfqs,
+            projectContracts,
+            qualityInspections,
+            maintenanceOrders,
+            bankStatementLines,
+            companyDocuments,
+            priceLists,
+            salesTargets,
+            employeeLoans
+        }
+
+        const sha256Checksum = crypto.createHash('sha256').update(JSON.stringify(dataBlock)).digest('hex')
+
+        const counts = {
+            tablesExported: Object.keys(dataBlock).length,
+            branches: branches.length,
+            products: products.length,
+            customers: customers.length,
+            suppliers: suppliers.length,
+            sales: sales.length,
+            purchases: purchases.length,
+            glAccounts: glAccounts.length,
+            journalEntries: journalEntries.length,
+            fixedAssets: fixedAssets.length,
+            projectContracts: projectContracts.length,
+            companyDocuments: companyDocuments.length,
+            priceLists: priceLists.length,
+            salesTargets: salesTargets.length
+        }
 
         const payload = {
             meta: {
-                system: `${auth.tenant.name} — Mizan ERP`,
+                system: `${auth.tenant.name} — Mizan ERP Enterprise Sovereign Backup`,
+                schemaVersion: 'MIZAN-ERP-26.0',
                 tenantSlug: auth.tenant.slug,
                 exportedAt: new Date().toISOString(),
                 exportedBy: auth.displayName,
-                counts: {
-                    branches: branches.length,
-                    products: products.length,
-                    customers: customers.length,
-                    suppliers: suppliers.length,
-                    sales: sales.length,
-                    purchases: purchases.length,
-                    goodsReceipts: goodsReceipts.length,
-                    stockTransfers: stockTransfers.length,
-                    truckTrips: truckTrips.length,
-                    cheques: cheques.length,
-                    expenses: expenses.length,
-                    employees: employees.length,
-                    shiftCloses: shiftCloses.length,
-                    stocktakeSessions: stocktakeSessions.length
-                }
+                sha256Checksum,
+                counts
             },
-            data: {
-                branches,
-                settings,
-                categories,
-                products,
-                customers,
-                customerDeposits,
-                suppliers,
-                supplierDeposits,
-                sales,
-                purchases,
-                goodsReceipts,
-                stockTransfers,
-                truckTrips,
-                cheques,
-                expenses,
-                employees,
-                shiftCloses,
-                stocktakeSessions,
-                bankReceipts
-            }
+            data: dataBlock
         }
 
         await recordAuditLog({
@@ -107,8 +162,8 @@ export async function GET() {
             severity: 'INFO',
             entityType: 'SYSTEM',
             entityId: 'FULL_BACKUP',
-            summary: `تنزيل نسخة احتياطية كاملة لبيانات (${auth.tenant.name}) بواسطة (${auth.displayName})`,
-            details: payload.meta.counts,
+            summary: `تنزيل نسخة احتياطية سيادية شاملة (${counts.tablesExported} جدولاً • SHA-256: ${sha256Checksum.slice(0, 12)}) لبيانات (${auth.tenant.name})`,
+            details: counts,
             auth
         })
 
@@ -117,11 +172,11 @@ export async function GET() {
             status: 200,
             headers: {
                 'Content-Type': 'application/json; charset=utf-8',
-                'Content-Disposition': `attachment; filename="${auth.tenant.slug}-backup-${dateTag}.json"`
+                'Content-Disposition': `attachment; filename="${auth.tenant.slug}-sovereign-backup-${dateTag}.json"`
             }
         })
     } catch (error) {
         console.error('Error generating full backup:', error)
-        return NextResponse.json({ error: 'فشل إنشاء النسخة الاحتياطية' }, { status: 500 })
+        return NextResponse.json({ error: 'فشل إنشاء النسخة الاحتياطية السيادية' }, { status: 500 })
     }
 }

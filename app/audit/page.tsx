@@ -75,7 +75,8 @@ const ACTION_LABELS: Record<string, string> = {
     FX_REVALUATION_POSTED: 'ترحيل قيد إعادة تقييم عملات (IAS 21)',
     FX_REVALUATION_REVERSED: 'عكس قيد إعادة تقييم عملات (IAS 21)',
     SD_COMMISSION_TARGET_SAVED: 'حفظ هدف مبيعات وعمولة (SD)',
-    SD_COMMISSION_POSTED: 'ترحيل عمولات مبيعات للأستاذ العام (5230)'
+    SD_COMMISSION_POSTED: 'ترحيل عمولات مبيعات للأستاذ العام (5230)',
+    BACKUP_DOWNLOAD: 'تنزيل نسخة احتياطية سيادية (SHA-256)'
 }
 
 const FIELD_ARABIC_LABELS: Record<string, string> = {
