@@ -21,6 +21,7 @@ import {
     getOfflineSalesQueue
 } from '@/lib/offlineStorage'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
 
 interface Category {
     id: number
@@ -395,21 +396,6 @@ export default function NewSale() {
         }
     }
 
-    const POPULAR_BANKS = [
-        'بنك الخرطوم (بنكك)',
-        'بنك فيصل الإسلامي (فوري)',
-        'بنك أم درمان الوطني (أوكاش)',
-        'بنك النيل',
-        'البنك الأهلي السوداني',
-        'بنك العمال الوطني',
-        'بنك البركة السوداني',
-        'بنك دبي الإسلامي (DIB)',
-        'مصرف أبوظبي الإسلامي (ADIB)',
-        'بنك الإمارات دبي الوطني (ENBD)',
-        'مصرف الشارقة الإسلامي',
-        'أخرى (تحديد يدوي)'
-    ]
-
     const [discount, setDiscount] = useState<string>('')
     const [paidAmountInput, setPaidAmountInput] = useState<string>('')
     const [balanceDeductInput, setBalanceDeductInput] = useState<string>('')
@@ -424,7 +410,7 @@ export default function NewSale() {
     const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_AED' | 'FLOATING_ITEM_PRICE'>('FIXED')
 
     const [bankTransfers, setBankTransfers] = useState<BankTransferRow[]>([
-        { id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
+        { id: 1, bankName: COMPANY_BANKS[0].name, customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
     ])
     const [receiptChecks, setReceiptChecks] = useState<Record<number, {
         checking?: boolean
@@ -548,7 +534,7 @@ export default function NewSale() {
     const addBankTransfer = () => {
         setBankTransfers(prev => [
             ...prev,
-            { id: Date.now(), bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
+            { id: Date.now(), bankName: COMPANY_BANKS[0].name, customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
         ])
     }
 
@@ -725,7 +711,7 @@ export default function NewSale() {
             ...prev,
             {
                 id: Date.now(),
-                bankName: 'بنك الخرطوم (بنكك)',
+                bankName: COMPANY_BANKS[0].name,
                 customBankName: '',
                 bankRef: '',
                 amount: prefillAmount && prefillAmount > 0 ? String(Math.round(prefillAmount)) : '',
@@ -2525,9 +2511,16 @@ export default function NewSale() {
                                                                 onChange={(e) => updateBankTransfer(t.id, 'bankName', e.target.value)}
                                                                 className="w-full h-9 text-xs font-bold px-2 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-blue-500"
                                                             >
-                                                                {POPULAR_BANKS.map(b => (
-                                                                    <option key={b} value={b}>{b}</option>
-                                                                ))}
+                                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                                    {COMPANY_BANKS.map(b => (
+                                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                                    ))}
+                                                                </optgroup>
+                                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                                    {COMMERCIAL_BANKS.map(b => (
+                                                                        <option key={b} value={b}>{b}</option>
+                                                                    ))}
+                                                                </optgroup>
                                                             </select>
                                                         </div>
                                                         <div className="sm:col-span-4">

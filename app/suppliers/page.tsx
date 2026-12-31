@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { downloadExcelCsv } from '@/lib/csvExport'
+import { COMPANY_BANKS, COMMERCIAL_BANKS, type CompanyBankOption } from '@/lib/companyBanks'
 import {
     Users,
     Plus,
@@ -58,23 +59,6 @@ interface Supplier {
     deposits?: any[]
 }
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك المدير / الإدارة',
-    'البنك الاحتياطي',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك العمال الوطني',
-    'بنك البركة السوداني',
-    'بنك دبي الإسلامي (DIB)',
-    'مصرف أبوظبي الإسلامي (ADIB)',
-    'بنك الإمارات دبي الوطني (ENBD)',
-    'مصرف الشارقة الإسلامي',
-    'أخرى (تحديد يدوي)'
-]
-
 interface DepositTransferLine {
     id: string
     paymentMethod: 'BANK' | 'CASH' | 'CHEQUE'
@@ -86,7 +70,7 @@ interface DepositTransferLine {
     amount: string
 }
 
-const makeTransferLine = (bankName = 'بنك الخرطوم (بنكك)'): DepositTransferLine => ({
+const makeTransferLine = (bankName = COMPANY_BANKS[0].name): DepositTransferLine => ({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     paymentMethod: 'BANK',
     bankName,
@@ -102,6 +86,11 @@ export default function SuppliersPage() {
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
     const [liveRates, setLiveRates] = useState<{ usd: number; aed: number }>({ usd: 0, aed: 0 })
+    const [companyBanks, setCompanyBanks] = useState<CompanyBankOption[]>(COMPANY_BANKS)
+    const [commercialBanks, setCommercialBanks] = useState<string[]>(COMMERCIAL_BANKS)
+    const [addingBankLineId, setAddingBankLineId] = useState<string | null>(null)
+    const [newBankName, setNewBankName] = useState('')
+    const [savingNewBank, setSavingNewBank] = useState(false)
 
     // Modal state for Add/Edit Supplier
     const [showAddModal, setShowAddModal] = useState(false)
@@ -210,6 +199,17 @@ export default function SuppliersPage() {
                 }
             })
             .catch(console.error)
+        fetch('/api/banks', { cache: 'no-store' })
+            .then(r => r.json())
+            .then(d => {
+                if (d && Array.isArray(d.companyBanks) && d.companyBanks.length > 0) {
+                    setCompanyBanks(d.companyBanks)
+                }
+                if (d && Array.isArray(d.commercialBanks) && d.commercialBanks.length > 0) {
+                    setCommercialBanks(d.commercialBanks)
+                }
+            })
+            .catch(console.error)
     }, [])
 
     const handleCreateSupplier = async (e: React.FormEvent) => {
@@ -315,7 +315,9 @@ export default function SuppliersPage() {
             description: 'إيداع دفعة تحت حساب المشتريات والشحنات',
             date: new Date().toISOString().split('T')[0]
         })
-        setTransferLines([makeTransferLine('بنك الخرطوم (بنكك)')])
+        setTransferLines([makeTransferLine(companyBanks[0]?.name || COMPANY_BANKS[0].name)])
+        setAddingBankLineId(null)
+        setNewBankName('')
         setShowDepositModal(true)
     }
 
@@ -333,14 +335,46 @@ export default function SuppliersPage() {
     }
 
     const addTransferLine = () => {
-        // Pick a different default bank for convenience when splitting across accounts
-        const nextBank =
-            transferLines.length === 1
-                ? 'بنك فيصل الإسلامي (فوري)'
-                : transferLines.length === 2
-                ? 'بنك أم درمان الوطني (أوكاش)'
-                : 'بنك الخرطوم (بنكك)'
+        // Cycle cleanly across our company & branch banks when splitting across accounts
+        const pool = companyBanks.length > 0 ? companyBanks : COMPANY_BANKS
+        const nextBank = pool[transferLines.length % pool.length]?.name || COMPANY_BANKS[0].name
         setTransferLines(prev => [...prev, makeTransferLine(nextBank)])
+    }
+
+    const handleQuickAddBank = async (lineId: string) => {
+        const cleanName = newBankName.trim()
+        if (!cleanName) return
+        setSavingNewBank(true)
+        try {
+            const res = await fetch('/api/banks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: cleanName })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                alert(data.error || 'تعذر إضافة البنك الجديد')
+                return
+            }
+            const created: CompanyBankOption = data.bank || {
+                key: `CUSTOM_${Date.now()}`,
+                name: cleanName,
+                glCode: '1125',
+                isCustom: true
+            }
+            setCompanyBanks(prev =>
+                prev.some(b => b.name.trim().toLowerCase() === created.name.trim().toLowerCase())
+                    ? prev
+                    : [...prev, created]
+            )
+            updateTransferLine(lineId, { bankName: created.name, customBankName: '' })
+            setAddingBankLineId(null)
+            setNewBankName('')
+        } catch {
+            alert('حدث خطأ في الاتصال أثناء حفظ البنك')
+        } finally {
+            setSavingNewBank(false)
+        }
     }
 
     const removeTransferLine = (id: string) => {
@@ -950,15 +984,34 @@ export default function SuppliersPage() {
                                                         {line.paymentMethod === 'BANK' && (
                                                             <>
                                                                 <div className="sm:col-span-4">
-                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">الحساب / البنك المحوّل منه</label>
+                                                                    <div className="flex items-center justify-between gap-1 mb-1">
+                                                                        <label className="text-[11px] font-bold text-slate-700">الحساب / البنك المحوّل منه</label>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setAddingBankLineId(addingBankLineId === line.id ? null : line.id)
+                                                                                setNewBankName('')
+                                                                            }}
+                                                                            className="text-[10.5px] font-extrabold text-blue-700 hover:text-blue-900 hover:underline"
+                                                                        >
+                                                                            {addingBankLineId === line.id ? 'إغلاق' : '+ بنك جديد'}
+                                                                        </button>
+                                                                    </div>
                                                                     <select
                                                                         value={line.bankName}
                                                                         onChange={(e) => updateTransferLine(line.id, { bankName: e.target.value })}
                                                                         className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-white text-xs font-bold text-slate-800 outline-none focus:border-emerald-500"
                                                                     >
-                                                                        {POPULAR_BANKS.map(b => (
-                                                                            <option key={b} value={b}>{b}</option>
-                                                                        ))}
+                                                                        <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                                            {companyBanks.map(b => (
+                                                                                <option key={b.key} value={b.name}>{b.name}</option>
+                                                                            ))}
+                                                                        </optgroup>
+                                                                        <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                                            {commercialBanks.map(b => (
+                                                                                <option key={b} value={b}>{b}</option>
+                                                                            ))}
+                                                                        </optgroup>
                                                                     </select>
                                                                 </div>
                                                                 <div className="sm:col-span-4">
@@ -970,6 +1023,31 @@ export default function SuppliersPage() {
                                                                         className="h-9 text-xs font-bold bg-white font-mono"
                                                                     />
                                                                 </div>
+                                                                {addingBankLineId === line.id && (
+                                                                    <div className="sm:col-span-12 flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg p-2">
+                                                                        <Input
+                                                                            value={newBankName}
+                                                                            onChange={(e) => setNewBankName(e.target.value)}
+                                                                            placeholder="اسم حساب الشركة البنكي الجديد (مثال: بنك فرع بحري، بنك الإدارة...)"
+                                                                            className="h-8 text-xs font-bold bg-white flex-1"
+                                                                            onKeyDown={(e) => {
+                                                                                if (e.key === 'Enter') {
+                                                                                    e.preventDefault()
+                                                                                    handleQuickAddBank(line.id)
+                                                                                }
+                                                                            }}
+                                                                        />
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            disabled={savingNewBank || !newBankName.trim()}
+                                                                            onClick={() => handleQuickAddBank(line.id)}
+                                                                            className="h-8 px-3 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shrink-0"
+                                                                        >
+                                                                            {savingNewBank ? <Loader2 size={12} className="animate-spin" /> : 'حفظ واختيار'}
+                                                                        </Button>
+                                                                    </div>
+                                                                )}
                                                                 {line.bankName === 'أخرى (تحديد يدوي)' && (
                                                                     <div className="sm:col-span-12">
                                                                         <Input

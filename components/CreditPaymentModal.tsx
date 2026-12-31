@@ -7,16 +7,7 @@ import {
     Check, AlertTriangle, RefreshCw, Banknote, Building2, Coins
 } from 'lucide-react'
 import type { LiveCreditValuation } from '@/lib/creditPricing'
-
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك البركة السوداني',
-    'أخرى'
-]
+import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
 
 interface CreditPaymentModalProps {
     isOpen: boolean
@@ -38,7 +29,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
     const [destinationType, setDestinationType] = useState<'COMPANY' | 'SUPPLIER'>('COMPANY')
     const [supplierId, setSupplierId] = useState<string>('')
     const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
-    const [bankName, setBankName] = useState('بنك الخرطوم (بنكك)')
+    const [bankName, setBankName] = useState(COMPANY_BANKS[0].name)
     const [bankRef, setBankRef] = useState('')
     const [notes, setNotes] = useState('')
 
@@ -65,7 +56,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         setPaymentMethod('CASH')
         setDestinationType('COMPANY')
         setSupplierId('')
-        setBankName('بنك الخرطوم (بنكك)')
+        setBankName(COMPANY_BANKS[0].name)
         setBankRef('')
         setNotes('')
         setReceiptCheck(null)
@@ -830,9 +821,16 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                     onChange={e => setBankName(e.target.value)}
                                                     className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                                 >
-                                                    {POPULAR_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
+                                                    <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                        {COMPANY_BANKS.map(b => (
+                                                            <option key={b.key} value={b.name}>{b.name}</option>
+                                                        ))}
+                                                    </optgroup>
+                                                    <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                        {COMMERCIAL_BANKS.map(b => (
+                                                            <option key={b} value={b}>{b}</option>
+                                                        ))}
+                                                    </optgroup>
                                                 </select>
                                             </div>
                                             <div>

@@ -8,6 +8,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { COMPANY_BANKS, COMMERCIAL_BANKS, ALL_BANK_NAMES } from '@/lib/companyBanks'
 import {
     ArrowLeftRight,
     Plus,
@@ -26,13 +27,7 @@ import {
     Banknote
 } from 'lucide-react'
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيلين',
-    'أخرى'
-]
+const POPULAR_BANKS = ALL_BANK_NAMES
 
 interface TransferFormRow {
     key: number
@@ -812,9 +807,16 @@ export default function StockTransfersPage() {
                                                 onChange={(e) => setBankName(e.target.value)}
                                                 className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg text-xs font-bold outline-none"
                                             >
-                                                {POPULAR_BANKS.map(b => (
-                                                    <option key={b} value={b}>{b}</option>
-                                                ))}
+                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                    {COMPANY_BANKS.map(b => (
+                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                    ))}
+                                                </optgroup>
+                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                    {COMMERCIAL_BANKS.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
+                                                </optgroup>
                                             </select>
                                         </div>
                                         <div>

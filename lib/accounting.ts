@@ -83,9 +83,26 @@ export function resolveBankAccountCode(bankName?: string | null): string {
     const s = String(bankName || '').trim().toLowerCase()
     if (!s || /بنكك|الخرطوم|السوق|رئيسي|main|khartoum/.test(s)) return '1121'
     if (/فيصل|فوري|الغابات|ثانوي|faisal|fawry/.test(s)) return '1122'
-    if (/أوكاش|ام درمان|أم درمان|المنطقة|فرع|ocash/.test(s)) return '1123'
+    if (/أوكاش|ام درمان|أم درمان|المنطقة|المنطقه|الإشلاق|الاشلاق|فرع|ocash/.test(s)) return '1123'
     if (/المدير|إدارة|ادارة|manager/.test(s)) return '1124'
     return '1129'
+}
+
+export async function resolveTenantBankAccountCode(tenantId: number, bankName?: string | null): Promise<string> {
+    const raw = String(bankName || '').trim()
+    if (raw) {
+        const exact = await prisma.glAccount.findFirst({
+            where: {
+                tenantId,
+                isActive: true,
+                OR: [{ subType: 'BANK' }, { code: { startsWith: '112' } }],
+                name: { equals: raw, mode: 'insensitive' }
+            },
+            select: { code: true }
+        })
+        if (exact?.code) return exact.code
+    }
+    return resolveBankAccountCode(bankName)
 }
 
 export function resolveExpenseAccountCode(category?: string | null, employeeId?: number | null): string {
@@ -610,7 +627,12 @@ export async function postExpenseJournal(expenseId: number, options?: { skipPeri
         if (['سعر الصرف', 'مشتريات', 'مرتجع مبيعات'].includes(exp.category)) return null
 
         const debitCode = resolveExpenseAccountCode(exp.category, exp.employeeId)
-        const creditCode = exp.paymentMethod === 'BANK' ? resolveBankAccountCode(exp.bankName) : exp.paymentMethod === 'CHEQUE' ? '2130' : '1110'
+        const creditCode =
+            exp.paymentMethod === 'BANK'
+                ? await resolveTenantBankAccountCode(exp.branch.tenantId, exp.bankName)
+                : exp.paymentMethod === 'CHEQUE'
+                ? '2130'
+                : '1110'
         const amt = round2(exp.amount)
 
         return await createBalancedJournalEntry({
@@ -682,7 +704,12 @@ export async function postSupplierDepositJournal(depositId: number, options?: { 
         const rate = dep.currency === 'SDG' ? 1 : dep.currencyRate || 1
         const amtSDG = round2(dep.currency === 'SDG' ? dep.amount : dep.amount * rate)
         if (amtSDG <= 0.01) return null
-        const creditCode = dep.paymentMethod === 'BANK' ? resolveBankAccountCode(dep.bankName) : dep.paymentMethod === 'CHEQUE' ? '2130' : '1110'
+        const creditCode =
+            dep.paymentMethod === 'BANK'
+                ? await resolveTenantBankAccountCode(dep.branch.tenantId, dep.bankName)
+                : dep.paymentMethod === 'CHEQUE'
+                ? '2130'
+                : '1110'
 
         return await createBalancedJournalEntry({
             tenantId: dep.branch.tenantId,

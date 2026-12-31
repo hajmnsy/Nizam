@@ -39,17 +39,9 @@ import {
     type TruckPaymentCategory,
     type TruckTripStatus
 } from '@/lib/logistics'
+import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
 
 const TRUCK_TYPES = ['تريلة (شاحنة كبيرة)', 'دفار', 'قلاب', 'لوري', 'بوكس / دبل كابينة', 'أخرى']
-
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'أخرى'
-]
 
 interface TruckPayment {
     id: number
@@ -163,7 +155,7 @@ export default function LogisticsPage() {
         initialPaymentAmount: '',
         initialPaymentCategory: 'FREIGHT' as TruckPaymentCategory,
         initialPaymentMethod: 'CASH' as 'CASH' | 'BANK',
-        initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+        initialPaymentBankName: COMPANY_BANKS[0].name,
         initialPaymentBankRef: '',
         initialPaymentPaidAt: toLocalDateTimeInput(),
         initialPaymentNotes: '',
@@ -177,7 +169,7 @@ export default function LogisticsPage() {
         category: 'FREIGHT' as TruckPaymentCategory,
         amount: '',
         paymentMethod: 'CASH' as 'CASH' | 'BANK',
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: COMPANY_BANKS[0].name,
         bankRef: '',
         recipientName: '',
         paidAt: toLocalDateTimeInput(),
@@ -286,7 +278,7 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+            initialPaymentBankName: COMPANY_BANKS[0].name,
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -316,7 +308,7 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: 'بنك الخرطوم (بنكك)',
+            initialPaymentBankName: COMPANY_BANKS[0].name,
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -427,7 +419,7 @@ export default function LogisticsPage() {
             category: defaultCat,
             amount: '',
             paymentMethod: 'CASH',
-            bankName: 'بنك الخرطوم (بنكك)',
+            bankName: COMPANY_BANKS[0].name,
             bankRef: '',
             recipientName: trip.driverName,
             paidAt: toLocalDateTimeInput(),
@@ -1044,9 +1036,16 @@ export default function LogisticsPage() {
                                                     onChange={e => setTripForm(p => ({ ...p, initialPaymentBankName: e.target.value }))}
                                                     className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                                 >
-                                                    {POPULAR_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
+                                                    <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                        {COMPANY_BANKS.map(b => (
+                                                            <option key={b.key} value={b.name}>{b.name}</option>
+                                                        ))}
+                                                    </optgroup>
+                                                    <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                        {COMMERCIAL_BANKS.map(b => (
+                                                            <option key={b} value={b}>{b}</option>
+                                                        ))}
+                                                    </optgroup>
                                                 </select>
                                             </div>
                                             <div>
@@ -1221,9 +1220,16 @@ export default function LogisticsPage() {
                                                 onChange={e => setPayForm(p => ({ ...p, bankName: e.target.value }))}
                                                 className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                             >
-                                                {POPULAR_BANKS.map(b => (
-                                                    <option key={b} value={b}>{b}</option>
-                                                ))}
+                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                    {COMPANY_BANKS.map(b => (
+                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                    ))}
+                                                </optgroup>
+                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                    {COMMERCIAL_BANKS.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
+                                                </optgroup>
                                             </select>
                                         </div>
                                         <div>

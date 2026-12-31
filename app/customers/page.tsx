@@ -34,6 +34,7 @@ import {
 import { getDepositAmountSDG, getSaleBalanceDeductedSDG } from '@/lib/customerBalance'
 import { buildWhatsAppUrl, formatStatementWhatsAppText } from '@/lib/whatsapp'
 import { downloadExcelCsv } from '@/lib/csvExport'
+import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
 
 interface Customer {
     id: number
@@ -84,22 +85,8 @@ interface ReceiptCheckState {
     error?: string
 }
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك العمال الوطني',
-    'بنك البركة السوداني',
-    'بنك دبي الإسلامي (DIB)',
-    'مصرف أبوظبي الإسلامي (ADIB)',
-    'بنك الإمارات دبي الوطني (ENBD)',
-    'مصرف الشارقة الإسلامي',
-    'أخرى (تحديد يدوي)'
-]
-
 const BANK_RECEIVING_ACCOUNTS = [
+    ...COMPANY_BANKS.map(b => b.name),
     'حساب المصنع - بنك الخرطوم (بنكك)',
     'حساب المصنع - بنك فيصل الإسلامي (فوري)',
     'حساب المصنع - بنك أم درمان الوطني (أوكاش)',
@@ -143,7 +130,7 @@ function normalizeClientRef(val: string): string {
 function createTransferRow(defaultDate: string): DepositTransferRow {
     return {
         id: Date.now() + Math.floor(Math.random() * 10000),
-        bankName: 'بنك الخرطوم (بنكك)',
+        bankName: COMPANY_BANKS[0].name,
         customBankName: '',
         bankRef: '',
         amount: '',
@@ -970,9 +957,16 @@ export default function CustomersPage() {
                                             onChange={(e) => updateRow(row.id, 'bankName', e.target.value)}
                                             className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-bold outline-none"
                                         >
-                                            {POPULAR_BANKS.map(b => (
-                                                <option key={b} value={b}>{b}</option>
-                                            ))}
+                                            <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                {COMPANY_BANKS.map(b => (
+                                                    <option key={b.key} value={b.name}>{b.name}</option>
+                                                ))}
+                                            </optgroup>
+                                            <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                {COMMERCIAL_BANKS.map(b => (
+                                                    <option key={b} value={b}>{b}</option>
+                                                ))}
+                                            </optgroup>
                                         </select>
                                     </div>
                                     <div className="sm:col-span-4">

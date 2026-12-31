@@ -3,7 +3,7 @@
 import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
-import { COMPANY_BANKS } from '@/lib/companyBanks'
+import { COMPANY_BANKS, type CompanyBankOption } from '@/lib/companyBanks'
 import {
     Trash2, Plus, Receipt, Calendar as CalendarIcon, ChevronRight,
     ChevronLeft, Pencil, Banknote, Landmark, X, Loader2
@@ -58,6 +58,7 @@ export default function MizanExpensesPage() {
     const [selectedCategory, setSelectedCategory] = useState<string>('all')
     const [employees, setEmployees] = useState<any[]>([])
     const [suppliers, setSuppliers] = useState<any[]>([])
+    const [companyBanks, setCompanyBanks] = useState<CompanyBankOption[]>(COMPANY_BANKS)
 
     const changeDateByDays = (days: number) => {
         const base = date ? new Date(date) : new Date()
@@ -94,10 +95,14 @@ export default function MizanExpensesPage() {
     useEffect(() => {
         Promise.all([
             fetch('/api/employees', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
-            fetch('/api/suppliers', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
-        ]).then(([empData, supData]) => {
+            fetch('/api/suppliers', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
+            fetch('/api/banks', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
+        ]).then(([empData, supData, bankData]) => {
             if (Array.isArray(empData)) setEmployees(empData)
             if (Array.isArray(supData)) setSuppliers(supData)
+            if (bankData && Array.isArray(bankData.companyBanks) && bankData.companyBanks.length > 0) {
+                setCompanyBanks(bankData.companyBanks)
+            }
         })
     }, [])
 
@@ -216,7 +221,7 @@ export default function MizanExpensesPage() {
                                     </div>
                                     {newExpense.paymentMethod === 'BANK' && (
                                         <select value={newExpense.bankName} onChange={e => setNewExpense({ ...newExpense, bankName: e.target.value })} className="w-full h-8 px-2 rounded-lg border border-blue-300 bg-blue-50/40 text-xs font-semibold">
-                                            {COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}
+                                            {companyBanks.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}
                                         </select>
                                     )}
                                 </div>

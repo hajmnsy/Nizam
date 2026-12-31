@@ -8,6 +8,7 @@ import { ArrowLeft, Plus, Trash2, Search, Minus, Save } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
+import { COMPANY_BANKS, COMMERCIAL_BANKS, ALL_BANK_NAMES } from '@/lib/companyBanks'
 
 interface Category {
     id: number
@@ -38,20 +39,7 @@ interface CartItem {
     thickness?: number | null
 }
 
-const POPULAR_BANKS = [
-    'بنك الخرطوم (بنكك)',
-    'بنك فيصل الإسلامي (فوري)',
-    'بنك أم درمان الوطني (أوكاش)',
-    'بنك النيل',
-    'البنك الأهلي السوداني',
-    'بنك العمال الوطني',
-    'بنك البركة السوداني',
-    'بنك دبي الإسلامي (DIB)',
-    'مصرف أبوظبي الإسلامي (ADIB)',
-    'بنك الإمارات دبي الوطني (ENBD)',
-    'مصرف الشارقة الإسلامي',
-    'أخرى (تحديد يدوي)'
-]
+const POPULAR_BANKS = ALL_BANK_NAMES
 
 interface BankTransferRow {
     id: number
@@ -928,9 +916,16 @@ export default function EditSale() {
                                                                 onChange={(e) => updateBankTransfer(transfer.id, 'bankName', e.target.value)}
                                                                 className="w-full text-xs font-bold p-1 bg-slate-50 border border-slate-300 rounded outline-none"
                                                             >
-                                                                {POPULAR_BANKS.map(b => (
-                                                                    <option key={b} value={b}>{b}</option>
-                                                                ))}
+                                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
+                                                                    {COMPANY_BANKS.map(b => (
+                                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                                    ))}
+                                                                </optgroup>
+                                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
+                                                                    {COMMERCIAL_BANKS.map(b => (
+                                                                        <option key={b} value={b}>{b}</option>
+                                                                    ))}
+                                                                </optgroup>
                                                             </select>
                                                         </div>
 
