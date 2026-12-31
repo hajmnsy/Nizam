@@ -625,7 +625,7 @@ export default function ManufacturingPage() {
                 </div>
 
                 {/* Main Scrollable Workbench */}
-                <div className="flex-1 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex-1 min-h-0 min-w-0 bg-white border border-gray-200 rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     {/* Filter Toolbar */}
                     <div className="shrink-0 px-3 py-2 border-b border-gray-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
                         <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -670,17 +670,17 @@ export default function ManufacturingPage() {
                             <Loader2 className="animate-spin text-blue-700" size={30} />
                         </div>
                     ) : activeTab === 'ORDERS' ? (
-                        <div className="flex-1 min-h-0 overflow-auto">
+                        <div className="flex-1 min-h-0 min-w-0 overflow-auto custom-scrollbar">
                             <table className="w-full text-right text-xs border-collapse">
                                 <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 border-b border-gray-200 font-bold">
                                     <tr>
-                                        <th className="px-3 py-2.5">رقم الأمر وخط الإنتاج</th>
-                                        <th className="px-3 py-2.5">المنتج النهائي / الوصفة</th>
-                                        <th className="px-3 py-2.5">الخامات المصروفة</th>
-                                        <th className="px-3 py-2.5 text-center">الكمية والهالك</th>
-                                        <th className="px-3 py-2.5 text-center">التكلفة والوحدة</th>
-                                        <th className="px-3 py-2.5 text-center">الحالة</th>
-                                        <th className="px-3 py-2.5 text-center">إجراءات التنفيذ</th>
+                                        <th className="px-2.5 py-2">رقم الأمر وخط الإنتاج</th>
+                                        <th className="px-2.5 py-2">المنتج النهائي / الوصفة</th>
+                                        <th className="px-2.5 py-2">الخامات المصروفة</th>
+                                        <th className="px-2 py-2 text-center">الكمية والهالك</th>
+                                        <th className="px-2 py-2 text-center">التكلفة والوحدة</th>
+                                        <th className="px-2 py-2 text-center">الحالة</th>
+                                        <th className="px-2 py-2 text-center">إجراءات التنفيذ</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100 text-slate-800">

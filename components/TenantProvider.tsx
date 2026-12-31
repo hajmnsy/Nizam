@@ -176,7 +176,7 @@ export default function TenantProvider({ children }: { children: React.ReactNode
             <div
                 className={
                     showAppShell
-                        ? `${sidebarCollapsed ? 'lg:pr-[68px]' : 'lg:pr-[252px]'} print:!pr-0 transition-all duration-200 min-h-screen bg-[#f6f8fa]`
+                        ? `${sidebarCollapsed ? 'lg:pr-[68px]' : 'lg:pr-[252px]'} print:!pr-0 transition-all duration-200 min-h-screen min-w-0 max-w-full overflow-x-hidden bg-[#f6f8fa]`
                         : 'min-h-screen'
                 }
             >

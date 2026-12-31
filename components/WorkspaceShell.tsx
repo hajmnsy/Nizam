@@ -46,7 +46,7 @@ export default function WorkspaceShell({
     return (
         <main
             dir="rtl"
-            className={`min-h-screen ${desktopHeightClass} lg:overflow-hidden bg-[#f6f8fa] flex flex-col font-sans text-slate-900 ${
+            className={`min-h-screen w-full min-w-0 max-w-full overflow-x-hidden ${desktopHeightClass} lg:overflow-hidden bg-[#f6f8fa] flex flex-col font-sans text-slate-900 ${
                 printable
                     ? 'print:h-auto print:min-h-0 print:overflow-visible print:bg-white print:block print:m-0 print:p-0'
                     : ''
@@ -57,7 +57,7 @@ export default function WorkspaceShell({
             </div>
 
             <div
-                className={`flex-1 min-h-0 flex flex-col ${maxWidthClass} w-full mx-auto px-2.5 sm:px-3.5 py-2 gap-2 ${
+                className={`flex-1 min-h-0 min-w-0 flex flex-col ${maxWidthClass} w-full mx-auto px-2.5 sm:px-3.5 py-2 gap-2 ${
                     printable
                         ? 'print:block print:h-auto print:overflow-visible print:max-w-none print:w-full print:p-0'
                         : ''
