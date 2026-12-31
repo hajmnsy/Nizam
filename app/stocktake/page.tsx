@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -238,91 +238,94 @@ export default function StocktakePage() {
     }, [lowStockAlerts, lowSearch])
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans">
-            <Navbar />
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <ClipboardList className="text-indigo-600" size={32} />
-                            الجرد المخزني الدوري وتنبيهات النواقص الذكية
+        <WorkspaceShell>
+            {/* Compact Header + Tabs Bar */}
+            <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                        <ClipboardList size={16} />
+                    </div>
+                    <div className="min-w-0">
+                        <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                            الجرد المخزني وتنبيهات النواقص الذكية
                         </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            إجراء جلسات جرد رسمية مع كشف العجز والزيادة بالقيمة المالية واعتماد المدير، بالإضافة لمراقبة الحد الأدنى واقتراح التحويل الفوري بين الفروع.
+                        <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                            جلسات جرد معتمدة مع كشف العجز والزيادة واقتراح التحويل الفوري بين الفروع
                         </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {currentUser?.role === 'ADMIN' && branches.length > 0 && (
-                            <select
-                                value={newBranchId}
-                                onChange={(e) => setNewBranchId(e.target.value)}
-                                className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-black outline-none"
-                            >
-                                {branches.map(b => (
-                                    <option key={b.id} value={b.id}>{b.name}</option>
-                                ))}
-                            </select>
-                        )}
-                        <Button
-                            onClick={handleStartSession}
-                            disabled={creating}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('SESSIONS')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold ${activeTab === 'SESSIONS' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-white'}`}
                         >
-                            <Plus size={16} />
-                            <span>{creating ? 'جاري البدء...' : 'بدء جلسة جرد جديدة'}</span>
-                        </Button>
+                            جلسات الجرد ({sessions.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('LOW_STOCK')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1 ${activeTab === 'LOW_STOCK' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-white'}`}
+                        >
+                            <AlertTriangle size={12} />
+                            <span>النواقص ({lowStockAlerts.length})</span>
+                        </button>
                     </div>
-                </div>
 
-                {/* Tabs */}
-                <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('SESSIONS')}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all ${
-                            activeTab === 'SESSIONS' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-200'
-                        }`}
+                    {currentUser?.role === 'ADMIN' && branches.length > 0 && (
+                        <select
+                            value={newBranchId}
+                            onChange={(e) => setNewBranchId(e.target.value)}
+                            className="h-8 border border-slate-300 rounded-lg px-2 bg-slate-50 text-xs font-bold outline-none"
+                        >
+                            {branches.map(b => (
+                                <option key={b.id} value={b.id}>{b.name}</option>
+                            ))}
+                        </select>
+                    )}
+                    <Button
+                        onClick={handleStartSession}
+                        disabled={creating}
+                        className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs"
                     >
-                        جلسات الجرد المخزني ({sessions.length})
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('LOW_STOCK')}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
-                            activeTab === 'LOW_STOCK' ? 'bg-amber-600 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-200'
-                        }`}
-                    >
-                        <AlertTriangle size={14} />
-                        <span>تنبيهات النواقص والحد الأدنى ({lowStockAlerts.length})</span>
-                    </button>
+                        <Plus size={14} />
+                        <span>{creating ? 'جاري البدء...' : 'جلسة جرد جديدة'}</span>
+                    </Button>
                 </div>
+            </section>
 
-                {activeTab === 'SESSIONS' ? (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                        {/* Left: Sessions List */}
-                        <div className="lg:col-span-4 space-y-3">
+            {/* Main Single-Screen Workspace */}
+            {activeTab === 'SESSIONS' ? (
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
+                    {/* Right: Bounded Sessions List */}
+                    <div className="lg:col-span-4 min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                        <div className="shrink-0 px-3 py-2 border-b border-slate-100 bg-slate-50 text-xs font-bold text-slate-700">
+                            سجل جلسات الجرد ({sessions.length})
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2 space-y-1.5">
                             {sessions.length === 0 ? (
-                                <Card className="p-8 text-center text-slate-400 text-xs font-bold rounded-2xl">
-                                    لا توجد جلسات جرد بعد. اضغط &quot;بدء جلسة جرد جديدة&quot; بالأعلى.
-                                </Card>
+                                <div className="py-10 text-center text-slate-400 text-xs font-bold">
+                                    لا توجد جلسات جرد بعد. اضغط &quot;جلسة جرد جديدة&quot; بالأعلى.
+                                </div>
                             ) : (
                                 sessions.map(s => (
                                     <div
                                         key={s.id}
                                         onClick={() => openSession(s)}
-                                        className={`p-4 rounded-2xl border-2 cursor-pointer transition-all bg-white ${
+                                        className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
                                             selectedSession?.id === s.id
-                                                ? 'border-indigo-500 shadow-md bg-indigo-50/30'
-                                                : 'border-slate-200 hover:border-indigo-200'
+                                                ? 'border-indigo-500 bg-indigo-50/40 shadow-2xs'
+                                                : 'border-slate-200 bg-white hover:border-indigo-200'
                                         }`}
                                     >
-                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                        <div className="flex items-center justify-between gap-2 mb-0.5">
                                             <span className="font-mono font-black text-indigo-700 text-xs">
-                                                جلسة #{s.sessionNumber} — {s.branch?.name}
+                                                #{s.sessionNumber} — {s.branch?.name}
                                             </span>
                                             <span
-                                                className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
                                                     s.status === 'APPROVED'
                                                         ? 'bg-emerald-100 text-emerald-800'
                                                         : s.status === 'PENDING_APPROVAL'
@@ -332,29 +335,20 @@ export default function StocktakePage() {
                                                         : 'bg-slate-100 text-slate-700'
                                                 }`}
                                             >
-                                                {s.status === 'APPROVED'
-                                                    ? 'معتمدة '
-                                                    : s.status === 'PENDING_APPROVAL'
-                                                    ? 'بانتظار الاعتماد'
-                                                    : s.status === 'REJECTED'
-                                                    ? 'مرفوضة'
-                                                    : 'مسودة'}
+                                                {s.status === 'APPROVED' ? 'معتمدة' : s.status === 'PENDING_APPROVAL' ? 'بانتظار' : s.status === 'REJECTED' ? 'مرفوضة' : 'مسودة'}
                                             </span>
                                         </div>
-                                        <div className="text-xs font-black text-slate-800">{s.title}</div>
-                                        <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 font-bold">
-                                            <span>الأصناف: {s.totalItems} | فروقات: {s.varianceItems}</span>
+                                        <div className="text-xs font-bold text-slate-800 truncate">{s.title}</div>
+                                        <div className="flex items-center justify-between text-[10.5px] text-slate-500 mt-1 font-semibold">
+                                            <span>الأصناف: {s.totalItems} • فروقات: {s.varianceItems}</span>
                                             {s.status !== 'APPROVED' && (
                                                 <button
                                                     type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation()
-                                                        handleDeleteSession(s.id)
-                                                    }}
-                                                    className="text-rose-500 hover:text-rose-700 p-1"
+                                                    onClick={(e) => { e.stopPropagation(); handleDeleteSession(s.id) }}
+                                                    className="text-rose-500 hover:text-rose-700 p-0.5"
                                                     title="حذف الجلسة"
                                                 >
-                                                    <Trash2 size={13} />
+                                                    <Trash2 size={12} />
                                                 </button>
                                             )}
                                         </div>
@@ -362,295 +356,231 @@ export default function StocktakePage() {
                                 ))
                             )}
                         </div>
+                    </div>
 
-                        {/* Right: Active Session Detail */}
-                        <div className="lg:col-span-8">
-                            {!selectedSession ? (
-                                <Card className="p-12 text-center text-slate-400 text-sm font-bold rounded-xl">
-                                    اختر جلسة جرد من القائمة أو ابدأ جلسة جديدة لإدخال الكميات الفعلية.
-                                </Card>
-                            ) : (
-                                <Card className="p-5 rounded-xl bg-white border border-slate-200 space-y-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-                                        <div>
-                                            <h2 className="text-lg font-black text-slate-900">
-                                                جلسة جرد #{selectedSession.sessionNumber} — {selectedSession.branch?.name}
-                                            </h2>
-                                            <p className="text-xs text-slate-500 font-bold">
-                                                المنشئ: {selectedSession.createdByName || '-'}
-                                                {selectedSession.approvedByName && ` | اعتمدها: ${selectedSession.approvedByName}`}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <Button
-                                                onClick={handleExportSessionExcel}
-                                                variant="outline"
-                                                size="sm"
-                                                className="text-xs font-black text-emerald-700 border-emerald-300 bg-emerald-50"
-                                            >
-                                                <Download size={14} className="ml-1" /> Excel
-                                            </Button>
-                                            {selectedSession.status !== 'APPROVED' && (
-                                                <>
-                                                    <Button
-                                                        onClick={() => handleSaveSession('SAVE_COUNTS')}
-                                                        disabled={savingCounts}
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="text-xs font-black"
-                                                    >
-                                                        <Save size={14} className="ml-1" /> حفظ مسودة
-                                                    </Button>
-                                                    <Button
-                                                        onClick={() => handleSaveSession('SUBMIT_FOR_APPROVAL')}
-                                                        disabled={savingCounts}
-                                                        size="sm"
-                                                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-black"
-                                                    >
-                                                        <Send size={14} className="ml-1" /> إرسال للاعتماد
-                                                    </Button>
-                                                </>
-                                            )}
-                                            {canApprove &&
-                                                (selectedSession.status === 'DRAFT' || selectedSession.status === 'PENDING_APPROVAL') && (
-                                                    <>
-                                                        <Button
-                                                            onClick={() => handleApproveOrReject('APPROVE')}
-                                                            disabled={savingCounts}
-                                                            size="sm"
-                                                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
-                                                        >
-                                                            <CheckCircle2 size={14} className="ml-1" /> اعتماد وتعديل المخزن
-                                                        </Button>
-                                                        <Button
-                                                            onClick={() => handleApproveOrReject('REJECT')}
-                                                            disabled={savingCounts}
-                                                            size="sm"
-                                                            className="bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-black"
-                                                        >
-                                                            <XCircle size={14} className="ml-1" /> رفض
-                                                        </Button>
-                                                    </>
-                                                )}
-                                        </div>
+                    {/* Left: Bounded Active Session Detail */}
+                    <div className="lg:col-span-8 min-h-0 flex flex-col">
+                        {!selectedSession ? (
+                            <Card noPadding className="flex-1 flex items-center justify-center p-8 text-center text-slate-400 text-xs font-bold rounded-xl">
+                                اختر جلسة جرد من القائمة أو ابدأ جلسة جديدة لإدخال الكميات الفعلية.
+                            </Card>
+                        ) : (
+                            <Card noPadding className="flex-1 min-h-0 p-3 rounded-xl bg-white border border-slate-200 flex flex-col gap-2 overflow-hidden">
+                                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                    <div>
+                                        <h2 className="text-sm font-black text-slate-900">
+                                            جلسة #{selectedSession.sessionNumber} — {selectedSession.branch?.name}
+                                        </h2>
+                                        <p className="text-[11px] text-slate-500 font-semibold">
+                                            المنشئ: {selectedSession.createdByName || '-'}
+                                            {selectedSession.approvedByName && ` • اعتمدها: ${selectedSession.approvedByName}`}
+                                        </p>
                                     </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <Button onClick={handleExportSessionExcel} variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold text-emerald-700 border-emerald-300 bg-emerald-50">
+                                            <Download size={12} className="ml-1" /> Excel
+                                        </Button>
+                                        {selectedSession.status !== 'APPROVED' && (
+                                            <>
+                                                <Button onClick={() => handleSaveSession('SAVE_COUNTS')} disabled={savingCounts} variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold">
+                                                    <Save size={12} className="ml-1" /> حفظ
+                                                </Button>
+                                                <Button onClick={() => handleSaveSession('SUBMIT_FOR_APPROVAL')} disabled={savingCounts} size="sm" className="h-7 px-2.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold">
+                                                    <Send size={12} className="ml-1" /> للاعتماد
+                                                </Button>
+                                            </>
+                                        )}
+                                        {canApprove && (selectedSession.status === 'DRAFT' || selectedSession.status === 'PENDING_APPROVAL') && (
+                                            <>
+                                                <Button onClick={() => handleApproveOrReject('APPROVE')} disabled={savingCounts} size="sm" className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">
+                                                    <CheckCircle2 size={12} className="ml-1" /> اعتماد
+                                                </Button>
+                                                <Button onClick={() => handleApproveOrReject('REJECT')} disabled={savingCounts} size="sm" className="h-7 px-2 bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-bold">
+                                                    <XCircle size={12} className="ml-1" /> رفض
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
 
-                                    {/* Live Variance Summary */}
-                                    <div className="grid grid-cols-3 gap-3 text-center">
-                                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                            <span className="text-[11px] font-bold text-slate-500 block">أصناف بها فروقات</span>
-                                            <span className="text-lg font-black font-mono text-slate-900">{sessionLiveStats.varianceItems}</span>
+                                <div className="shrink-0 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                    <div className="sm:col-span-7 grid grid-cols-3 gap-1.5 text-center">
+                                        <div className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">
+                                            <span className="text-[10px] font-bold text-slate-500 block">أصناف بفروقات</span>
+                                            <span className="text-sm font-black font-mono text-slate-900">{sessionLiveStats.varianceItems}</span>
                                         </div>
-                                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                            <span className="text-[11px] font-bold text-slate-500 block">صافي فرق الكمية</span>
-                                            <span className={`text-lg font-black font-mono ${sessionLiveStats.totalVarQty < 0 ? 'text-rose-700' : sessionLiveStats.totalVarQty > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
+                                        <div className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">
+                                            <span className="text-[10px] font-bold text-slate-500 block">فرق الكمية</span>
+                                            <span className={`text-sm font-black font-mono ${sessionLiveStats.totalVarQty < 0 ? 'text-rose-700' : sessionLiveStats.totalVarQty > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
                                                 {sessionLiveStats.totalVarQty > 0 ? `+${sessionLiveStats.totalVarQty}` : sessionLiveStats.totalVarQty}
                                             </span>
                                         </div>
-                                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                            <span className="text-[11px] font-bold text-slate-500 block">القيمة المالية للفرق</span>
-                                            <span className={`text-lg font-black font-mono ${sessionLiveStats.totalVarVal < 0 ? 'text-rose-700' : sessionLiveStats.totalVarVal > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
-                                                {sessionLiveStats.totalVarVal.toLocaleString()} ج.س
+                                        <div className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">
+                                            <span className="text-[10px] font-bold text-slate-500 block">قيمة الفرق</span>
+                                            <span className={`text-sm font-black font-mono ${sessionLiveStats.totalVarVal < 0 ? 'text-rose-700' : sessionLiveStats.totalVarVal > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
+                                                {sessionLiveStats.totalVarVal.toLocaleString()}
                                             </span>
                                         </div>
                                     </div>
-
-                                    <Input
-                                        value={itemSearch}
-                                        onChange={(e) => setItemSearch(e.target.value)}
-                                        placeholder="بحث سريع داخل أصناف جلسة الجرد..."
-                                        className="h-9 text-xs font-bold"
-                                    />
-
-                                    <div className="overflow-x-auto max-h-[55vh] border border-slate-200 rounded-2xl">
-                                        <table className="w-full text-right border-collapse text-xs">
-                                            <thead className="sticky top-0 bg-slate-100 text-slate-700 font-black border-b">
-                                                <tr>
-                                                    <th className="p-2.5">الصنف</th>
-                                                    <th className="p-2.5 text-center w-24">رصيد النظام</th>
-                                                    <th className="p-2.5 text-center w-28">الجرد الفعلي</th>
-                                                    <th className="p-2.5 text-center w-24">الفرق</th>
-                                                    <th className="p-2.5 text-center w-32">القيمة (ج.س)</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100 font-bold">
-                                                {(selectedSession.items || [])
-                                                    .filter((it: any) => !itemSearch.trim() || it.productName.toLowerCase().includes(itemSearch.trim().toLowerCase()))
-                                                    .map((it: any) => {
-                                                        const counted = Math.max(0, parseInt(countsMap[it.id] ?? String(it.countedQuantity ?? it.systemQuantity), 10) || 0)
-                                                        const diff = counted - it.systemQuantity
-                                                        const val = Math.round(diff * (it.unitPrice || 0))
-                                                        return (
-                                                            <tr key={it.id} className={diff < 0 ? 'bg-rose-50/40' : diff > 0 ? 'bg-emerald-50/40' : ''}>
-                                                                <td className="p-2.5 font-black text-slate-900">{it.productName}</td>
-                                                                <td className="p-2.5 text-center font-mono text-slate-600">{it.systemQuantity}</td>
-                                                                <td className="p-2.5 text-center">
-                                                                    {selectedSession.status === 'APPROVED' ? (
-                                                                        <span className="font-mono font-black text-indigo-800">{counted}</span>
-                                                                    ) : (
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            value={countsMap[it.id] ?? String(it.systemQuantity)}
-                                                                            onChange={(e) =>
-                                                                                setCountsMap(prev => ({ ...prev, [it.id]: e.target.value }))
-                                                                            }
-                                                                            className="w-20 h-8 text-center font-mono font-black border border-indigo-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-                                                                        />
-                                                                    )}
-                                                                </td>
-                                                                <td className={`p-2.5 text-center font-mono font-black ${diff < 0 ? 'text-rose-700' : diff > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                                    {diff === 0 ? 'مطابق' : diff > 0 ? `+${diff}` : diff}
-                                                                </td>
-                                                                <td className={`p-2.5 text-center font-mono ${val < 0 ? 'text-rose-700' : val > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                                    {val === 0 ? '-' : `${val.toLocaleString()}`}
-                                                                </td>
-                                                            </tr>
-                                                        )
-                                                    })}
-                                            </tbody>
-                                        </table>
+                                    <div className="sm:col-span-5">
+                                        <Input
+                                            value={itemSearch}
+                                            onChange={(e) => setItemSearch(e.target.value)}
+                                            placeholder="بحث سريع داخل الأصناف..."
+                                            className="h-8 text-xs font-bold"
+                                        />
                                     </div>
-                                </Card>
-                            )}
-                        </div>
-                    </div>
-                ) : (
-                    /* Tab 2: Smart Low-Stock Alerts & Min-Stock Configuration */
-                    <div className="space-y-6">
-                        <Card className="p-5 rounded-xl bg-white border border-amber-200 space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="text-lg font-black text-amber-900 flex items-center gap-2">
-                                        <AlertTriangle className="text-amber-600" size={22} />
-                                        أصناف وصلت للحد الأدنى — مع اقتراح التحويل الفوري من الفروع المتوفرة
-                                    </h2>
-                                    <p className="text-xs font-bold text-slate-500">
-                                        إذا نقص صنف في فرع وكان متوفراً في فرع آخر، اضغط زر التحويل ليفتح لك إذن تحويل جاهز ومملوء تلقائياً.
-                                    </p>
                                 </div>
-                                <div className="w-64">
-                                    <Input
-                                        value={lowSearch}
-                                        onChange={(e) => setLowSearch(e.target.value)}
-                                        placeholder="بحث باسم الصنف أو الفرع..."
-                                        className="h-9 text-xs font-bold"
-                                    />
-                                </div>
-                            </div>
 
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-right border-collapse text-xs">
-                                    <thead>
-                                        <tr className="bg-amber-50 border-b border-amber-200 text-amber-950 font-black">
-                                            <th className="p-3">الصنف</th>
-                                            <th className="p-3">الفرع الناقص</th>
-                                            <th className="p-3 text-center">المتوفر حالياً</th>
-                                            <th className="p-3 text-center">الحد الأدنى (Min)</th>
-                                            <th className="p-3">اقتراح التحويل الذكي من الفروع الأخرى</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
-                                        {filteredLowAlerts.length === 0 ? (
+                                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar border border-slate-200 rounded-xl">
+                                    <table className="w-full text-right border-collapse text-xs">
+                                        <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-black border-b text-[11px]">
                                             <tr>
-                                                <td colSpan={5} className="p-8 text-center text-emerald-700">
-                                                    جميع الأصناف فوق الحد الأدنى 
-                                                </td>
+                                                <th className="py-2 px-2.5">الصنف</th>
+                                                <th className="py-2 px-2 text-center w-24">النظام</th>
+                                                <th className="py-2 px-2 text-center w-24">الفعلي</th>
+                                                <th className="py-2 px-2 text-center w-20">الفرق</th>
+                                                <th className="py-2 px-2 text-center w-28">القيمة (ج.س)</th>
                                             </tr>
-                                        ) : (
-                                            filteredLowAlerts.map(a => (
-                                                <tr key={a.productId} className="hover:bg-amber-50/30">
-                                                    <td className="p-3 font-black text-slate-900">{a.name}</td>
-                                                    <td className="p-3 text-rose-700">{a.branchName}</td>
-                                                    <td className="p-3 text-center font-mono font-black text-rose-700 text-sm">
-                                                        {a.quantity}
-                                                    </td>
-                                                    <td className="p-3 text-center font-mono">
-                                                        {a.effectiveThreshold}
-                                                    </td>
-                                                    <td className="p-3">
-                                                        {a.surplusBranches.length > 0 ? (
-                                                            <div className="flex flex-wrap gap-1.5">
-                                                                {a.surplusBranches.map((sb: any) => (
-                                                                    <Link
-                                                                        key={sb.branchId}
-                                                                        href={`/transfers?fromBranchId=${sb.branchId}&toBranchId=${a.branchId}&productId=${sb.sourceProductId}&qty=${sb.suggestedTransferQty}`}
-                                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-xs"
-                                                                    >
-                                                                        <ArrowLeftRight size={12} />
-                                                                        <span>
-                                                                            تحويل من {sb.branchName} (متاح {sb.availableQuantity})
-                                                                        </span>
-                                                                    </Link>
-                                                                ))}
-                                                            </div>
-                                                        ) : (
-                                                            <Link
-                                                                href="/purchases/new"
-                                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-black hover:bg-purple-200"
-                                                            >
-                                                                غير متوفر بفروع أخرى — طلب مشتريات جديد
-                                                            </Link>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </Card>
-
-                        {/* Quick MinStock Configuration Table */}
-                        <Card className="p-5 rounded-xl bg-white border border-slate-200 space-y-3">
-                            <h3 className="text-sm font-black text-slate-800">ضبط الحد الأدنى للتنبيه (Min Stock) لكل صنف:</h3>
-                            <div className="overflow-x-auto max-h-80 border border-slate-200 rounded-2xl">
-                                <table className="w-full text-right border-collapse text-xs">
-                                    <thead className="sticky top-0 bg-slate-100 text-slate-700 font-black border-b">
-                                        <tr>
-                                            <th className="p-2.5">الصنف</th>
-                                            <th className="p-2.5">الفرع</th>
-                                            <th className="p-2.5 text-center">الرصيد</th>
-                                            <th className="p-2.5 text-center w-36">الحد الأدنى (قطعة)</th>
-                                            <th className="p-2.5 text-center w-24">حفظ</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 font-bold">
-                                        {productsForMinStock.map(p => (
-                                            <tr key={p.id} className="hover:bg-slate-50">
-                                                <td className="p-2.5 text-slate-900">{p.name}</td>
-                                                <td className="p-2.5 text-slate-500">{p.branchName}</td>
-                                                <td className="p-2.5 text-center font-mono">{p.quantity}</td>
-                                                <td className="p-2.5 text-center">
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        value={minStockDrafts[p.id] ?? String(p.minStock || 0)}
-                                                        onChange={(e) =>
-                                                            setMinStockDrafts(prev => ({ ...prev, [p.id]: e.target.value }))
-                                                        }
-                                                        className="w-20 h-8 text-center font-mono font-black border border-slate-300 rounded-lg"
-                                                    />
-                                                </td>
-                                                <td className="p-2.5 text-center">
-                                                    <button
-                                                        type="button"
-                                                        disabled={savingMinId === p.id}
-                                                        onClick={() => handleSaveMinStock(p.id)}
-                                                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black disabled:opacity-50"
-                                                    >
-                                                        {savingMinId === p.id ? '...' : 'حفظ'}
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </Card>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 font-bold">
+                                            {(selectedSession.items || [])
+                                                .filter((it: any) => !itemSearch.trim() || it.productName.toLowerCase().includes(itemSearch.trim().toLowerCase()))
+                                                .map((it: any) => {
+                                                    const counted = Math.max(0, parseInt(countsMap[it.id] ?? String(it.countedQuantity ?? it.systemQuantity), 10) || 0)
+                                                    const diff = counted - it.systemQuantity
+                                                    const val = Math.round(diff * (it.unitPrice || 0))
+                                                    return (
+                                                        <tr key={it.id} className={diff < 0 ? 'bg-rose-50/40' : diff > 0 ? 'bg-emerald-50/40' : ''}>
+                                                            <td className="py-1.5 px-2.5 font-black text-slate-900">{it.productName}</td>
+                                                            <td className="py-1.5 px-2 text-center font-mono text-slate-600">{it.systemQuantity}</td>
+                                                            <td className="py-1.5 px-2 text-center">
+                                                                {selectedSession.status === 'APPROVED' ? (
+                                                                    <span className="font-mono font-black text-indigo-800">{counted}</span>
+                                                                ) : (
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        value={countsMap[it.id] ?? String(it.systemQuantity)}
+                                                                        onChange={(e) => setCountsMap(prev => ({ ...prev, [it.id]: e.target.value }))}
+                                                                        className="w-16 h-7 text-center font-mono font-black border border-indigo-300 rounded-md bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                    />
+                                                                )}
+                                                            </td>
+                                                            <td className={`py-1.5 px-2 text-center font-mono font-black ${diff < 0 ? 'text-rose-700' : diff > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                                {diff === 0 ? 'مطابق' : diff > 0 ? `+${diff}` : diff}
+                                                            </td>
+                                                            <td className={`py-1.5 px-2 text-center font-mono ${val < 0 ? 'text-rose-700' : val > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                                {val === 0 ? '-' : val.toLocaleString()}
+                                                            </td>
+                                                        </tr>
+                                                    )
+                                                })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </Card>
+                        )}
                     </div>
-                )}
-            </div>
-        </main>
+                </div>
+            ) : (
+                /* Tab 2: Split Low-Stock Alerts & Min-Stock Configuration */
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
+                    <Card noPadding className="lg:col-span-7 min-h-0 p-3 rounded-xl bg-white border border-amber-200 flex flex-col gap-2 overflow-hidden">
+                        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                                <AlertTriangle className="text-amber-600" size={15} />
+                                <span>أصناف وصلت للحد الأدنى — اقتراح التحويل الفوري</span>
+                            </h2>
+                            <div className="w-48">
+                                <Input value={lowSearch} onChange={(e) => setLowSearch(e.target.value)} placeholder="بحث بالصنف أو الفرع..." className="h-7 text-xs font-bold" />
+                            </div>
+                        </div>
+
+                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar border border-amber-100 rounded-lg">
+                            <table className="w-full text-right border-collapse text-xs">
+                                <thead className="sticky top-0 z-10 bg-amber-50 border-b border-amber-200 text-amber-950 font-black text-[11px]">
+                                    <tr>
+                                        <th className="py-1.5 px-2.5">الصنف</th>
+                                        <th className="py-1.5 px-2">الفرع</th>
+                                        <th className="py-1.5 px-2 text-center">المتوفر</th>
+                                        <th className="py-1.5 px-2 text-center">الحد</th>
+                                        <th className="py-1.5 px-2.5">اقتراح التحويل</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
+                                    {filteredLowAlerts.length === 0 ? (
+                                        <tr><td colSpan={5} className="p-8 text-center text-emerald-700">جميع الأصناف فوق الحد الأدنى</td></tr>
+                                    ) : (
+                                        filteredLowAlerts.map(a => (
+                                            <tr key={a.productId} className="hover:bg-amber-50/30">
+                                                <td className="py-1.5 px-2.5 font-black text-slate-900">{a.name}</td>
+                                                <td className="py-1.5 px-2 text-rose-700">{a.branchName}</td>
+                                                <td className="py-1.5 px-2 text-center font-mono font-black text-rose-700">{a.quantity}</td>
+                                                <td className="py-1.5 px-2 text-center font-mono">{a.effectiveThreshold}</td>
+                                                <td className="py-1.5 px-2.5">
+                                                    {a.surplusBranches.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {a.surplusBranches.map((sb: any) => (
+                                                                <Link key={sb.branchId} href={`/transfers?fromBranchId=${sb.branchId}&toBranchId=${a.branchId}&productId=${sb.sourceProductId}&qty=${sb.suggestedTransferQty}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold">
+                                                                    <ArrowLeftRight size={10} /><span>من {sb.branchName} ({sb.availableQuantity})</span>
+                                                                </Link>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <Link href="/purchases/new" className="inline-flex items-center px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[10.5px] font-bold hover:bg-purple-200">طلب مشتريات</Link>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+
+                    <Card noPadding className="lg:col-span-5 min-h-0 p-3 rounded-xl bg-white border border-slate-200 flex flex-col gap-2 overflow-hidden">
+                        <h3 className="shrink-0 text-xs font-black text-slate-800">ضبط الحد الأدنى للتنبيه (Min Stock):</h3>
+                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar border border-slate-200 rounded-lg">
+                            <table className="w-full text-right border-collapse text-xs">
+                                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-black border-b text-[11px]">
+                                    <tr>
+                                        <th className="py-1.5 px-2">الصنف</th>
+                                        <th className="py-1.5 px-1.5 text-center">الرصيد</th>
+                                        <th className="py-1.5 px-1.5 text-center w-20">الحد</th>
+                                        <th className="py-1.5 px-1.5 text-center w-16">حفظ</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 font-bold">
+                                    {productsForMinStock.map(p => (
+                                        <tr key={p.id} className="hover:bg-slate-50">
+                                            <td className="py-1.5 px-2">
+                                                <div className="text-slate-900 truncate max-w-[170px]">{p.name}</div>
+                                                <span className="text-[10px] text-slate-400">{p.branchName}</span>
+                                            </td>
+                                            <td className="py-1.5 px-1.5 text-center font-mono">{p.quantity}</td>
+                                            <td className="py-1.5 px-1.5 text-center">
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={minStockDrafts[p.id] ?? String(p.minStock || 0)}
+                                                    onChange={(e) => setMinStockDrafts(prev => ({ ...prev, [p.id]: e.target.value }))}
+                                                    className="w-16 h-7 text-center font-mono font-black border border-slate-300 rounded-md"
+                                                />
+                                            </td>
+                                            <td className="py-1.5 px-1.5 text-center">
+                                                <button type="button" disabled={savingMinId === p.id} onClick={() => handleSaveMinStock(p.id)} className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold disabled:opacity-50">
+                                                    {savingMinId === p.id ? '...' : 'حفظ'}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+                </div>
+            )}
+        </WorkspaceShell>
     )
 }

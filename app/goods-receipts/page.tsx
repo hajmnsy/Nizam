@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -417,444 +417,288 @@ export default function GoodsReceiptsPage() {
     }, [receipts, searchQuery])
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16 print:bg-white print:pb-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 flex items-center gap-2.5">
-                            <ClipboardCheck className="text-emerald-600" size={32} />
-                            الوارد المستلم ومقارنة المشتريات
-                        </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            المرجع المعتمد لدخول البضاعة الفعلية وأعدادها في المخازن — مع مقارنة فورية لكل صنف مع فاتورة المشتريات لكشف العجز أو الزيادة.
-                        </p>
+        <WorkspaceShell printable>
+            <div className="flex-1 min-h-0 flex flex-col gap-2 print:hidden">
+                {/* Compact Header Bar */}
+                <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            <ClipboardCheck size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                                الوارد المستلم ومقارنة المشتريات
+                            </h1>
+                            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                                المرجع المعتمد لدخول البضاعة للمخازن مع كشف العجز والزيادة والإسكراب مقابل فواتير المشتريات
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <Link href="/purchases">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <Package size={15} className="text-purple-600" />
-                                <span>فواتير المشتريات</span>
+                            <Button variant="outline" className="h-8 px-2.5 text-xs font-bold border-slate-300 text-slate-700 bg-white flex items-center gap-1">
+                                <Package size={13} className="text-purple-600" />
+                                <span>المشتريات</span>
                             </Button>
                         </Link>
                         <Link href="/transfers">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <ArrowLeftRight size={15} className="text-indigo-600" />
-                                <span>التحويل بين المخازن</span>
+                            <Button variant="outline" className="h-8 px-2.5 text-xs font-bold border-slate-300 text-slate-700 bg-white flex items-center gap-1">
+                                <ArrowLeftRight size={13} className="text-indigo-600" />
+                                <span>التحويلات</span>
                             </Button>
                         </Link>
                         <Button
                             onClick={openDirectReceiptModal}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs"
                         >
-                            <Plus size={17} />
-                            <span>تسجيل وارد مستلم جديد</span>
+                            <Plus size={14} />
+                            <span>تسجيل وارد مستلم</span>
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-slate-500">سندات الوارد المعتمدة</span>
-                            <ClipboardCheck size={18} className="text-emerald-600" />
+                {/* Compact 4-Card KPI Strip */}
+                <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-slate-500 block">سندات الوارد المعتمدة</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-base font-black font-mono text-slate-900">{(summary.totalReceipts || 0).toLocaleString()}</span>
+                                <span className="text-[10px] font-bold text-emerald-700 font-mono">{(summary.totalReceivedUnits || 0).toLocaleString()} قطعة</span>
+                            </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-slate-900">
-                            {(summary.totalReceipts || 0).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-700 font-mono">
-                            إجمالي القطع المستلمة: {(summary.totalReceivedUnits || 0).toLocaleString()}
-                        </span>
-                    </Card>
+                        <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg shrink-0"><ClipboardCheck size={15} /></div>
+                    </div>
 
-                    <Card className="p-4 bg-white border border-amber-200 bg-amber-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-amber-800">مشتريات بانتظار / استلام جزئي</span>
-                            <Clock size={18} className="text-amber-600" />
+                    <div className="bg-amber-50/40 px-3 py-2 rounded-xl border border-amber-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-amber-800 block">بانتظار / جزئي</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-base font-black font-mono text-amber-900">{((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0)).toLocaleString()}</span>
+                                <span className="text-[10px] font-bold text-amber-700">معلق: {summary.pendingPurchasesCount || 0} • جزئي: {summary.partialPurchasesCount || 0}</span>
+                            </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {((summary.pendingPurchasesCount || 0) + (summary.partialPurchasesCount || 0)).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-amber-700">
-                            بانتظار: {summary.pendingPurchasesCount || 0} | جزئي: {summary.partialPurchasesCount || 0}
-                        </span>
-                    </Card>
+                        <div className="p-1.5 bg-amber-100 text-amber-700 rounded-lg shrink-0"><Clock size={15} /></div>
+                    </div>
 
-                    <Card className="p-4 bg-white border border-emerald-200 bg-emerald-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-emerald-800">فواتير مطابقة 100%</span>
-                            <CheckCircle2 size={18} className="text-emerald-600" />
+                    <div className="bg-emerald-50/40 px-3 py-2 rounded-xl border border-emerald-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-emerald-800 block">فواتير مطابقة 100%</span>
+                            <div className="text-base font-black font-mono text-emerald-800">{(summary.matchedPurchasesCount || 0).toLocaleString()}</div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary.matchedPurchasesCount || 0).toLocaleString()}
-                        </div>
-                        <span className="text-[11px] font-bold text-emerald-700">المستلم يطابق فاتورة المصنع تماماً</span>
-                    </Card>
+                        <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg shrink-0"><CheckCircle2 size={15} /></div>
+                    </div>
 
-                    <Card className="p-4 bg-white border border-rose-200 bg-rose-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-rose-800">فروقات وإجمالي الإسكراب</span>
-                            <AlertTriangle size={18} className="text-rose-600" />
+                    <div className="bg-rose-50/40 px-3 py-2 rounded-xl border border-rose-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-rose-800 block">فروقات وإسكراب</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-base font-black font-mono text-rose-700">{(summary.variancePurchasesCount || 0).toLocaleString()}</span>
+                                <span className="text-[10px] font-bold text-rose-700">إسكراب: {(summary.totalScrapUnits || 0).toLocaleString()}</span>
+                            </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-rose-700">
-                            {(summary.variancePurchasesCount || 0).toLocaleString()} <span className="text-xs font-sans">فاتورة</span>
-                        </div>
-                        <span className="text-[11px] font-black text-rose-700">
-                            إجمالي الإسكراب / التالف: {(summary.totalScrapUnits || 0).toLocaleString()} قطعة
-                        </span>
-                    </Card>
-                </div>
+                        <div className="p-1.5 bg-rose-100 text-rose-600 rounded-lg shrink-0"><AlertTriangle size={15} /></div>
+                    </div>
+                </section>
 
-                {/* Tabs + Search + Branch Filter */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-xs">
-                    <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
+                {/* Compact Tabs + Search + Branch Toolbar */}
+                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                    <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg">
                         <button
                             type="button"
                             onClick={() => setActiveTab('RECONCILE')}
-                            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                                activeTab === 'RECONCILE' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 ${activeTab === 'RECONCILE' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                         >
-                            <Scale size={14} />
-                            <span>مقارنة المشتريات مع الوارد ({purchasesRec.length})</span>
+                            <Scale size={13} />
+                            <span>مقارنة المشتريات ({purchasesRec.length})</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setActiveTab('RECEIPTS')}
-                            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                                activeTab === 'RECEIPTS' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 ${activeTab === 'RECEIPTS' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
                         >
-                            <ClipboardCheck size={14} />
-                            <span>سجل فواتير الوارد المستلم ({receipts.length})</span>
+                            <ClipboardCheck size={13} />
+                            <span>سجل الوارد المستلم ({receipts.length})</span>
                         </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
-                            <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-end">
+                        <div className="relative min-w-[200px] flex-1 max-w-[320px]">
+                            <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="بحث برقم الفاتورة، المورد، الصنف، أو رقم العربة..."
-                                className="w-full pr-9 pl-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none focus:border-emerald-500"
+                                placeholder="بحث برقم الفاتورة، المورد، الصنف، العربة..."
+                                className="w-full h-7 pr-7 pl-2 text-xs font-bold border border-slate-200 rounded-lg bg-slate-50 focus:bg-white outline-none focus:border-emerald-500"
                             />
                         </div>
 
                         {activeTab === 'RECEIPTS' && branches.length > 0 && (
                             <select
                                 value={branchFilter}
-                                onChange={(e) => {
-                                    setBranchFilter(e.target.value)
-                                    loadAll(e.target.value)
-                                }}
-                                className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
+                                onChange={(e) => { setBranchFilter(e.target.value); loadAll(e.target.value) }}
+                                className="h-7 px-2 text-[11px] font-bold border border-slate-200 rounded-lg bg-slate-50 outline-none"
                             >
                                 <option value="ALL">كل المخازن</option>
-                                {branches.map(b => (
-                                    <option key={b.id} value={b.id}>{b.name}</option>
-                                ))}
+                                {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                             </select>
                         )}
 
-                        <button
-                            type="button"
-                            onClick={() => loadAll(branchFilter)}
-                            className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
-                            title="تحديث"
-                        >
-                            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                        <button type="button" onClick={() => loadAll(branchFilter)} className="h-7 w-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center" title="تحديث">
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                         </button>
                     </div>
-                </div>
+                </section>
 
-                {/* Main Content */}
-                {loading ? (
-                    <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                        <Loader2 className="animate-spin text-emerald-600" size={40} />
-                        <span>جاري تحميل بيانات الوارد المستلم والمقارنات...</span>
-                    </div>
-                ) : activeTab === 'RECONCILE' ? (
-                    filteredPurchases.length === 0 ? (
-                        <Card className="p-12 text-center bg-white border border-slate-200 rounded-2xl space-y-3">
-                            <Scale size={48} className="mx-auto text-slate-300" />
-                            <p className="text-slate-600 font-black">لا توجد فواتير مشتريات للمقارنة حالياً</p>
-                            <p className="text-xs text-slate-400 font-bold">
-                                يمكنك تسجيل فاتورة مشتريات من المصنع أولاً، أو تسجيل «وارد مستلم مباشر» للمخزن مباشرة بالزر بالأعلى.
-                            </p>
-                            <div className="flex justify-center gap-2 pt-2">
-                                <Link href="/purchases/new">
-                                    <Button className="bg-purple-600 hover:bg-purple-700 text-white text-xs font-black">
-                                        + فاتورة مشتريات جديدة
-                                    </Button>
-                                </Link>
-                                <Button onClick={openDirectReceiptModal} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">
-                                    + تسجيل وارد مباشر للمخزن
-                                </Button>
-                            </div>
-                        </Card>
-                    ) : (
-                        <div className="space-y-4">
-                            {filteredPurchases.map(p => (
-                                <Card key={p.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden p-0 shadow-xs">
-                                    <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                                        <div className="space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="font-mono font-black text-sm text-purple-800 bg-purple-100 border border-purple-200 px-2.5 py-0.5 rounded-lg">
-                                                    فاتورة مشتريات #{p.invoiceNumber || p.id}
-                                                </span>
-                                                <span className="font-black text-slate-900">{p.supplier || 'مورد عام'}</span>
-                                                <span className="text-xs text-slate-500 font-mono">
-                                                    • {new Date(p.createdAt).toLocaleDateString('ar-SD')}
-                                                </span>
-                                                {p.receiptStatus === 'RECEIVED' ? (
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                                        مطابق 100% ({p.receivedTotalQty}/{p.orderedTotalQty})
-                                                    </span>
-                                                ) : p.receiptStatus === 'VARIANCE' ? (
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300">
-                                                        يوجد فرق ({p.receivedTotalQty}/{p.orderedTotalQty})
-                                                    </span>
-                                                ) : p.receiptStatus === 'PARTIAL' ? (
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                                        استلام جزئي ({p.receivedTotalQty}/{p.orderedTotalQty})
-                                                    </span>
-                                                ) : (
-                                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
-                                                        لم يُستلم بالمخزن بعد (0/{p.orderedTotalQty})
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {p.goodsReceipts && p.goodsReceipts.length > 0 && (
-                                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 font-bold">
-                                                    <span>سندات الوارد المرتبطة:</span>
-                                                    {p.goodsReceipts.map((gr: any) => (
-                                                        <span key={gr.id} className="bg-white border border-slate-200 px-2 py-0.5 rounded-md font-mono">
-                                                            GR-#{gr.receiptNumber} ({gr.warehouseBranch?.name})
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <Button
-                                            onClick={() => openModalForPurchase(p)}
-                                            size="sm"
-                                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
-                                        >
-                                            <Plus size={15} />
-                                            <span>{p.receiptsCount > 0 ? 'استلام دفعة / وارد إضافي' : 'تسجيل الوارد المستلم لهذه الفاتورة'}</span>
-                                        </Button>
-                                    </div>
-
-                                    {/* Per-Item Side-by-Side Comparison Table */}
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-right text-xs border-collapse">
-                                            <thead>
-                                                <tr className="bg-white text-slate-500 border-b border-slate-200 font-black">
-                                                    <th className="p-3">الصنف</th>
-                                                    <th className="p-3 text-center">الكمية بفاتورة المشتريات</th>
-                                                    <th className="p-3 text-center">السليم بالمخزن (المعتمد)</th>
-                                                    <th className="p-3 text-center">الإسكراب / التالف</th>
-                                                    <th className="p-3 text-center">الفرق (عجز / زيادة)</th>
-                                                    <th className="p-3 text-center">نتيجة المقارنة</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100 font-bold">
-                                                {(p.comparisonItems || []).map((it: any, idx: number) => (
-                                                    <tr key={idx} className={it.scrapQuantity > 0 || it.status === 'OVERAGE' || it.status === 'EXTRA' ? 'bg-rose-50/40' : it.status === 'SHORTAGE' ? 'bg-amber-50/40' : ''}>
-                                                        <td className="p-3 font-black text-slate-900">{it.productName}</td>
-                                                        <td className="p-3 text-center font-mono text-slate-700">{it.orderedQuantity.toLocaleString()}</td>
-                                                        <td className="p-3 text-center font-mono font-black text-emerald-700">{it.receivedQuantity.toLocaleString()}</td>
-                                                        <td className="p-3 text-center font-mono font-black">
-                                                            {(it.scrapQuantity || 0) > 0 ? (
-                                                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px]">
-                                                                    {it.scrapQuantity.toLocaleString()} إسكراب
-                                                                </span>
-                                                            ) : (
-                                                                <span className="text-slate-400">0</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="p-3 text-center font-mono font-black">
-                                                            {it.variance === 0 ? (
-                                                                <span className="text-emerald-700">0</span>
-                                                            ) : it.variance > 0 ? (
-                                                                <span className="text-rose-700">+{it.variance.toLocaleString()} (زيادة)</span>
-                                                            ) : (
-                                                                <span className="text-amber-700">{it.variance.toLocaleString()} (عجز)</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="p-3 text-center">
-                                                            {it.status === 'MATCHED' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">مطابق</span>
-                                                            )}
-                                                            {it.status === 'PENDING' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-black">لم يُستلم</span>
-                                                            )}
-                                                            {it.status === 'SHORTAGE' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">عجز {Math.abs(it.variance)} قطعة</span>
-                                                            )}
-                                                            {it.status === 'OVERAGE' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-black">زيادة +{it.variance} قطعة</span>
-                                                            )}
-                                                            {it.status === 'EXTRA' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-black">صنف إضافي غير موجود بالفاتورة</span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                {/* Bounded Scrollable Content Area */}
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    {loading ? (
+                        <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
+                            <Loader2 className="animate-spin text-emerald-600" size={28} />
+                            <span>جاري تحميل بيانات الوارد المستلم والمقارنات...</span>
+                        </div>
+                    ) : activeTab === 'RECONCILE' ? (
+                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pb-1">
+                            {filteredPurchases.length === 0 ? (
+                                <Card noPadding className="p-10 text-center bg-white border border-slate-200 rounded-xl space-y-2">
+                                    <Scale size={36} className="mx-auto text-slate-300" />
+                                    <p className="text-slate-700 font-bold text-sm">لا توجد فواتير مشتريات للمقارنة حالياً</p>
+                                    <div className="flex justify-center gap-2 pt-1">
+                                        <Link href="/purchases/new"><Button className="bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold h-8">+ فاتورة مشتريات</Button></Link>
+                                        <Button onClick={openDirectReceiptModal} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold h-8">+ وارد مباشر</Button>
                                     </div>
                                 </Card>
-                            ))}
+                            ) : (
+                                filteredPurchases.map(p => (
+                                    <Card key={p.id} noPadding className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                                        <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                                <span className="font-mono font-black text-purple-800 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded">مشتريات #{p.invoiceNumber || p.id}</span>
+                                                <span className="font-black text-slate-900">{p.supplier || 'مورد عام'}</span>
+                                                <span className="text-[11px] text-slate-500 font-mono">• {new Date(p.createdAt).toLocaleDateString('ar-SD')}</span>
+                                                {p.receiptStatus === 'RECEIVED' ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">مطابق ({p.receivedTotalQty}/{p.orderedTotalQty})</span>
+                                                ) : p.receiptStatus === 'VARIANCE' ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 text-rose-800 border border-rose-300">يوجد فرق ({p.receivedTotalQty}/{p.orderedTotalQty})</span>
+                                                ) : p.receiptStatus === 'PARTIAL' ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-100 text-blue-800 border border-blue-300">جزئي ({p.receivedTotalQty}/{p.orderedTotalQty})</span>
+                                                ) : (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-900 border border-amber-300">بانتظار (0/{p.orderedTotalQty})</span>
+                                                )}
+                                            </div>
+                                            <Button onClick={() => openModalForPurchase(p)} size="sm" className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg flex items-center gap-1">
+                                                <Plus size={12} /><span>{p.receiptsCount > 0 ? 'وارد إضافي' : 'تسجيل الوارد'}</span>
+                                            </Button>
+                                        </div>
+
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-right text-xs border-collapse">
+                                                <thead>
+                                                    <tr className="bg-white text-slate-500 border-b border-slate-200 text-[11px] font-bold">
+                                                        <th className="py-1.5 px-3">الصنف</th>
+                                                        <th className="py-1.5 px-2.5 text-center">المشتريات</th>
+                                                        <th className="py-1.5 px-2.5 text-center">السليم بالمخزن</th>
+                                                        <th className="py-1.5 px-2.5 text-center">الإسكراب</th>
+                                                        <th className="py-1.5 px-2.5 text-center">الفرق</th>
+                                                        <th className="py-1.5 px-2.5 text-center">النتيجة</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100 font-bold text-[11.5px]">
+                                                    {(p.comparisonItems || []).map((it: any, idx: number) => (
+                                                        <tr key={idx} className={it.scrapQuantity > 0 || it.status === 'OVERAGE' || it.status === 'EXTRA' ? 'bg-rose-50/40' : it.status === 'SHORTAGE' ? 'bg-amber-50/40' : ''}>
+                                                            <td className="py-1.5 px-3 font-black text-slate-900">{it.productName}</td>
+                                                            <td className="py-1.5 px-2.5 text-center font-mono text-slate-700">{it.orderedQuantity.toLocaleString()}</td>
+                                                            <td className="py-1.5 px-2.5 text-center font-mono font-black text-emerald-700">{it.receivedQuantity.toLocaleString()}</td>
+                                                            <td className="py-1.5 px-2.5 text-center font-mono">{(it.scrapQuantity || 0) > 0 ? <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 text-[10.5px]">{it.scrapQuantity}</span> : <span className="text-slate-400">0</span>}</td>
+                                                            <td className="py-1.5 px-2.5 text-center font-mono">{it.variance === 0 ? <span className="text-emerald-700">0</span> : it.variance > 0 ? <span className="text-rose-700">+{it.variance}</span> : <span className="text-amber-700">{it.variance}</span>}</td>
+                                                            <td className="py-1.5 px-2.5 text-center">
+                                                                {it.status === 'MATCHED' && <span className="px-2 py-0.2 rounded-full bg-emerald-100 text-emerald-800 text-[10.5px]">مطابق</span>}
+                                                                {it.status === 'PENDING' && <span className="px-2 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10.5px]">لم يُستلم</span>}
+                                                                {it.status === 'SHORTAGE' && <span className="px-2 py-0.2 rounded-full bg-amber-100 text-amber-900 text-[10.5px]">عجز {Math.abs(it.variance)}</span>}
+                                                                {it.status === 'OVERAGE' && <span className="px-2 py-0.2 rounded-full bg-rose-100 text-rose-800 text-[10.5px]">زيادة +{it.variance}</span>}
+                                                                {it.status === 'EXTRA' && <span className="px-2 py-0.2 rounded-full bg-purple-100 text-purple-800 text-[10.5px]">إضافي</span>}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </Card>
+                                ))
+                            )}
                         </div>
-                    )
-                ) : (
-                    /* Confirmed Goods Receipts Table */
-                    <Card className="bg-white border border-slate-200 rounded-2xl overflow-hidden p-0 shadow-xs">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-right text-xs border-collapse">
-                                <thead>
-                                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-black">
-                                        <th className="p-3.5">رقم السند</th>
-                                        <th className="p-3.5">تاريخ الاستلام</th>
-                                        <th className="p-3.5">المخزن المستلم</th>
-                                        <th className="p-3.5">فاتورة المشتريات / المورد</th>
-                                        <th className="p-3.5">العربة / المستلم</th>
-                                        <th className="p-3.5">الأصناف المستلمة (معتمد بالمخزن)</th>
-                                        <th className="p-3.5 text-center">إجراءات</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
-                                    {filteredReceipts.length === 0 ? (
+                    ) : (
+                        <Card noPadding className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs flex flex-col">
+                            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+                                <table className="w-full text-right text-xs border-collapse">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 border-b border-slate-200 text-[11px] font-black">
                                         <tr>
-                                            <td colSpan={7} className="p-12 text-center text-slate-400">
-                                                لا توجد سندات وارد مستلم مسجلة حتى الآن.
-                                            </td>
+                                            <th className="py-2 px-2.5">السند</th>
+                                            <th className="py-2 px-2.5">التاريخ</th>
+                                            <th className="py-2 px-2.5">المخزن</th>
+                                            <th className="py-2 px-2.5">المشتريات / المورد</th>
+                                            <th className="py-2 px-2.5">العربة / الأوزان</th>
+                                            <th className="py-2 px-2.5">الأصناف المستلمة</th>
+                                            <th className="py-2 px-2.5 text-center">إجراء</th>
                                         </tr>
-                                    ) : (
-                                        filteredReceipts.map(r => (
-                                            <tr key={r.id} className="hover:bg-slate-50/80">
-                                                <td className="p-3.5 font-mono font-black text-emerald-800">GR-#{r.receiptNumber}</td>
-                                                <td className="p-3.5 font-mono text-slate-600">
-                                                    {new Date(r.receivedAt).toLocaleDateString('ar-SD')}
-                                                </td>
-                                                <td className="p-3.5">
-                                                    <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-lg text-[11px] font-black">
-                                                        <Building2 size={12} />
-                                                        {r.warehouseBranch?.name || 'المخزن'}
-                                                    </span>
-                                                </td>
-                                                <td className="p-3.5">
-                                                    {r.purchase ? (
-                                                        <div>
-                                                            <span className="text-purple-800 font-black">
-                                                                فاتورة مشتريات #{r.purchase.invoiceNumber || r.purchase.id}
-                                                            </span>
-                                                            <span className="block text-[11px] text-slate-500">{r.supplierName || r.purchase.supplier}</span>
-                                                        </div>
-                                                    ) : (
-                                                        <div>
-                                                            <span className="text-slate-700 font-black">وارد مباشر للمخزن</span>
-                                                            {r.supplierName && <span className="block text-[11px] text-slate-500">{r.supplierName}</span>}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td className="p-3.5 text-slate-600">
-                                                    {r.truckPlate && (
-                                                        <div className="flex items-center gap-1 text-[11px] font-mono">
-                                                            <Truck size={12} className="text-blue-600" />
-                                                            <span>{r.truckPlate}</span>
-                                                            {r.truckTrip && (
-                                                                <span className="bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded text-[9px] font-black">
-                                                                    رحلة #{r.truckTrip.tripNumber}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {r.driverName && <div className="text-[10px]">السائق: {r.driverName}</div>}
-                                                    {r.receivedBy && <div className="text-[10px] text-emerald-700">المستلم: {r.receivedBy}</div>}
-                                                    {(r.calculatedWeightTons > 0 || r.weighbridgeTons > 0) && (
-                                                        <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-mono">
-                                                            {r.calculatedWeightTons > 0 && (
-                                                                <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
-                                                                    حسابي: {Number(r.calculatedWeightTons).toFixed(3)} طن
-                                                                </span>
-                                                            )}
-                                                            {r.weighbridgeTons > 0 && (
-                                                                <span className="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">
-                                                                    ميزان: {Number(r.weighbridgeTons).toFixed(3)} طن
-                                                                </span>
-                                                            )}
-                                                            {r.landedCostPerTonSDG > 0 && (
-                                                                <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-black">
-                                                                    ترحيل/طن: {Number(r.landedCostPerTonSDG).toLocaleString()} ج.س
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td className="p-3.5">
-                                                    <div className="flex flex-col gap-1 max-w-[280px]">
-                                                        {(r.items || []).map((it: any) => (
-                                                            <div key={it.id} className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] flex items-center justify-between gap-2">
-                                                                <span className="font-black text-slate-800">{it.productName}</span>
-                                                                <div className="flex items-center gap-1 font-mono shrink-0">
-                                                                    <span className="text-emerald-700 font-black">+{it.receivedQuantity} سليم</span>
-                                                                    {(it.scrapQuantity || 0) > 0 && (
-                                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-black">
-                                                                            {it.scrapQuantity} إسكراب
-                                                                        </span>
-                                                                    )}
-                                                                    {r.purchaseId && it.variance !== 0 && (
-                                                                        <span className={`text-[10px] px-1 rounded ${it.variance > 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                                            ({it.variance > 0 ? `+${it.variance}` : it.variance})
-                                                                        </span>
-                                                                    )}
-                                                                </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
+                                        {filteredReceipts.length === 0 ? (
+                                            <tr><td colSpan={7} className="p-10 text-center text-slate-400">لا توجد سندات وارد مستلم مسجلة حتى الآن.</td></tr>
+                                        ) : (
+                                            filteredReceipts.map(r => (
+                                                <tr key={r.id} className="hover:bg-slate-50/80">
+                                                    <td className="py-2 px-2.5 font-mono font-black text-emerald-800 whitespace-nowrap">GR-#{r.receiptNumber}</td>
+                                                    <td className="py-2 px-2.5 font-mono text-slate-600 whitespace-nowrap">{new Date(r.receivedAt).toLocaleDateString('ar-SD')}</td>
+                                                    <td className="py-2 px-2.5 whitespace-nowrap">
+                                                        <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[10.5px]">
+                                                            <Building2 size={11} />{r.warehouseBranch?.name || 'المخزن'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 px-2.5">
+                                                        {r.purchase ? (
+                                                            <div>
+                                                                <span className="text-purple-800 font-black">#{r.purchase.invoiceNumber || r.purchase.id}</span>
+                                                                <span className="block text-[10.5px] text-slate-500">{r.supplierName || r.purchase.supplier}</span>
                                                             </div>
-                                                        ))}
-                                                    </div>
-                                                </td>
-                                                <td className="p-3.5 text-center">
-                                                    <div className="flex items-center justify-center gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setPrintReceipt(r)
-                                                                setTimeout(() => window.print(), 250)
-                                                            }}
-                                                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                                            title="طباعة سند الوارد المستلم"
-                                                        >
-                                                            <Printer size={15} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteReceipt(r)}
-                                                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
-                                                            title="حذف السند وعكس المخزون"
-                                                        >
-                                                            <Trash2 size={15} />
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                )}
+                                                        ) : (
+                                                            <div>
+                                                                <span className="text-slate-700">وارد مباشر</span>
+                                                                {r.supplierName && <span className="block text-[10.5px] text-slate-500">{r.supplierName}</span>}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2 px-2.5 text-slate-600 text-[10.5px]">
+                                                        {r.truckPlate && <div className="font-mono flex items-center gap-1"><Truck size={11} className="text-blue-600" /><span>{r.truckPlate}</span></div>}
+                                                        {r.landedCostPerTonSDG > 0 && <span className="bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded font-mono text-[10px]">طن: {Number(r.landedCostPerTonSDG).toLocaleString()}</span>}
+                                                    </td>
+                                                    <td className="py-2 px-2.5">
+                                                        <div className="flex flex-col gap-0.5 max-w-[230px]">
+                                                            {(r.items || []).map((it: any) => (
+                                                                <div key={it.id} className="bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 text-[10.5px] flex items-center justify-between gap-1.5">
+                                                                    <span className="truncate">{it.productName}</span>
+                                                                    <span className="font-mono text-emerald-700 shrink-0">+{it.receivedQuantity}{(it.scrapQuantity || 0) > 0 ? ` / ${it.scrapQuantity} إسكراب` : ''}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2 px-2.5 text-center whitespace-nowrap">
+                                                        <div className="flex items-center justify-center gap-1">
+                                                            <button type="button" onClick={() => { setPrintReceipt(r); setTimeout(() => window.print(), 250) }} className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700" title="طباعة"><Printer size={13} /></button>
+                                                            <button type="button" onClick={() => handleDeleteReceipt(r)} className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600" title="حذف"><Trash2 size={13} /></button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </Card>
+                    )}
+                </div>
             </div>
 
             {/* New Goods Receipt Modal */}
@@ -1291,6 +1135,6 @@ export default function GoodsReceiptsPage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

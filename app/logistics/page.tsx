@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -502,128 +502,97 @@ export default function LogisticsPage() {
     ]
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-12 print:bg-white print:pb-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Clean Architectural Logistics Header */}
-                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="space-y-1.5">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-semibold">
-                                <Truck size={13} />
-                                <span>{tenant?.name || 'نظام إدارة الأعمال'} — وحدة اللوجستيات والأسطول</span>
-                            </div>
-                            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+        <WorkspaceShell printable>
+            <div className="flex-1 min-h-0 flex flex-col gap-2 print:hidden">
+                {/* Compact Logistics Header Bar */}
+                <section className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                            <Truck size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
                                 إدارة العربات، الترحيل، ومستحقات السائقين
                             </h1>
-                            <p className="text-xs sm:text-sm text-slate-500">
-                                متابعة حركة العربات من المصنع حتى الوصول والتفريغ، وتوثيق دفعات السائقين (ترحيل، ميزان، وقود، إذن دخول، نثرية)
+                            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                                متابعة حركة العربات من المصنع حتى الوصول والتفريغ، ودفعات السائقين (ترحيل، ميزان، وقود، إذن دخول، نثرية)
                             </p>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <Button onClick={loadData} variant="secondary" size="sm">
-                                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                                <span>تحديث</span>
-                            </Button>
-                            <Button onClick={openNewTripModal} variant="primary" size="sm">
-                                <Plus size={14} />
-                                <span>تسجيل تحرك عربة جديدة</span>
-                            </Button>
-                        </div>
                     </div>
-                </div>
 
-                {/* 4 Executive Logistics KPIs */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-5 bg-white border border-amber-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-amber-800">عربات في الطريق / التحميل</span>
-                            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                                <Truck size={19} />
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <Button onClick={loadData} variant="secondary" size="sm" className="h-8 text-xs px-2.5">
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                            <span>تحديث</span>
+                        </Button>
+                        <Button onClick={openNewTripModal} variant="primary" size="sm" className="h-8 text-xs px-3">
+                            <Plus size={13} />
+                            <span>تسجيل تحرك عربة</span>
+                        </Button>
+                    </div>
+                </section>
+
+                {/* Compact 4-Card Logistics KPI Strip */}
+                <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-amber-50/40 px-3 py-2 rounded-xl border border-amber-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-amber-800 block">عربات في الطريق / التحميل</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-base font-black font-mono text-amber-900">{((summary?.inTransitCount || 0) + (summary?.loadingCount || 0)).toLocaleString()}</span>
+                                <span className="text-[10px] font-bold text-blue-700">وصلت: {summary?.arrivedCount || 0}</span>
                             </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {((summary?.inTransitCount || 0) + (summary?.loadingCount || 0)).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-amber-600 font-bold">عربة</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            وصلت وبانتظار التفريغ: <span className="text-blue-700 font-black">{summary?.arrivedCount || 0}</span>
-                        </p>
-                    </Card>
+                        <div className="p-1.5 bg-amber-100 text-amber-700 rounded-lg shrink-0"><Truck size={15} /></div>
+                    </div>
 
-                    <Card className="p-5 bg-white border border-emerald-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-emerald-800">إجمالي ما استلمه السائقون</span>
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                                <Wallet size={19} />
+                    <div className="bg-emerald-50/40 px-3 py-2 rounded-xl border border-emerald-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-emerald-800 block">استلمه السائقون</span>
+                            <div className="text-base font-black font-mono text-emerald-800 truncate">
+                                {(summary?.totalPaidToDriversSDG || 0).toLocaleString()} <span className="text-[10px] font-sans text-emerald-600">ج.س</span>
                             </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary?.totalPaidToDriversSDG || 0).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-emerald-600 font-bold">ج.س</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            ضمن التكلفة: {(summary?.totalDeductedFromFreightSDG ?? summary?.totalPaidFreightSDG ?? 0).toLocaleString()} • نثرية (إضافية): {(summary?.totalAllowanceSDG || 0).toLocaleString()}
-                        </p>
-                    </Card>
+                        <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg shrink-0"><Wallet size={15} /></div>
+                    </div>
 
-                    <Card className="p-5 bg-white border border-rose-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-rose-700">متبقي تكاليف ترحيل (للسائقين)</span>
-                            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
-                                <AlertCircle size={19} />
+                    <div className="bg-rose-50/40 px-3 py-2 rounded-xl border border-rose-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-rose-700 block">متبقي للسائقين</span>
+                            <div className="text-base font-black font-mono text-rose-700 truncate">
+                                {(summary?.totalRemainingFreightSDG || 0).toLocaleString()} <span className="text-[10px] font-sans text-rose-400">ج.س</span>
                             </div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-rose-700">
-                            {(summary?.totalRemainingFreightSDG || 0).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-rose-400 font-bold">ج.س</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-bold mt-1">
-                            إجمالي النولون المتفق عليه: {(summary?.totalAgreedFreightSDG || 0).toLocaleString()} ج.س
-                        </p>
-                    </Card>
+                        <div className="p-1.5 bg-rose-100 text-rose-600 rounded-lg shrink-0"><AlertCircle size={15} /></div>
+                    </div>
 
-                    <Card className="p-5 bg-white border border-purple-200 rounded-2xl shadow-xs">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-purple-800">تفصيل الميزان والوقود</span>
-                            <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-                                <Fuel size={19} />
+                    <div className="bg-purple-50/40 px-3 py-2 rounded-xl border border-purple-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-purple-800 block">وقود وميزان</span>
+                            <div className="flex items-center gap-2 text-[11px] font-mono font-black mt-0.5">
+                                <span className="text-amber-800">وقود: {(summary?.totalFuelSDG || 0).toLocaleString()}</span>
+                                <span className="text-slate-300">•</span>
+                                <span className="text-purple-800">ميزان: {(summary?.totalWeighbridgeSDG || 0).toLocaleString()}</span>
                             </div>
                         </div>
-                        <div className="flex items-center justify-between text-xs font-black mt-2 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-amber-900">وقود:</span>
-                            <span className="font-mono text-amber-800">{(summary?.totalFuelSDG || 0).toLocaleString()} ج.س</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs font-black mt-1.5 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="text-purple-900">ميزان:</span>
-                            <span className="font-mono text-purple-800">{(summary?.totalWeighbridgeSDG || 0).toLocaleString()} ج.س</span>
-                        </div>
-                    </Card>
-                </div>
+                        <div className="p-1.5 bg-purple-100 text-purple-700 rounded-lg shrink-0"><Fuel size={15} /></div>
+                    </div>
+                </section>
 
-                {/* Search, Branch, Date & Status Filter Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-                        <div className="relative flex-1">
-                            <Search size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                {/* Unified Compact Search + Branch + Date + Status Bar */}
+                <section className="shrink-0 bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="relative flex-1 min-w-[200px]">
+                            <Search size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
-                                placeholder="ابحث برقم اللوحة، اسم السائق، رقم الهاتف، تفاصيل الحمولة، الوجهة، أو رقم الرحلة..."
-                                className="w-full h-11 pr-10 pl-8 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold outline-none focus:border-blue-500"
+                                placeholder="بحث برقم اللوحة، السائق، الهاتف، الحمولة، أو رقم الرحلة..."
+                                className="w-full h-8 pr-8 pl-7 bg-slate-50 focus:bg-white border border-slate-300 rounded-lg text-xs font-bold outline-none focus:border-blue-500"
                             />
                             {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchTerm('')}
-                                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                                >
-                                    <X size={15} />
+                                <button type="button" onClick={() => setSearchTerm('')} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                                    <X size={13} />
                                 </button>
                             )}
                         </div>
@@ -631,29 +600,25 @@ export default function LogisticsPage() {
                         <select
                             value={branchFilter}
                             onChange={e => setBranchFilter(e.target.value)}
-                            className="h-11 px-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-800 outline-none"
+                            className="h-8 px-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 outline-none"
                         >
-                            <option value="ALL">كل الفروع والوجهات</option>
+                            <option value="ALL">كل الوجهات</option>
                             {branches.map(b => (
-                                <option key={b.id} value={b.id}>
-                                    {b.name}
-                                </option>
+                                <option key={b.id} value={b.id}>{b.name}</option>
                             ))}
                         </select>
 
-                        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1">
+                        <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5">
                             {[
-                                { id: 'ALL', label: 'كل التواريخ' },
-                                { id: 'MONTH', label: 'هذا الشهر' },
+                                { id: 'ALL', label: 'الكل' },
+                                { id: 'MONTH', label: 'الشهر' },
                                 { id: 'TODAY', label: 'اليوم' }
                             ].map(p => (
                                 <button
                                     key={p.id}
                                     type="button"
                                     onClick={() => setDatePreset(p.id as any)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                                        datePreset === p.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
-                                    }`}
+                                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${datePreset === p.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}
                                 >
                                     {p.label}
                                 </button>
@@ -661,343 +626,156 @@ export default function LogisticsPage() {
                         </div>
                     </div>
 
-                    {/* Status Tabs */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-100">
                         {statusTabs.map(tab => (
                             <button
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setStatusFilter(tab.id)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all border ${
-                                    statusFilter === tab.id
-                                        ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs'
-                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all border ${
+                                    statusFilter === tab.id ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                                 }`}
                             >
                                 <span>{tab.label}</span>
-                                <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                                        statusFilter === tab.id ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
-                                    }`}
-                                >
-                                    {tab.count}
-                                </span>
+                                <span className={`px-1 rounded-full text-[10px] font-mono ${statusFilter === tab.id ? 'bg-white/20 text-white' : 'bg-white text-slate-700'}`}>{tab.count}</span>
                             </button>
                         ))}
                     </div>
-                </div>
+                </section>
 
-                {/* Truck Trips Feed */}
-                {loading ? (
-                    <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400 font-bold">
-                        <Loader2 size={34} className="animate-spin text-indigo-600" />
-                        <span>جاري تحميل حركة العربات والدعم اللوجستي...</span>
-                    </div>
-                ) : filteredTrips.length === 0 ? (
-                    <Card className="p-14 text-center bg-white border border-slate-200 rounded-xl space-y-3">
-                        <Truck size={48} className="mx-auto text-slate-300" />
-                        <h3 className="text-lg font-black text-slate-800">لا توجد رحلات عربات مسجلة مطابقة للفلتر</h3>
-                        <p className="text-xs text-slate-500 font-bold">
-                            ابدأ بتسجيل أول عربة متحركة من المصنع لتتبع وصولها وتفريغها والمبالغ المستلمة للسائق
-                        </p>
-                        <Button
-                            onClick={openNewTripModal}
-                            variant="gradient"
-                            className="mx-auto font-black text-xs px-5 py-2.5"
-                        >
-                            <Plus size={16} />
-                            <span>تسجيل تحرك عربة جديدة</span>
-                        </Button>
-                    </Card>
-                ) : (
-                    <div className="space-y-4">
-                        {filteredTrips.map(trip => {
+                {/* Bounded Scrollable Truck Trips Feed */}
+                <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pb-1">
+                    {loading ? (
+                        <div className="h-full flex flex-col items-center justify-center py-12 gap-2 text-slate-400 font-bold text-xs">
+                            <Loader2 size={28} className="animate-spin text-indigo-600" />
+                            <span>جاري تحميل حركة العربات والدعم اللوجستي...</span>
+                        </div>
+                    ) : filteredTrips.length === 0 ? (
+                        <Card noPadding className="p-10 text-center bg-white border border-slate-200 rounded-xl space-y-2">
+                            <Truck size={40} className="mx-auto text-slate-300" />
+                            <h3 className="text-sm font-black text-slate-800">لا توجد رحلات عربات مسجلة مطابقة للفلتر</h3>
+                            <p className="text-xs text-slate-500">ابدأ بتسجيل أول عربة متحركة من المصنع لتتبع وصولها وتفريغها والمبالغ المستلمة للسائق</p>
+                            <Button onClick={openNewTripModal} variant="primary" size="sm" className="mx-auto text-xs mt-1">
+                                <Plus size={14} /><span>تسجيل تحرك عربة جديدة</span>
+                            </Button>
+                        </Card>
+                    ) : (
+                        filteredTrips.map(trip => {
                             const statusMeta = TRUCK_STATUS_META[trip.status] || TRUCK_STATUS_META.IN_TRANSIT
                             const fin = trip.financials
                             const destLabel = trip.destinationBranch?.name || trip.destinationName || 'غير محدد'
                             const isBusy = busyTripId === trip.id
 
                             return (
-                                <Card
-                                    key={trip.id}
-                                    className="p-4 sm:p-5 bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl shadow-xs transition-all space-y-4"
-                                >
-                                    {/* Top Row: Truck Identity + Status + Quick Actions */}
-                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                                        <div className="flex flex-wrap items-center gap-2.5">
-                                            <span className="font-mono font-black text-sm bg-slate-900 text-white px-2.5 py-1 rounded-lg">
-                                                رحلة #{trip.tripNumber}
+                                <Card key={trip.id} noPadding className="p-3 bg-white border border-slate-200 hover:border-indigo-300 rounded-xl shadow-2xs space-y-2.5">
+                                    {/* Top Row */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="font-mono font-black text-xs bg-slate-900 text-white px-2 py-0.5 rounded-md">رحلة #{trip.tripNumber}</span>
+                                            <span className="font-mono font-black text-xs bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                                <Truck size={13} className="text-amber-700" /><span>{trip.plateNumber}</span>
                                             </span>
-                                            <span className="font-mono font-black text-sm bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
-                                                <Truck size={15} className="text-amber-700" />
-                                                <span>{trip.plateNumber}</span>
-                                            </span>
-                                            {trip.truckType && (
-                                                <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-lg">
-                                                    {trip.truckType}
-                                                </span>
-                                            )}
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-black border flex items-center gap-1.5 ${statusMeta.badgeClass}`}>
-                                                <span className={`w-2 h-2 rounded-full ${statusMeta.dotClass}`} />
-                                                <span>{statusMeta.label}</span>
+                                            {trip.truckType && <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">{trip.truckType}</span>}
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 ${statusMeta.badgeClass}`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} /><span>{statusMeta.label}</span>
                                             </span>
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
-                                            <span className="flex items-center gap-1 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
-                                                <User size={13} className="text-indigo-600" />
-                                                <span>السائق: <strong className="text-slate-900">{trip.driverName}</strong></span>
+                                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                                            <span className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">
+                                                <User size={12} className="text-indigo-600" /><span>{trip.driverName}</span>
                                             </span>
                                             {trip.driverPhone && (
-                                                <a
-                                                    href={`tel:${trip.driverPhone}`}
-                                                    dir="ltr"
-                                                    className="flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg font-mono hover:bg-emerald-100"
-                                                >
-                                                    <Phone size={12} />
-                                                    <span>{trip.driverPhone}</span>
+                                                <a href={`tel:${trip.driverPhone}`} dir="ltr" className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md font-mono hover:bg-emerald-100">
+                                                    <Phone size={11} /><span>{trip.driverPhone}</span>
                                                 </a>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Middle Row: Route + Cargo + 3-Step Timeline */}
-                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-                                        {/* Route & Cargo (5 cols) */}
-                                        <div className="lg:col-span-5 bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2">
-                                            <div className="flex items-center gap-2 text-xs font-black text-slate-800 flex-wrap">
-                                                <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                                                    {trip.origin}
+                                    {/* Middle Row: Route + 3-Step Timeline */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+                                        <div className="lg:col-span-5 bg-slate-50 border border-slate-200/80 rounded-lg p-2 space-y-1">
+                                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 flex-wrap">
+                                                <span className="bg-white border border-slate-200 px-1.5 py-0.2 rounded">{trip.origin}</span>
+                                                <ArrowLeft size={12} className="text-indigo-600 shrink-0" />
+                                                <span className="bg-indigo-50 text-indigo-900 border border-indigo-200 px-1.5 py-0.2 rounded inline-flex items-center gap-0.5">
+                                                    <MapPin size={10} /><span>{destLabel}</span>
                                                 </span>
-                                                <ArrowLeft size={14} className="text-indigo-600 shrink-0" />
-                                                <span className="bg-indigo-50 text-indigo-900 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                                                    <MapPin size={12} />
-                                                    <span>{destLabel}</span>
-                                                </span>
-                                                {trip.weightTons > 0 && (
-                                                    <span className="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-md font-mono text-[11px]">
-                                                        {trip.weightTons} طن
-                                                    </span>
-                                                )}
-                                                {(trip as any).costPerTonSDG > 0 && (
-                                                    <span className="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md font-mono text-[11px]">
-                                                        تكلفة الطن: {Number((trip as any).costPerTonSDG).toLocaleString()} ج.س
-                                                    </span>
-                                                )}
+                                                {trip.weightTons > 0 && <span className="bg-slate-200 text-slate-800 px-1.5 py-0.2 rounded font-mono text-[10.5px]">{trip.weightTons} طن</span>}
+                                                {(trip as any).costPerTonSDG > 0 && <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded font-mono text-[10.5px]">الطن: {Number((trip as any).costPerTonSDG).toLocaleString()}</span>}
                                                 {(trip as any).goodsReceipts?.length > 0 && (
-                                                    <Link
-                                                        href="/goods-receipts"
-                                                        className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-md text-[11px] hover:bg-emerald-200"
-                                                    >
-                                                        وارد مستلم #{(trip as any).goodsReceipts[0].receiptNumber}
+                                                    <Link href="/goods-receipts" className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-1.5 py-0.2 rounded text-[10.5px] hover:bg-emerald-200">
+                                                        وارد #{(trip as any).goodsReceipts[0].receiptNumber}
                                                     </Link>
                                                 )}
                                             </div>
-                                            {trip.cargoDetails ? (
-                                                <p className="text-xs font-bold text-slate-700 leading-relaxed">
-                                                    الحمولة: {trip.cargoDetails}
-                                                </p>
-                                            ) : (
-                                                <p className="text-[11px] text-slate-400 font-bold">لم يتم تدوين تفاصيل الحمولة</p>
-                                            )}
-                                            {trip.notes && (
-                                                <p className="text-[11px] text-slate-500 font-medium border-t border-slate-200/70 pt-1.5">
-                                                    {trip.notes}
-                                                </p>
-                                            )}
+                                            {trip.cargoDetails && <p className="text-[11px] font-semibold text-slate-700 truncate">الحمولة: {trip.cargoDetails}</p>}
                                         </div>
 
-                                        {/* 3-Station Timeline (7 cols) */}
-                                        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                            {/* 1. Departed from Factory */}
-                                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-col justify-between">
-                                                <div className="flex items-center justify-between text-[11px] font-black text-emerald-900">
-                                                    <span>1. التحرك من المصنع</span>
-                                                    <Calendar size={13} className="text-emerald-600" />
-                                                </div>
-                                                <div className="font-mono font-black text-xs text-emerald-950 mt-2">
-                                                    {formatDateTimeAr(trip.departedAt)}
-                                                </div>
+                                        <div className="lg:col-span-7 grid grid-cols-3 gap-2">
+                                            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-2.5 py-1.5 flex flex-col justify-between">
+                                                <span className="text-[10px] font-bold text-emerald-900">1. التحرك من المصنع</span>
+                                                <div className="font-mono font-bold text-[11px] text-emerald-950 mt-0.5">{formatDateTimeAr(trip.departedAt)}</div>
                                             </div>
 
-                                            {/* 2. Arrived */}
-                                            <div className={`rounded-xl border p-3 flex flex-col justify-between ${
-                                                trip.arrivedAt
-                                                    ? 'border-blue-200 bg-blue-50/70'
-                                                    : 'border-dashed border-slate-300 bg-slate-50/70'
-                                            }`}>
-                                                <div className="flex items-center justify-between text-[11px] font-black text-blue-900">
-                                                    <span>2. تاريخ الوصول</span>
-                                                    <Clock size={13} className="text-blue-600" />
-                                                </div>
+                                            <div className={`rounded-lg border px-2.5 py-1.5 flex flex-col justify-between ${trip.arrivedAt ? 'border-blue-200 bg-blue-50/70' : 'border-dashed border-slate-300 bg-slate-50/70'}`}>
+                                                <span className="text-[10px] font-bold text-blue-900">2. الوصول</span>
                                                 {trip.arrivedAt ? (
-                                                    <div className="font-mono font-black text-xs text-blue-950 mt-2">
-                                                        {formatDateTimeAr(trip.arrivedAt)}
-                                                    </div>
+                                                    <div className="font-mono font-bold text-[11px] text-blue-950 mt-0.5">{formatDateTimeAr(trip.arrivedAt)}</div>
                                                 ) : (
-                                                    <button
-                                                        type="button"
-                                                        disabled={isBusy}
-                                                        onClick={() => handleQuickAction(trip, 'MARK_ARRIVED')}
-                                                        className="mt-2 w-full py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black transition-colors disabled:opacity-50"
-                                                    >
-                                                        تسجيل الوصول الآن
+                                                    <button type="button" disabled={isBusy} onClick={() => handleQuickAction(trip, 'MARK_ARRIVED')} className="mt-0.5 w-full py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10.5px] font-bold disabled:opacity-50">
+                                                        تسجيل الوصول
                                                     </button>
                                                 )}
                                             </div>
 
-                                            {/* 3. Unloaded */}
-                                            <div className={`rounded-xl border p-3 flex flex-col justify-between ${
-                                                trip.unloadedAt
-                                                    ? 'border-indigo-200 bg-indigo-50/70'
-                                                    : 'border-dashed border-slate-300 bg-slate-50/70'
-                                            }`}>
-                                                <div className="flex items-center justify-between text-[11px] font-black text-indigo-900">
-                                                    <span>3. تاريخ التفريغ</span>
-                                                    <PackageCheck size={13} className="text-indigo-600" />
-                                                </div>
+                                            <div className={`rounded-lg border px-2.5 py-1.5 flex flex-col justify-between ${trip.unloadedAt ? 'border-indigo-200 bg-indigo-50/70' : 'border-dashed border-slate-300 bg-slate-50/70'}`}>
+                                                <span className="text-[10px] font-bold text-indigo-900">3. التفريغ</span>
                                                 {trip.unloadedAt ? (
-                                                    <div className="font-mono font-black text-xs text-indigo-950 mt-2">
-                                                        {formatDateTimeAr(trip.unloadedAt)}
-                                                    </div>
+                                                    <div className="font-mono font-bold text-[11px] text-indigo-950 mt-0.5">{formatDateTimeAr(trip.unloadedAt)}</div>
                                                 ) : (
-                                                    <button
-                                                        type="button"
-                                                        disabled={isBusy}
-                                                        onClick={() => handleQuickAction(trip, 'MARK_UNLOADED')}
-                                                        className="mt-2 w-full py-1.5 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black transition-colors disabled:opacity-50"
-                                                    >
-                                                        تسجيل التفريغ الآن
+                                                    <button type="button" disabled={isBusy} onClick={() => handleQuickAction(trip, 'MARK_UNLOADED')} className="mt-0.5 w-full py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10.5px] font-bold disabled:opacity-50">
+                                                        تسجيل التفريغ
                                                     </button>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Bottom Row: Driver Financial Breakdown + Action Controls */}
-                                    <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
-                                            <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                                                <span className="text-[10px] font-bold text-slate-500 block">النولون (تكلفة الترحيل)</span>
-                                                <span className="font-mono font-black text-slate-900">
-                                                    {fin.agreedFreightSDG.toLocaleString()} ج.س
-                                                </span>
-                                            </div>
-                                            <div className="bg-white border border-blue-200 rounded-lg px-2.5 py-1.5">
-                                                <span className="text-[10px] font-bold text-blue-700 block">المخصوم من التكلفة (عدا النثرية)</span>
-                                                <span className="font-mono font-black text-blue-900">
-                                                    {(fin.deductedFromFreightSDG ?? fin.paidFreightSDG).toLocaleString()} ج.س
-                                                </span>
-                                            </div>
-                                            <div className={`border rounded-lg px-2.5 py-1.5 ${
-                                                fin.remainingFreightSDG > 0
-                                                    ? 'bg-rose-50 border-rose-300'
-                                                    : 'bg-emerald-50 border-emerald-200'
-                                            }`}>
-                                                <span className={`text-[10px] font-bold block ${fin.remainingFreightSDG > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                                                    المتبقي من الترحيل
-                                                </span>
-                                                <span className={`font-mono font-black ${fin.remainingFreightSDG > 0 ? 'text-rose-700' : 'text-emerald-800'}`}>
-                                                    {fin.remainingFreightSDG > 0 ? `${fin.remainingFreightSDG.toLocaleString()} ج.س` : '0 (خالص)'}
-                                                </span>
-                                            </div>
-                                            <div className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1.5">
-                                                <span className="text-[10px] font-bold text-emerald-700 block">إجمالي ما استلمه السائق ({fin.paymentsCount})</span>
-                                                <span className="font-mono font-black text-emerald-900">
-                                                    {fin.totalPaidToDriverSDG.toLocaleString()} ج.س
-                                                </span>
-                                            </div>
-
-                                            {/* Category Mini Chips (Weighbridge, Fuel, Tolls, Unloading, etc.) */}
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                {fin.weighbridgeSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-900 border border-purple-200 font-mono">
-                                                        ميزان: {fin.weighbridgeSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {fin.fuelSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 font-mono">
-                                                        وقود: {fin.fuelSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {fin.tollsSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-100 text-cyan-900 border border-cyan-200 font-mono">
-                                                        عبور: {fin.tollsSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {fin.unloadingSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-900 border border-teal-200 font-mono">
-                                                        تفريغ: {fin.unloadingSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {(fin.entryPermitSDG ?? fin.maintenanceSDG) > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-900 border border-rose-200 font-mono">
-                                                        إذن الدخول: {(fin.entryPermitSDG ?? fin.maintenanceSDG).toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {fin.allowanceSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-200 font-mono">
-                                                        نثرية (خارج التكلفة): {fin.allowanceSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                                {fin.otherSDG > 0 && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-200 text-slate-800 font-mono">
-                                                        أخرى: {fin.otherSDG.toLocaleString()}
-                                                    </span>
-                                                )}
-                                            </div>
+                                    {/* Bottom Row: Financials + Actions */}
+                                    <div className="bg-slate-50/90 border border-slate-200 rounded-lg px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                            <span className="bg-white border border-slate-200 rounded px-2 py-0.5 font-mono font-bold">النولون: {fin.agreedFreightSDG.toLocaleString()}</span>
+                                            <span className="bg-white border border-blue-200 rounded px-2 py-0.5 font-mono font-bold text-blue-900">مخصوم: {(fin.deductedFromFreightSDG ?? fin.paidFreightSDG).toLocaleString()}</span>
+                                            <span className={`border rounded px-2 py-0.5 font-mono font-bold ${fin.remainingFreightSDG > 0 ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                                                متبقي: {fin.remainingFreightSDG > 0 ? fin.remainingFreightSDG.toLocaleString() : '0 (خالص)'}
+                                            </span>
+                                            <span className="bg-white border border-emerald-300 rounded px-2 py-0.5 font-mono font-bold text-emerald-900">استلم: {fin.totalPaidToDriverSDG.toLocaleString()} ({fin.paymentsCount})</span>
+                                            {fin.weighbridgeSDG > 0 && <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 font-mono text-[10px] font-bold">ميزان: {fin.weighbridgeSDG.toLocaleString()}</span>}
+                                            {fin.fuelSDG > 0 && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">وقود: {fin.fuelSDG.toLocaleString()}</span>}
+                                            {fin.allowanceSDG > 0 && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-mono text-[10px] font-bold">نثرية: {fin.allowanceSDG.toLocaleString()}</span>}
                                         </div>
 
-                                        {/* Action Buttons */}
-                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                            <Link
-                                                href={`/goods-receipts?truckTripId=${trip.id}`}
-                                                className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs transition-colors"
-                                                title="إنشاء فاتورة وارد مستلم من هذه العربة وحساب التكلفة الحقيقية للطن"
-                                            >
-                                                <PackageCheck size={14} />
-                                                <span>{(trip as any).goodsReceipts?.length > 0 ? 'وارد إضافي' : 'إنشاء وارد مستلم'}</span>
+                                        <div className="flex flex-wrap items-center gap-1 shrink-0">
+                                            <Link href={`/goods-receipts?truckTripId=${trip.id}`} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
+                                                <PackageCheck size={12} /><span>{(trip as any).goodsReceipts?.length > 0 ? 'وارد إضافي' : 'وارد مستلم'}</span>
                                             </Link>
-                                            <button
-                                                type="button"
-                                                onClick={() => openPaymentModal(trip, fin.remainingFreightSDG > 0 ? 'FREIGHT' : 'FUEL')}
-                                                className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs transition-colors"
-                                            >
-                                                <Wallet size={14} />
-                                                <span>صرف دفعة للسائق</span>
+                                            <button type="button" onClick={() => openPaymentModal(trip, fin.remainingFreightSDG > 0 ? 'FREIGHT' : 'FUEL')} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
+                                                <Wallet size={12} /><span>صرف دفعة</span>
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setStatementTrip(trip)}
-                                                className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-black flex items-center gap-1.5 transition-colors"
-                                            >
-                                                <FileText size={14} />
-                                                <span>كشف العربة والطباعة</span>
+                                            <button type="button" onClick={() => setStatementTrip(trip)} className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
+                                                <FileText size={12} /><span>كشف</span>
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => openEditTripModal(trip)}
-                                                title="تعديل بيانات وتواريخ الرحلة"
-                                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-xl border border-slate-200 bg-white transition-colors"
-                                            >
-                                                <Edit size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteTrip(trip)}
-                                                disabled={isBusy}
-                                                title="حذف الرحلة"
-                                                className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl border border-slate-200 bg-white transition-colors"
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
+                                            <button type="button" onClick={() => openEditTripModal(trip)} title="تعديل" className="p-1 text-blue-600 hover:bg-blue-50 rounded-lg border border-slate-200 bg-white"><Edit size={13} /></button>
+                                            <button type="button" onClick={() => handleDeleteTrip(trip)} disabled={isBusy} title="حذف" className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg border border-slate-200 bg-white"><Trash2 size={13} /></button>
                                         </div>
                                     </div>
                                 </Card>
                             )
-                        })}
-                    </div>
-                )}
+                        })
+                    )}
+                </div>
             </div>
 
             {/* 1. ADD / EDIT TRUCK TRIP MODAL */}
@@ -1713,6 +1491,6 @@ export default function LogisticsPage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

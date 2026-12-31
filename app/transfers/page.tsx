@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -324,274 +324,197 @@ export default function StockTransfersPage() {
     }, [transfers, searchQuery])
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16 print:bg-white print:pb-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 flex items-center gap-2.5">
-                            <ArrowLeftRight className="text-indigo-600" size={32} />
-                            التحويل الداخلي بين المخازن
-                        </h1>
-                        <p className="text-slate-500 font-medium text-sm mt-1">
-                            نقل البضاعة بين فروع ومخازن منشأتك مع ضبط الأرصدة وقيد أجرة السائق آلياً وطباعة إذن التحويل.
-                        </p>
+        <WorkspaceShell printable>
+            <div className="flex-1 min-h-0 flex flex-col gap-2 print:hidden">
+                {/* Compact Header Bar */}
+                <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                            <ArrowLeftRight size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                                التحويل الداخلي بين المخازن
+                            </h1>
+                            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                                نقل البضاعة بين الفروع والمستودعات مع ضبط الأرصدة وقيد أجرة السائق آلياً وطباعة إذن التحويل
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <Link href="/goods-receipts">
-                            <Button variant="outline" className="text-xs font-black border-slate-300 text-slate-700 bg-white flex items-center gap-1.5">
-                                <ClipboardCheck size={15} className="text-emerald-600" />
+                            <Button variant="outline" className="h-8 px-2.5 text-xs font-bold border-slate-300 text-slate-700 bg-white flex items-center gap-1">
+                                <ClipboardCheck size={13} className="text-emerald-600" />
                                 <span>الوارد المستلم</span>
                             </Button>
                         </Link>
                         <Button
                             onClick={openNewModal}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md"
+                            className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs"
                         >
-                            <Plus size={17} />
-                            <span>إذن تحويل مخزني جديد</span>
+                            <Plus size={14} />
+                            <span>إذن تحويل مخزني</span>
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                    <Card className="p-4 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-slate-500">إجمالي أذونات التحويل</span>
-                            <ArrowLeftRight size={18} className="text-indigo-600" />
+                {/* Compact 5-Card KPI Strip */}
+                <section className="shrink-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
+                    <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10.5px] font-bold text-slate-500 block">أذونات التحويل</span>
+                            <div className="text-base font-black font-mono text-slate-900">{(summary.totalTransfers || 0).toLocaleString()}</div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-slate-900">
-                            {(summary.totalTransfers || 0).toLocaleString()}
-                        </div>
-                    </Card>
+                        <ArrowLeftRight size={15} className="text-indigo-600 shrink-0" />
+                    </div>
 
-                    <Card className="p-4 bg-white border border-amber-200 bg-amber-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-amber-800">قيد الطريق (بانتظار الاستلام)</span>
-                            <Clock size={18} className="text-amber-600" />
+                    <div className="bg-amber-50/40 px-3 py-2 rounded-xl border border-amber-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10.5px] font-bold text-amber-800 block">قيد الطريق</span>
+                            <div className="text-base font-black font-mono text-amber-900">{(summary.inTransitCount || 0).toLocaleString()}</div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-amber-900">
-                            {(summary.inTransitCount || 0).toLocaleString()}
-                        </div>
-                    </Card>
+                        <Clock size={15} className="text-amber-600 shrink-0" />
+                    </div>
 
-                    <Card className="p-4 bg-white border border-emerald-200 bg-emerald-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-emerald-800">تحويلات مكتملة بالمخازن</span>
-                            <CheckCircle2 size={18} className="text-emerald-600" />
+                    <div className="bg-emerald-50/40 px-3 py-2 rounded-xl border border-emerald-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10.5px] font-bold text-emerald-800 block">مكتمل ومستلم</span>
+                            <div className="text-base font-black font-mono text-emerald-800">{(summary.completedCount || 0).toLocaleString()}</div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-800">
-                            {(summary.completedCount || 0).toLocaleString()}
-                        </div>
-                    </Card>
+                        <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                    </div>
 
-                    <Card className="p-4 bg-white border border-blue-200 bg-blue-50/30 rounded-2xl">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-blue-800">إجمالي القطع المنقولة</span>
-                            <Truck size={18} className="text-blue-600" />
+                    <div className="bg-blue-50/40 px-3 py-2 rounded-xl border border-blue-200 shadow-2xs flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10.5px] font-bold text-blue-800 block">القطع المنقولة</span>
+                            <div className="text-base font-black font-mono text-blue-800">{(summary.totalUnitsMoved || 0).toLocaleString()}</div>
                         </div>
-                        <div className="text-2xl font-black font-mono text-blue-800">
-                            {(summary.totalUnitsMoved || 0).toLocaleString()}
-                        </div>
-                    </Card>
+                        <Truck size={15} className="text-blue-600 shrink-0" />
+                    </div>
 
-                    <Card className="p-4 bg-white border border-indigo-200 bg-indigo-50/30 rounded-2xl col-span-2 md:col-span-1">
-                        <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-bold text-indigo-900">أجور الترحيل والعتالة</span>
-                            <Banknote size={18} className="text-indigo-600" />
+                    <div className="bg-indigo-50/40 px-3 py-2 rounded-xl border border-indigo-200 shadow-2xs flex items-center justify-between gap-2 col-span-2 md:col-span-1">
+                        <div className="min-w-0">
+                            <span className="text-[10.5px] font-bold text-indigo-900 block">أجور الترحيل</span>
+                            <div className="text-base font-black font-mono text-indigo-900 truncate">
+                                {(summary.totalTransportCostSDG || 0).toLocaleString()} <span className="text-[10px] font-sans text-indigo-600">ج.س</span>
+                            </div>
                         </div>
-                        <div className="text-xl font-black font-mono text-indigo-900">
-                            {(summary.totalTransportCostSDG || 0).toLocaleString()}{' '}
-                            <span className="text-[11px] font-sans text-indigo-600">ج.س</span>
-                        </div>
-                    </Card>
-                </div>
+                        <Banknote size={15} className="text-indigo-600 shrink-0" />
+                    </div>
+                </section>
 
-                {/* Filters Bar */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+                {/* Compact Filter Bar */}
+                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
                     <div className="relative flex-1 min-w-[200px]">
-                        <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="بحث برقم التحويل، اسم المخزن، الصنف، رقم العربة أو السائق..."
-                            className="w-full pr-9 pl-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none focus:border-indigo-500"
+                            placeholder="بحث برقم التحويل، المخزن، الصنف، العربة أو السائق..."
+                            className="w-full h-7 pr-7 pl-2 text-xs font-bold border border-slate-200 rounded-lg bg-slate-50 focus:bg-white outline-none focus:border-indigo-500"
                         />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         <select
                             value={branchFilter}
-                            onChange={(e) => {
-                                setBranchFilter(e.target.value)
-                                loadAll(e.target.value, statusFilter)
-                            }}
-                            className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
+                            onChange={(e) => { setBranchFilter(e.target.value); loadAll(e.target.value, statusFilter) }}
+                            className="h-7 px-2 text-[11px] font-bold border border-slate-200 rounded-lg bg-slate-50 outline-none"
                         >
                             <option value="ALL">كل المخازن</option>
-                            {branches.map(b => (
-                                <option key={b.id} value={b.id}>{b.name}</option>
-                            ))}
+                            {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                         </select>
 
                         <select
                             value={statusFilter}
-                            onChange={(e) => {
-                                setStatusFilter(e.target.value)
-                                loadAll(branchFilter, e.target.value)
-                            }}
-                            className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
+                            onChange={(e) => { setStatusFilter(e.target.value); loadAll(branchFilter, e.target.value) }}
+                            className="h-7 px-2 text-[11px] font-bold border border-slate-200 rounded-lg bg-slate-50 outline-none"
                         >
                             <option value="ALL">كل الحالات</option>
-                            <option value="IN_TRANSIT">قيد الطريق (بانتظار الاستلام)</option>
+                            <option value="IN_TRANSIT">قيد الطريق</option>
                             <option value="COMPLETED">مكتمل ومستلم</option>
                         </select>
 
-                        <button
-                            type="button"
-                            onClick={() => loadAll(branchFilter, statusFilter)}
-                            className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
-                            title="تحديث"
-                        >
-                            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                        <button type="button" onClick={() => loadAll(branchFilter, statusFilter)} className="h-7 w-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center" title="تحديث">
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                         </button>
                     </div>
-                </div>
+                </section>
 
-                {/* Transfers Table */}
-                <Card className="bg-white border border-slate-200 rounded-2xl overflow-hidden p-0 shadow-xs">
+                {/* Bounded Scrollable Transfers Table */}
+                <Card noPadding className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs flex flex-col">
                     {loading ? (
-                        <div className="py-20 text-center text-slate-400 font-bold flex flex-col items-center gap-3">
-                            <Loader2 className="animate-spin text-indigo-600" size={40} />
+                        <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
+                            <Loader2 className="animate-spin text-indigo-600" size={28} />
                             <span>جاري تحميل سجل التحويلات المخزنية...</span>
                         </div>
                     ) : filteredTransfers.length === 0 ? (
-                        <div className="py-16 text-center text-slate-400 font-bold space-y-2">
-                            <ArrowLeftRight size={48} className="mx-auto text-slate-300" />
+                        <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-400 font-bold gap-2 text-xs">
+                            <ArrowLeftRight size={36} className="text-slate-300" />
                             <p>لا توجد عمليات تحويل بين المخازن مسجلة حتى الآن.</p>
-                            <Button onClick={openNewModal} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black mt-2">
-                                + إنشاء أول إذن تحويل مخزني
-                            </Button>
+                            <Button onClick={openNewModal} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold h-8 mt-1">+ إنشاء أول إذن تحويل</Button>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                             <table className="w-full text-right text-xs border-collapse">
-                                <thead>
-                                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-black">
-                                        <th className="p-3.5">رقم الإذن</th>
-                                        <th className="p-3.5">التاريخ</th>
-                                        <th className="p-3.5">مسار التحويل (من ⬅️ إلى)</th>
-                                        <th className="p-3.5">الأصناف المحوّلة</th>
-                                        <th className="p-3.5">النقل / السائق</th>
-                                        <th className="p-3.5 text-center">الحالة</th>
-                                        <th className="p-3.5 text-center">إجراءات</th>
+                                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 border-b border-slate-200 text-[11px] font-black">
+                                    <tr>
+                                        <th className="py-2 px-2.5">رقم الإذن</th>
+                                        <th className="py-2 px-2.5">التاريخ</th>
+                                        <th className="py-2 px-2.5">مسار التحويل</th>
+                                        <th className="py-2 px-2.5">الأصناف المحوّلة</th>
+                                        <th className="py-2 px-2.5">النقل / الأجرة</th>
+                                        <th className="py-2 px-2.5 text-center">الحالة</th>
+                                        <th className="py-2 px-2.5 text-center">إجراء</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
                                     {filteredTransfers.map(tr => (
                                         <tr key={tr.id} className="hover:bg-slate-50/80">
-                                            <td className="p-3.5 font-mono font-black text-indigo-800">TR-#{tr.transferNumber}</td>
-                                            <td className="p-3.5 font-mono text-slate-600 whitespace-nowrap">
-                                                {new Date(tr.transferDate).toLocaleDateString('ar-SD')}
-                                            </td>
-                                            <td className="p-3.5">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className="bg-amber-50 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-lg text-[11px] font-black">
-                                                        {tr.fromBranch?.name}
-                                                    </span>
-                                                    <ArrowLeft size={14} className="text-indigo-600 shrink-0" />
-                                                    <span className="bg-emerald-50 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-lg text-[11px] font-black">
-                                                        {tr.toBranch?.name}
-                                                    </span>
+                                            <td className="py-2 px-2.5 font-mono font-black text-indigo-800 whitespace-nowrap">TR-#{tr.transferNumber}</td>
+                                            <td className="py-2 px-2.5 font-mono text-slate-600 whitespace-nowrap">{new Date(tr.transferDate).toLocaleDateString('ar-SD')}</td>
+                                            <td className="py-2 px-2.5 whitespace-nowrap">
+                                                <div className="flex items-center gap-1">
+                                                    <span className="bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[10.5px]">{tr.fromBranch?.name}</span>
+                                                    <ArrowLeft size={12} className="text-indigo-600 shrink-0" />
+                                                    <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-1.5 py-0.5 rounded text-[10.5px]">{tr.toBranch?.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="p-3.5">
-                                                <div className="flex flex-col gap-1 max-w-[260px]">
+                                            <td className="py-2 px-2.5">
+                                                <div className="flex flex-col gap-0.5 max-w-[220px]">
                                                     {(tr.items || []).map((it: any) => (
-                                                        <span key={it.id} className="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-[11px]">
+                                                        <span key={it.id} className="bg-slate-50 border border-slate-200 rounded px-1.5 py-0.2 text-[10.5px] truncate">
                                                             <strong className="font-mono text-indigo-700">{it.quantity}</strong> × {it.productName}
                                                         </span>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="p-3.5 text-slate-600 space-y-1">
-                                                {tr.vehicleNumber && (
-                                                    <div className="font-mono text-[11px] flex items-center gap-1">
-                                                        <Truck size={12} className="text-blue-600" />
-                                                        <span>{tr.vehicleNumber}</span>
-                                                    </div>
-                                                )}
-                                                {tr.driverName && <div className="text-[10px]">السائق: {tr.driverName}</div>}
+                                            <td className="py-2 px-2.5 text-slate-600 text-[10.5px]">
+                                                {tr.vehicleNumber && <div className="font-mono flex items-center gap-1"><Truck size={11} className="text-blue-600" /><span>{tr.vehicleNumber}</span></div>}
                                                 {Number(tr.transportCost || 0) > 0 && (
-                                                    <div className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[10px] font-black font-mono">
-                                                        <span>{Number(tr.transportCost).toLocaleString()} ج.س</span>
-                                                        <span className="font-sans text-[9px] text-blue-700">
-                                                            ({tr.paymentMethod === 'BANK' ? `بنكك${tr.bankRef ? ` #${tr.bankRef}` : ''}` : 'كاش'})
-                                                        </span>
-                                                        {tr.expenseId && (
-                                                            <span className="font-sans text-[9px] bg-blue-100 text-blue-800 px-1 rounded">
-                                                                عتالة وترحيل
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                )}
-                                                {!tr.vehicleNumber && !tr.driverName && !(Number(tr.transportCost || 0) > 0) && (
-                                                    <span className="text-slate-400">-</span>
+                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-blue-50 border border-blue-200 text-blue-900 font-mono text-[10px]">
+                                                        {Number(tr.transportCost).toLocaleString()} ج.س ({tr.paymentMethod === 'BANK' ? 'بنك' : 'كاش'})
+                                                    </span>
                                                 )}
                                             </td>
-                                            <td className="p-3.5 text-center">
+                                            <td className="py-2 px-2.5 text-center whitespace-nowrap">
                                                 {tr.status === 'COMPLETED' ? (
-                                                    <div className="flex flex-col items-center gap-0.5">
-                                                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-black">
-                                                            مكتمل ومستلم
-                                                        </span>
-                                                        {tr.receivedBy && (
-                                                            <span className="text-[10px] text-slate-500">{tr.receivedBy}</span>
-                                                        )}
-                                                    </div>
+                                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10.5px]">مكتمل</span>
                                                 ) : (
                                                     <div className="flex flex-col items-center gap-1">
-                                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
-                                                            قيد الطريق
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleConfirmReceive(tr)}
-                                                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-2xs"
-                                                        >
-                                                            تأكيد الاستلام بالمخزن
+                                                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10.5px]">قيد الطريق</span>
+                                                        <button type="button" onClick={() => handleConfirmReceive(tr)} className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold">
+                                                            تأكيد الاستلام
                                                         </button>
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="p-3.5 text-center">
-                                                <div className="flex items-center justify-center gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setPrintTransfer(tr)
-                                                            setTimeout(() => window.print(), 250)
-                                                        }}
-                                                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                                        title="طباعة إذن التحويل"
-                                                    >
-                                                        <Printer size={15} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteTransfer(tr)}
-                                                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
-                                                        title="إلغاء التحويل واستعادة الأرصدة"
-                                                    >
-                                                        <Trash2 size={15} />
-                                                    </button>
+                                            <td className="py-2 px-2.5 text-center whitespace-nowrap">
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <button type="button" onClick={() => { setPrintTransfer(tr); setTimeout(() => window.print(), 250) }} className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700" title="طباعة"><Printer size={13} /></button>
+                                                    <button type="button" onClick={() => handleDeleteTransfer(tr)} className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600" title="إلغاء"><Trash2 size={13} /></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1016,6 +939,6 @@ export default function StockTransfersPage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }
