@@ -590,23 +590,23 @@ export default function Reports() {
                                 </div>
                             </>
                         ) : (
-                            /* TAB 2: Interactive Recharts Visual Analytics */
-                            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar p-2.5 sm:p-3 space-y-2.5">
-                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+                            /* TAB 2: Interactive Recharts Visual Analytics — 5 Charts Fit Single Screen */
+                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2 flex flex-col gap-2">
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 flex-1 min-h-[195px]">
                                     {/* Main Cashflow Area Chart */}
-                                    <div className="lg:col-span-2 bg-slate-50/40 rounded-xl p-3 border border-slate-200 flex flex-col h-[270px]">
-                                        <div className="mb-2 flex items-center justify-between">
+                                    <div className="lg:col-span-2 bg-slate-50/40 rounded-xl p-2.5 border border-slate-200 flex flex-col min-h-[195px]">
+                                        <div className="shrink-0 mb-1 flex items-center justify-between">
                                             <h2 className="text-xs font-black text-slate-900">التدفق المالي (آخر 30 يوماً)</h2>
                                             <span className="text-[10.5px] font-bold text-slate-500">المبيعات مقابل المصروفات</span>
                                         </div>
                                         <div className="flex-1 w-full min-h-0" dir="ltr">
                                             <ResponsiveContainer width="100%" height="100%">
-                                                <AreaChart data={data?.cashflowChart || []} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                                                <AreaChart data={data?.cashflowChart || []} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
                                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                                                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#6b7280' }} dy={8} minTickGap={20} />
-                                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#6b7280' }} tickFormatter={(val) => val === 0 ? '0' : `${val / 1000}k`} />
+                                                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#6b7280' }} dy={4} minTickGap={20} />
+                                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#6b7280' }} tickFormatter={(val) => val === 0 ? '0' : `${val / 1000}k`} />
                                                     <RechartsTooltip content={<CustomTooltip />} cursor={{ stroke: '#e5e7eb', strokeWidth: 1 }} />
-                                                    <Legend wrapperStyle={{ paddingTop: '6px', fontSize: '11px' }} iconType="circle" />
+                                                    <Legend wrapperStyle={{ paddingTop: '2px', fontSize: '10.5px' }} iconType="circle" />
                                                     <Area type="monotone" name="المبيعات" dataKey="sales" stroke="#3b82f6" strokeWidth={2} fillOpacity={0.1} fill="#3b82f6" activeDot={{ r: 4, strokeWidth: 0 }} />
                                                     <Area type="monotone" name="المصروفات" dataKey="expenses" stroke="#ef4444" strokeWidth={2} fillOpacity={0.1} fill="#ef4444" activeDot={{ r: 4, strokeWidth: 0 }} />
                                                 </AreaChart>
@@ -615,21 +615,30 @@ export default function Reports() {
                                     </div>
 
                                     {/* Top Selling Products */}
-                                    <div className="bg-slate-50/40 rounded-xl p-3 border border-slate-200 flex flex-col h-[270px]">
-                                        <div className="mb-2 flex items-center justify-between">
+                                    <div className="bg-slate-50/40 rounded-xl p-2.5 border border-slate-200 flex flex-col min-h-[195px]">
+                                        <div className="shrink-0 mb-1 flex items-center justify-between">
                                             <h2 className="text-xs font-black text-slate-900">المنتجات الأكثر مبيعاً</h2>
                                             <span className="text-[10.5px] font-bold text-slate-500">هذا الشهر</span>
                                         </div>
                                         <div className="flex-1 w-full min-h-0" dir="ltr">
                                             {data?.topProducts && data.topProducts.length > 0 ? (
                                                 <ResponsiveContainer width="100%" height="100%">
-                                                    <ComposedChart data={data.topProducts} margin={{ top: 5, right: 0, bottom: 0, left: -20 }} layout="vertical">
+                                                    <ComposedChart data={data.topProducts.slice(0, 5)} margin={{ top: 4, right: 8, bottom: 0, left: 4 }} layout="vertical">
                                                         <CartesianGrid stroke="#f3f4f6" horizontal={true} vertical={false} strokeDasharray="3 3" />
                                                         <XAxis type="number" hide />
-                                                        <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 10.5, fill: '#4b5563' }} width={70} />
+                                                        <YAxis
+                                                            dataKey="name"
+                                                            type="category"
+                                                            axisLine={false}
+                                                            tickLine={false}
+                                                            width={118}
+                                                            interval={0}
+                                                            tick={{ fontSize: 10, fill: '#334155' }}
+                                                            tickFormatter={(val: string) => (val && val.length > 16 ? `${val.slice(0, 15)}…` : val)}
+                                                        />
                                                         <RechartsTooltip content={<CustomTooltip />} cursor={{ fill: '#f9fafb' }} />
-                                                        <Bar dataKey="revenue" name="العائد" barSize={11} fill="#8b5cf6" radius={[0, 4, 4, 0]} />
-                                                        <Line dataKey="quantity" name="الكمية" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3 }} />
+                                                        <Bar dataKey="revenue" name="العائد" barSize={10} fill="#8b5cf6" radius={[0, 4, 4, 0]} />
+                                                        <Line dataKey="quantity" name="الكمية" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={{ r: 2.5 }} />
                                                     </ComposedChart>
                                                 </ResponsiveContainer>
                                             ) : (
@@ -639,21 +648,21 @@ export default function Reports() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 flex-1 min-h-[195px]">
                                     {/* Sales Categories */}
-                                    <div className="bg-slate-50/40 rounded-xl p-3 border border-slate-200 flex flex-col h-[255px]">
-                                        <h2 className="text-xs font-black text-slate-900 mb-1">مبيعات الأقسام</h2>
+                                    <div className="bg-slate-50/40 rounded-xl p-2.5 border border-slate-200 flex flex-col min-h-[195px]">
+                                        <h2 className="shrink-0 text-xs font-black text-slate-900 mb-0.5">مبيعات الأقسام</h2>
                                         <div className="flex-1 w-full min-h-0" dir="ltr">
                                             {data?.salesByCategory && data.salesByCategory.length > 0 ? (
                                                 <ResponsiveContainer width="100%" height="100%">
                                                     <RePieChart>
-                                                        <Pie data={data.salesByCategory} cx="50%" cy="45%" innerRadius={48} outerRadius={68} paddingAngle={2} dataKey="value" stroke="none">
+                                                        <Pie data={data.salesByCategory} cx="50%" cy="44%" innerRadius={34} outerRadius={54} paddingAngle={2} dataKey="value" stroke="none">
                                                             {data.salesByCategory.map((_: any, index: number) => (
                                                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                                                             ))}
                                                         </Pie>
                                                         <RechartsTooltip content={<CustomTooltip />} />
-                                                        <Legend verticalAlign="bottom" height={32} wrapperStyle={{ fontSize: '11px' }} iconType="circle" />
+                                                        <Legend verticalAlign="bottom" height={24} wrapperStyle={{ fontSize: '10px' }} iconType="circle" />
                                                     </RePieChart>
                                                 </ResponsiveContainer>
                                             ) : (
@@ -663,19 +672,19 @@ export default function Reports() {
                                     </div>
 
                                     {/* Expenses By Category */}
-                                    <div className="bg-slate-50/40 rounded-xl p-3 border border-slate-200 flex flex-col h-[255px]">
-                                        <h2 className="text-xs font-black text-slate-900 mb-1">توزيع المصروفات</h2>
+                                    <div className="bg-slate-50/40 rounded-xl p-2.5 border border-slate-200 flex flex-col min-h-[195px]">
+                                        <h2 className="shrink-0 text-xs font-black text-slate-900 mb-0.5">توزيع المصروفات</h2>
                                         <div className="flex-1 w-full min-h-0" dir="ltr">
                                             {data?.expensesByCategory && data.expensesByCategory.length > 0 ? (
                                                 <ResponsiveContainer width="100%" height="100%">
                                                     <RePieChart>
-                                                        <Pie data={data.expensesByCategory} cx="50%" cy="45%" innerRadius={0} outerRadius={68} dataKey="value" stroke="none">
+                                                        <Pie data={data.expensesByCategory} cx="50%" cy="44%" innerRadius={0} outerRadius={54} dataKey="value" stroke="none">
                                                             {data.expensesByCategory.map((_: any, index: number) => (
                                                                 <Cell key={`cell-${index}`} fill={COLORS[(index + 3) % COLORS.length]} />
                                                             ))}
                                                         </Pie>
                                                         <RechartsTooltip content={<CustomTooltip />} />
-                                                        <Legend verticalAlign="bottom" height={32} wrapperStyle={{ fontSize: '11px' }} iconType="circle" />
+                                                        <Legend verticalAlign="bottom" height={24} wrapperStyle={{ fontSize: '10px' }} iconType="circle" />
                                                     </RePieChart>
                                                 </ResponsiveContainer>
                                             ) : (
@@ -685,18 +694,27 @@ export default function Reports() {
                                     </div>
 
                                     {/* Top Customers */}
-                                    <div className="bg-slate-50/40 rounded-xl p-3 border border-slate-200 flex flex-col h-[255px]">
-                                        <h2 className="text-xs font-black text-slate-900 mb-1">أكبر العملاء</h2>
+                                    <div className="bg-slate-50/40 rounded-xl p-2.5 border border-slate-200 flex flex-col min-h-[195px]">
+                                        <h2 className="shrink-0 text-xs font-black text-slate-900 mb-0.5">أكبر العملاء</h2>
                                         <div className="flex-1 w-full min-h-0" dir="ltr">
                                             {data?.topCustomers && data.topCustomers.length > 0 ? (
                                                 <ResponsiveContainer width="100%" height="100%">
-                                                    <BarChart data={data.topCustomers} layout="vertical" margin={{ top: 0, right: 10, left: 10, bottom: 0 }}>
+                                                    <BarChart data={data.topCustomers.slice(0, 5)} layout="vertical" margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
                                                         <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f3f4f6" />
                                                         <XAxis type="number" hide />
-                                                        <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 10.5, fill: '#4b5563' }} width={70} />
+                                                        <YAxis
+                                                            dataKey="name"
+                                                            type="category"
+                                                            axisLine={false}
+                                                            tickLine={false}
+                                                            width={102}
+                                                            interval={0}
+                                                            tick={{ fontSize: 10, fill: '#334155' }}
+                                                            tickFormatter={(val: string) => (val && val.length > 14 ? `${val.slice(0, 13)}…` : val)}
+                                                        />
                                                         <RechartsTooltip content={<CustomTooltip />} cursor={{ fill: '#f9fafb' }} />
-                                                        <Bar dataKey="total" name="المشتريات" fill="#14b8a6" radius={[0, 4, 4, 0]} barSize={12}>
-                                                            {data.topCustomers.map((_: any, index: number) => (
+                                                        <Bar dataKey="total" name="المشتريات" fill="#14b8a6" radius={[0, 4, 4, 0]} barSize={11}>
+                                                            {data.topCustomers.slice(0, 5).map((_: any, index: number) => (
                                                                 <Cell key={`cell-${index}`} fill={COLORS[(index + 1) % COLORS.length]} />
                                                             ))}
                                                         </Bar>
