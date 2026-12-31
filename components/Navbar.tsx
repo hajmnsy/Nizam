@@ -12,7 +12,8 @@ import {
     Plus,
     LogOut,
     ChevronDown,
-    Sparkles
+    Sparkles,
+    Download
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import CommandPalette from './CommandPalette'
@@ -34,6 +35,7 @@ export default function Navbar() {
     })
     const [showNotifications, setShowNotifications] = useState(false)
     const [showAssistant, setShowAssistant] = useState(false)
+    const [canInstallPwa, setCanInstallPwa] = useState(false)
     const notificationsPopupRef = useRef<HTMLDivElement>(null)
 
     const [currentUser, setCurrentUser] = useState<any>(null)
@@ -79,6 +81,31 @@ export default function Navbar() {
         document.addEventListener('mousedown', handleClickOutside)
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        const syncPwaState = () => {
+            setCanInstallPwa(Boolean((window as any).__mizanDeferredInstallPrompt) && !(window as any).__mizanPwaInstalled)
+        }
+        syncPwaState()
+        window.addEventListener('mizan-pwa-ready', syncPwaState)
+        window.addEventListener('mizan-pwa-installed', syncPwaState)
+        return () => {
+            window.removeEventListener('mizan-pwa-ready', syncPwaState)
+            window.removeEventListener('mizan-pwa-installed', syncPwaState)
+        }
+    }, [])
+
+    const handleInstallMizanApp = async () => {
+        const promptEvent = (window as any).__mizanDeferredInstallPrompt
+        if (!promptEvent) return
+        promptEvent.prompt()
+        const choice = await promptEvent.userChoice
+        if (choice?.outcome === 'accepted') {
+            ;(window as any).__mizanDeferredInstallPrompt = null
+            setCanInstallPwa(false)
+        }
+    }
 
     useEffect(() => {
         const handleKey = (e: KeyboardEvent) => {
@@ -637,6 +664,19 @@ export default function Navbar() {
                                 </div>
                             )}
                         </div>
+
+                        {/* Non-blocking Install Mizan App Button (replaces floating overlay) */}
+                        {canInstallPwa && (
+                            <button
+                                type="button"
+                                onClick={handleInstallMizanApp}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors whitespace-nowrap"
+                                title="تثبيت تطبيق ميزان لفتح النظام والعمل بدون إنترنت"
+                            >
+                                <Download size={13} className="shrink-0" />
+                                <span className="hidden xl:inline">تثبيت تطبيق ميزان</span>
+                            </button>
+                        )}
 
                         {/* Quick Logout Button (Desktop header) */}
                         <button

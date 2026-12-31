@@ -1,5 +1,5 @@
-const CACHE_NAME = 'nizam-saas-shell-v2';
-const API_CACHE_NAME = 'nizam-saas-api-v2';
+const CACHE_NAME = 'mizan-erp-shell-v3';
+const API_CACHE_NAME = 'mizan-erp-api-v3';
 
 const STATIC_PRECACHE = [
     '/offline.html',
