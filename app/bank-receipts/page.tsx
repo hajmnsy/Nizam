@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Link from 'next/link'
@@ -90,404 +90,230 @@ export default function BankReceiptsCenter() {
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-12">
-            <Navbar />
-
-            <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6 animate-fade-in">
-                {/* Clean Architectural Verification Console */}
-                <div className="rounded-xl bg-white border border-gray-200 border-t-2 border-t-blue-700 p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="space-y-1">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold">
-                                <ShieldCheck size={13} />
-                                <span>فحص فوري بآخر 5 أرقام + تاريخ اليوم عبر جميع الفروع</span>
-                            </div>
-                            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+        <WorkspaceShell>
+            {/* Compact Header + Instant Verifier Strip */}
+            <section className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-2xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            <ShieldCheck size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
                                 مركز فحص وسجل الإشعارات البنكية
                             </h1>
-                            <p className="text-xs sm:text-sm text-slate-500">
-                                يعتمد النظام تلقائياً آخر 5 أرقام من الإشعار مقترنة بتاريخ اليوم — تكرار نفس الأرقام في يوم مختلف يُسمح به ولا يُعدّ مكرراً
+                            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                                فحص فوري بآخر 5 أرقام + تاريخ اليوم عبر جميع الفروع لمنع التكرار
                             </p>
                         </div>
+                    </div>
 
-                        <Button
-                            onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)}
-                            variant="secondary"
-                            size="sm"
-                            className="self-start"
-                        >
-                            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                            <span>تحديث السجل</span>
+                    <div className="flex flex-wrap items-center gap-1.5 flex-1 max-w-xl justify-end">
+                        <div className="relative flex-1 min-w-[200px]">
+                            <input
+                                type="text"
+                                value={verifyInput}
+                                onChange={(e) => setVerifyInput(e.target.value)}
+                                placeholder="الفاحص الفوري: أدخل آخر 5 أرقام من الإشعار..."
+                                className="w-full h-8 bg-slate-50 focus:bg-white text-slate-900 border border-slate-300 focus:border-blue-600 rounded-lg px-3 text-xs font-mono font-semibold outline-none"
+                            />
+                            {verifying && <RefreshCw size={12} className="animate-spin text-blue-600 absolute left-2.5 top-1/2 -translate-y-1/2" />}
+                        </div>
+                        <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg px-2 h-8">
+                            <Calendar size={12} className="text-blue-700 shrink-0" />
+                            <input type="date" value={verifyDate} onChange={(e) => setVerifyDate(e.target.value)} className="bg-transparent text-slate-900 text-[11px] font-mono font-bold outline-none w-[110px]" />
+                        </div>
+                        <Button onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)} variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                         </Button>
                     </div>
+                </div>
 
-                    {/* Instant Receipt Verifier Input (Last 5 Digits + Date) */}
-                    <div className="bg-gray-50/90 border border-gray-200 rounded-xl p-4 space-y-3">
-                        <label className="text-xs font-semibold text-slate-700 block">
-                            الفاحص الفوري (أدخل آخر 5 أرقام من الإشعار وتاريخ العملية):
-                        </label>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                            <div className="md:col-span-3 relative">
+                {verifyResult && !verifying && verifyResult.validFormat && !verifyResult.isDuplicate && (
+                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs">
+                        <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                        <span className="font-bold">
+                            إشعار صالح ليوم ({verifyResult.receiptDate}) — آخر 5 أرقام: ({verifyResult.normalizedRef})
+                            {verifyResult.usedOnDifferentDay && verifyResult.previousDayReceipt ? ` • ملاحظة: استُخدم في يوم سابق (${verifyResult.previousDayReceipt.receiptDate}) وهو مسموح.` : ' — لم يسبق استخدامه اليوم.'}
+                        </span>
+                    </div>
+                )}
+
+                {verifyResult && !verifying && verifyResult.isDuplicate && verifyResult.existingReceipt && (
+                    <div className="bg-rose-50 border border-rose-300 text-rose-900 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 font-bold text-rose-800">
+                            <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+                            <span>
+                                مكرر اليوم ({verifyResult.existingReceipt.receiptDate}) • #{verifyResult.existingReceipt.normalizedRef} — {verifyResult.existingReceipt.customerName} ({Number(verifyResult.existingReceipt.amount).toLocaleString()} ج.س • {verifyResult.existingReceipt.bankName} • {verifyResult.existingReceipt.branchName})
+                            </span>
+                        </div>
+                        {verifyResult.existingReceipt.saleId && (
+                            <Link href={`/sales/${verifyResult.existingReceipt.saleId}`} className="bg-rose-600 text-white hover:bg-rose-700 font-bold text-[11px] px-2.5 py-1 rounded-md inline-flex items-center gap-1">
+                                <span>فاتورة #{verifyResult.existingReceipt.invoiceNumber || verifyResult.existingReceipt.saleId}</span>
+                                <ExternalLink size={11} />
+                            </Link>
+                        )}
+                    </div>
+                )}
+            </section>
+
+            {/* Compact 3-Card KPI Strip */}
+            <section className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <Card noPadding className="px-3 py-2 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                    <div>
+                        <span className="text-[11px] font-bold text-slate-500 block">إجمالي الإشعارات الموثقة</span>
+                        <div className="text-base font-black text-slate-900 font-mono">{(data?.summary?.totalReceiptsCount || 0).toLocaleString()}</div>
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600"><FileSpreadsheet size={15} /></div>
+                </Card>
+
+                <Card noPadding className="px-3 py-2 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-slate-500 block">إجمالي التحصيلات البنكية</span>
+                        <div className="text-base font-black text-emerald-700 font-mono truncate">
+                            {Math.round(data?.summary?.totalAmountSDG || 0).toLocaleString()} <span className="text-[10px] font-sans text-slate-500">ج.س</span>
+                        </div>
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 shrink-0"><Building2 size={15} /></div>
+                </Card>
+
+                <Card noPadding className="px-3 py-2 bg-rose-50/40 border border-rose-200 rounded-xl flex items-center justify-between gap-2">
+                    <div>
+                        <span className="text-[11px] font-bold text-rose-700 block">محاولات التكرار المحظورة</span>
+                        <div className="text-base font-black text-rose-700 font-mono">{(data?.summary?.blockedDuplicatesCount || 0).toLocaleString()}</div>
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-rose-100 text-rose-600"><ShieldAlert size={15} /></div>
+                </Card>
+            </section>
+
+            {/* Bounded Tabs + Search + Table Container */}
+            <Card noPadding className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                <div className="shrink-0 px-3 py-1.5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-2 bg-slate-50/50">
+                    <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg">
+                        <button onClick={() => setActiveTab('REGISTRY')} className={`px-3 py-1 rounded-md text-xs font-bold ${activeTab === 'REGISTRY' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600'}`}>
+                            سجل الإشعارات ({data?.receipts?.length || 0})
+                        </button>
+                        <button onClick={() => setActiveTab('BLOCKED')} className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1 ${activeTab === 'BLOCKED' ? 'bg-rose-600 text-white' : 'text-slate-600'}`}>
+                            <ShieldAlert size={12} /><span>التكرار المرصود ({data?.attempts?.length || 0})</span>
+                        </button>
+                    </div>
+
+                    {activeTab === 'REGISTRY' && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="relative w-48">
+                                <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                                 <input
                                     type="text"
-                                    value={verifyInput}
-                                    onChange={(e) => setVerifyInput(e.target.value)}
-                                    placeholder="أدخل آخر 5 أرقام (مثال: 48291 أو الصق رقم العملية كاملاً)..."
-                                    className="w-full bg-white text-slate-900 border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 rounded-lg px-4 py-2.5 text-sm md:text-base font-mono font-semibold outline-none transition-all"
-                                />
-                                {verifying && (
-                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 flex items-center gap-1.5">
-                                        <RefreshCw size={13} className="animate-spin" />
-                                        جاري الفحص...
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex items-center gap-2 bg-white border border-gray-300 focus-within:border-blue-600 rounded-lg px-3 py-2">
-                                <Calendar size={15} className="text-blue-700 shrink-0" />
-                                <input
-                                    type="date"
-                                    value={verifyDate}
-                                    onChange={(e) => setVerifyDate(e.target.value)}
-                                    className="w-full bg-transparent text-slate-900 text-sm font-mono font-semibold outline-none"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && loadRegistry(searchQuery, selectedBank, filterDate)}
+                                    placeholder="آخر 5 أرقام أو عميل..."
+                                    className="w-full h-7 pr-7 pl-2 text-xs font-bold border border-slate-200 rounded-lg bg-white outline-none focus:border-indigo-500"
                                 />
                             </div>
-                        </div>
-
-                        {verifyResult && !verifying && verifyResult.validFormat && !verifyResult.isDuplicate && (
-                            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-3.5 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-2.5">
-                                    <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                                    <div>
-                                        <div className="text-xs sm:text-sm font-bold text-emerald-900">
-                                            إشعار صالح ومتاح ليوم ({verifyResult.receiptDate}) — آخر 5 أرقام المعتمدة: ({verifyResult.normalizedRef})
-                                        </div>
-                                        {verifyResult.usedOnDifferentDay && verifyResult.previousDayReceipt ? (
-                                            <div className="text-xs text-amber-800 font-medium mt-0.5">
-                                                ملاحظة: وردت نفس الـ 5 أرقام في تاريخ سابق ({verifyResult.previousDayReceipt.receiptDate} — فاتورة #{verifyResult.previousDayReceipt.invoiceNumber || '-'}) وبما أنه يوم مختلف فالإشعار مسموح.
-                                            </div>
-                                        ) : (
-                                            <div className="text-xs text-emerald-700">
-                                                لم يسبق تسجيل هذه الأرقام في أي فرع خلال هذا اليوم.
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {verifyResult && !verifying && verifyResult.isDuplicate && verifyResult.existingReceipt && (
-                            <div className="bg-rose-50 border border-rose-300 text-rose-900 rounded-lg p-4 space-y-2.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 font-bold text-sm text-rose-800">
-                                        <AlertTriangle size={18} className="text-rose-600 shrink-0" />
-                                        <span>
-                                            إشعار مكرر في نفس اليوم ({verifyResult.existingReceipt.receiptDate}) — آخر 5 أرقام ({verifyResult.existingReceipt.normalizedRef})
-                                        </span>
-                                    </div>
-                                    {verifyResult.existingReceipt.saleId && (
-                                        <Link
-                                            href={`/sales/${verifyResult.existingReceipt.saleId}`}
-                                            className="bg-rose-600 text-white hover:bg-rose-700 font-semibold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
-                                        >
-                                            <span>عرض الفاتورة #{verifyResult.existingReceipt.invoiceNumber || verifyResult.existingReceipt.saleId}</span>
-                                            <ExternalLink size={12} />
-                                        </Link>
-                                    )}
-                                </div>
-                                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs bg-white border border-rose-200 p-3 rounded-lg font-medium">
-                                    <div>
-                                        <span className="text-slate-500 block text-[10px]">العميل المسجل له اليوم</span>
-                                        <span className="font-semibold text-slate-900">{verifyResult.existingReceipt.customerName}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-slate-500 block text-[10px]">المبلغ المعتمد</span>
-                                        <span className="font-mono font-semibold text-slate-900">{Number(verifyResult.existingReceipt.amount).toLocaleString()} ج.س</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-slate-500 block text-[10px]">البنك</span>
-                                        <span className="font-semibold text-slate-900">{verifyResult.existingReceipt.bankName}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-slate-500 block text-[10px]">الفرع والموظف</span>
-                                        <span className="font-semibold text-slate-900">{verifyResult.existingReceipt.branchName} ({verifyResult.existingReceipt.cashierName})</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-slate-500 block text-[10px]">وقت الاعتماد</span>
-                                        <span className="font-semibold text-slate-900">{new Date(verifyResult.existingReceipt.createdAt).toLocaleString('ar-SD')}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* KPI Summary Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">إجمالي الإشعارات الموثقة</span>
-                            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
-                                <FileSpreadsheet size={18} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-slate-900 font-mono">
-                            {(data?.summary?.totalReceiptsCount || 0).toLocaleString()}
-                        </div>
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-slate-500">إجمالي التحصيلات البنكية</span>
-                            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
-                                <Building2 size={18} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-emerald-700 font-mono">
-                            {Math.round(data?.summary?.totalAmountSDG || 0).toLocaleString()}{' '}
-                            <span className="text-xs font-sans text-slate-500">ج.س</span>
-                        </div>
-                        {(data?.summary?.supplierDirectAmountSDG || 0) > 0 && (
-                            <div className="text-[11px] font-bold mt-1 flex flex-wrap gap-2">
-                                <span className="text-emerald-700">لحساباتنا: {Math.round(data.summary.companyAmountSDG || 0).toLocaleString()}</span>
-                                <span className="text-slate-300">|</span>
-                                <span className="text-purple-700">لموردين: {Math.round(data.summary.supplierDirectAmountSDG).toLocaleString()}</span>
-                            </div>
-                        )}
-                    </Card>
-
-                    <Card className="p-5 bg-white border border-rose-200 rounded-2xl">
-                        <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-bold text-rose-600">محاولات التكرار بنفس اليوم (المحظورة)</span>
-                            <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
-                                <ShieldAlert size={18} />
-                            </div>
-                        </div>
-                        <div className="text-2xl font-black text-rose-700 font-mono">
-                            {(data?.summary?.blockedDuplicatesCount || 0).toLocaleString()}
-                        </div>
-                    </Card>
-                </div>
-
-                {/* Tabs & Search Bar */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 shadow-xs">
-                    <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
-                        <div className="flex gap-2 bg-slate-100 p-1 rounded-xl self-start">
-                            <button
-                                onClick={() => setActiveTab('REGISTRY')}
-                                className={`px-4 py-2 rounded-lg text-xs font-black transition-all ${
-                                    activeTab === 'REGISTRY'
-                                        ? 'bg-white text-indigo-700 shadow-xs'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
+                            <input
+                                type="date"
+                                value={filterDate}
+                                onChange={(e) => { setFilterDate(e.target.value); loadRegistry(searchQuery, selectedBank, e.target.value) }}
+                                className="h-7 px-2 text-[11px] font-mono font-bold border border-slate-200 rounded-lg bg-white outline-none"
+                            />
+                            <select
+                                value={selectedBank}
+                                onChange={(e) => { setSelectedBank(e.target.value); loadRegistry(searchQuery, e.target.value, filterDate) }}
+                                className="h-7 px-2 text-[11px] font-bold border border-slate-200 rounded-lg bg-white outline-none"
                             >
-                                سجل الإشعارات المعتمدة ({data?.receipts?.length || 0})
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('BLOCKED')}
-                                className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                                    activeTab === 'BLOCKED'
-                                        ? 'bg-rose-600 text-white shadow-xs'
-                                        : 'text-slate-600 hover:text-rose-700'
-                                }`}
-                            >
-                                <ShieldAlert size={14} />
-                                <span>محاولات التكرار المرصودة ({data?.attempts?.length || 0})</span>
-                            </button>
-                        </div>
-
-                        {activeTab === 'REGISTRY' && (
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div className="relative flex-1 min-w-[200px]">
-                                    <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <input
-                                        type="text"
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        onKeyDown={(e) => e.key === 'Enter' && loadRegistry(searchQuery, selectedBank, filterDate)}
-                                        placeholder="ابحث بآخر 5 أرقام أو اسم العميل..."
-                                        className="w-full pr-9 pl-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none focus:border-indigo-500"
-                                    />
-                                </div>
-                                <input
-                                    type="date"
-                                    value={filterDate}
-                                    onChange={(e) => {
-                                        setFilterDate(e.target.value)
-                                        loadRegistry(searchQuery, selectedBank, e.target.value)
-                                    }}
-                                    className="px-3 py-2 text-xs font-mono font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
-                                />
-                                <select
-                                    value={selectedBank}
-                                    onChange={(e) => {
-                                        setSelectedBank(e.target.value)
-                                        loadRegistry(searchQuery, e.target.value, filterDate)
-                                    }}
-                                    className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-slate-50 outline-none"
-                                >
-                                    <option value="ALL">كل البنوك</option>
-                                    <option value="BOK">بنك الخرطوم (بنكك)</option>
-                                    <option value="FAISAL">بنك فيصل (فوري)</option>
-                                    <option value="OMDURMAN">أم درمان الوطني (أوكاش)</option>
-                                    <option value="NILE">بنك النيل</option>
-                                </select>
-                                <Button
-                                    onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)}
-                                    className="bg-slate-900 hover:bg-indigo-600 text-white text-xs font-bold px-4 py-2 rounded-xl"
-                                >
-                                    بحث
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-
-                    {activeTab === 'REGISTRY' ? (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-right text-xs border-collapse">
-                                <thead>
-                                    <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 font-black">
-                                        <th className="p-3">تاريخ اليوم</th>
-                                        <th className="p-3">آخر 5 أرقام</th>
-                                        <th className="p-3">البنك</th>
-                                        <th className="p-3">المبلغ</th>
-                                        <th className="p-3">نوع العملية</th>
-                                        <th className="p-3">العميل</th>
-                                        <th className="p-3">الفرع / الموظف</th>
-                                        <th className="p-3">مرجع الفاتورة</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {(data?.receipts || []).length === 0 ? (
-                                        <tr>
-                                            <td colSpan={8} className="p-8 text-center text-slate-400 font-bold">
-                                                لا توجد إشعارات بنكية مسجلة مطابقة للبحث حالياً
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        (data?.receipts || []).map((r: any) => (
-                                            <tr key={r.id} className="hover:bg-slate-50/80 transition-colors font-bold">
-                                                <td className="p-3 font-mono text-slate-700">{r.receiptDate}</td>
-                                                <td className="p-3 font-mono text-blue-700 font-black text-sm">
-                                                    {r.normalizedRef}
-                                                    {r.rawRef !== r.normalizedRef && (
-                                                        <span className="block text-[10px] text-slate-400 font-normal">({r.rawRef})</span>
-                                                    )}
-                                                </td>
-                                                <td className="p-3 text-slate-800">
-                                                    <div>{r.bankName}</div>
-                                                    {r.recipientName && (
-                                                        <span className="block text-[10px] text-indigo-700 font-bold">
-                                                            المستلم: {r.recipientName}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="p-3 font-mono text-emerald-700 font-black">
-                                                    {r.currency && r.currency !== 'SDG' ? (
-                                                        <div>
-                                                            <div>
-                                                                {Number(r.amount || 0).toLocaleString()} {r.currency}
-                                                            </div>
-                                                            <span className="block text-[10px] text-slate-500 font-bold">
-                                                                = {Math.round(Number(r.amount || 0) * (Number(r.exchangeRate || 1) || 1)).toLocaleString()} ج.س
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span>{Math.round(r.amount).toLocaleString()} ج.س</span>
-                                                    )}
-                                                </td>
-                                                <td className="p-3">
-                                                    <div className="flex flex-col gap-1 items-start">
-                                                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px]">
-                                                            {sourceLabel(r.sourceType)}
-                                                        </span>
-                                                        {r.destinationType === 'SUPPLIER' && (
-                                                            <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-200 text-[10px] font-black">
-                                                                لحساب المورد: {r.supplierName || r.recipientName || 'مورد'}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td className="p-3 text-slate-800">{r.customerName || 'عميل نقدي'}</td>
-                                                <td className="p-3 text-slate-600">
-                                                    {r.branch?.name || 'الفرع'}{' '}
-                                                    {r.createdBy?.fullName || r.createdBy?.username
-                                                        ? `(${r.createdBy.fullName || r.createdBy.username})`
-                                                        : ''}
-                                                </td>
-                                                <td className="p-3">
-                                                    {r.saleId ? (
-                                                        <Link
-                                                            href={`/sales/${r.saleId}`}
-                                                            className="text-indigo-600 hover:underline inline-flex items-center gap-1"
-                                                        >
-                                                            <span>فاتورة #{r.invoiceNumber || r.saleId}</span>
-                                                            <ExternalLink size={12} />
-                                                        </Link>
-                                                    ) : (
-                                                        <span className="text-slate-400">إيداع حساب</span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-right text-xs border-collapse">
-                                <thead>
-                                    <tr className="bg-rose-50 text-rose-900 border-b border-rose-200 font-black">
-                                        <th className="p-3">تاريخ العملية</th>
-                                        <th className="p-3">الإشعار المحاول إدخاله</th>
-                                        <th className="p-3">العميل والمبلغ المحاول</th>
-                                        <th className="p-3">الإشعار الأصلي المسجل بنفس اليوم</th>
-                                        <th className="p-3">الموظف والفرع</th>
-                                        <th className="p-3">وقت المحاولة</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-rose-100">
-                                    {(data?.attempts || []).length === 0 ? (
-                                        <tr>
-                                            <td colSpan={6} className="p-8 text-center text-slate-400 font-bold">
-                                                لم يتم رصد أي محاولات لإدخال إشعارات مكررة في نفس اليوم حتى الآن
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        (data?.attempts || []).map((a: any) => (
-                                            <tr key={a.id} className="bg-rose-50/30 hover:bg-rose-50/70 font-bold">
-                                                <td className="p-3 font-mono text-rose-900">{a.receiptDate || '-'}</td>
-                                                <td className="p-3 font-mono text-rose-700 font-black">
-                                                    {a.normalizedRef} ({a.attemptedBank})
-                                                </td>
-                                                <td className="p-3 text-slate-800">
-                                                    {a.attemptedCustomer} — {Math.round(a.attemptedAmount).toLocaleString()} ج.س
-                                                </td>
-                                                <td className="p-3 text-slate-700">
-                                                    فاتورة #{a.originalInvoiceNo || '-'} | {a.originalCustomer || '-'} (
-                                                    {Math.round(a.originalAmount || 0).toLocaleString()} ج.س - {a.originalBranchName})
-                                                </td>
-                                                <td className="p-3 text-slate-700 flex items-center gap-1">
-                                                    <User size={13} className="text-slate-400" />
-                                                    <span>
-                                                        {a.username || 'غير معروف'} ({a.branch?.name || 'الفرع'})
-                                                    </span>
-                                                </td>
-                                                <td className="p-3 text-slate-500">
-                                                    <span className="inline-flex items-center gap-1">
-                                                        <Clock size={12} />
-                                                        {new Date(a.createdAt).toLocaleString('ar-SD')}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
+                                <option value="ALL">كل البنوك</option>
+                                <option value="BOK">بنك الخرطوم</option>
+                                <option value="FAISAL">بنك فيصل</option>
+                                <option value="OMDURMAN">أم درمان</option>
+                                <option value="NILE">بنك النيل</option>
+                            </select>
+                            <Button onClick={() => loadRegistry(searchQuery, selectedBank, filterDate)} className="h-7 bg-slate-900 hover:bg-indigo-600 text-white text-[11px] font-bold px-3 rounded-lg">بحث</Button>
                         </div>
                     )}
                 </div>
-            </div>
-        </main>
+
+                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+                    {activeTab === 'REGISTRY' ? (
+                        <table className="w-full text-right text-xs border-collapse">
+                            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 border-b border-slate-200 text-[11px] font-black">
+                                <tr>
+                                    <th className="py-2 px-2.5">التاريخ</th>
+                                    <th className="py-2 px-2.5">آخر 5 أرقام</th>
+                                    <th className="py-2 px-2.5">البنك</th>
+                                    <th className="py-2 px-2.5">المبلغ</th>
+                                    <th className="py-2 px-2.5">العملية</th>
+                                    <th className="py-2 px-2.5">العميل</th>
+                                    <th className="py-2 px-2.5">الفرع / الموظف</th>
+                                    <th className="py-2 px-2.5">المرجع</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {(data?.receipts || []).length === 0 ? (
+                                    <tr><td colSpan={8} className="p-8 text-center text-slate-400 font-bold">لا توجد إشعارات بنكية مسجلة مطابقة للبحث حالياً</td></tr>
+                                ) : (
+                                    (data?.receipts || []).map((r: any) => (
+                                        <tr key={r.id} className="hover:bg-slate-50/80 font-bold">
+                                            <td className="py-1.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">{r.receiptDate}</td>
+                                            <td className="py-1.5 px-2.5 font-mono text-blue-700 font-black whitespace-nowrap">{r.normalizedRef}</td>
+                                            <td className="py-1.5 px-2.5 text-slate-800">{r.bankName}</td>
+                                            <td className="py-1.5 px-2.5 font-mono text-emerald-700 font-black whitespace-nowrap">
+                                                {r.currency && r.currency !== 'SDG'
+                                                    ? `${Number(r.amount || 0).toLocaleString()} ${r.currency}`
+                                                    : `${Math.round(r.amount).toLocaleString()} ج.س`}
+                                            </td>
+                                            <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10.5px]">{sourceLabel(r.sourceType)}</span>
+                                                {r.destinationType === 'SUPPLIER' && <span className="mr-1 px-1.5 py-0.2 rounded bg-purple-100 text-purple-900 text-[10px]">مورد</span>}
+                                            </td>
+                                            <td className="py-1.5 px-2.5 text-slate-800 max-w-[140px] truncate">{r.customerName || 'عميل نقدي'}</td>
+                                            <td className="py-1.5 px-2.5 text-slate-600 text-[11px]">{r.branch?.name || 'الفرع'}</td>
+                                            <td className="py-1.5 px-2.5 whitespace-nowrap">
+                                                {r.saleId ? (
+                                                    <Link href={`/sales/${r.saleId}`} className="text-indigo-600 hover:underline inline-flex items-center gap-1">
+                                                        <span>#{r.invoiceNumber || r.saleId}</span><ExternalLink size={11} />
+                                                    </Link>
+                                                ) : (
+                                                    <span className="text-slate-400">إيداع حساب</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <table className="w-full text-right text-xs border-collapse">
+                            <thead className="sticky top-0 z-10 bg-rose-50 text-rose-900 border-b border-rose-200 text-[11px] font-black">
+                                <tr>
+                                    <th className="py-2 px-2.5">التاريخ</th>
+                                    <th className="py-2 px-2.5">الإشعار المحاول</th>
+                                    <th className="py-2 px-2.5">العميل والمبلغ</th>
+                                    <th className="py-2 px-2.5">الإشعار الأصلي</th>
+                                    <th className="py-2 px-2.5">الموظف</th>
+                                    <th className="py-2 px-2.5">الوقت</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-rose-100">
+                                {(data?.attempts || []).length === 0 ? (
+                                    <tr><td colSpan={6} className="p-8 text-center text-slate-400 font-bold">لم يتم رصد أي محاولات لإدخال إشعارات مكررة في نفس اليوم حتى الآن</td></tr>
+                                ) : (
+                                    (data?.attempts || []).map((a: any) => (
+                                        <tr key={a.id} className="bg-rose-50/30 hover:bg-rose-50/70 font-bold">
+                                            <td className="py-1.5 px-2.5 font-mono text-rose-900">{a.receiptDate || '-'}</td>
+                                            <td className="py-1.5 px-2.5 font-mono text-rose-700 font-black">{a.normalizedRef} ({a.attemptedBank})</td>
+                                            <td className="py-1.5 px-2.5 text-slate-800">{a.attemptedCustomer} — {Math.round(a.attemptedAmount).toLocaleString()} ج.س</td>
+                                            <td className="py-1.5 px-2.5 text-slate-700">#{a.originalInvoiceNo || '-'} | {a.originalCustomer || '-'}</td>
+                                            <td className="py-1.5 px-2.5 text-slate-700">{a.username || '-'} ({a.branch?.name || ''})</td>
+                                            <td className="py-1.5 px-2.5 text-slate-500 font-mono text-[10.5px]">{new Date(a.createdAt).toLocaleString('ar-SD')}</td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
+            </Card>
+        </WorkspaceShell>
     )
 }

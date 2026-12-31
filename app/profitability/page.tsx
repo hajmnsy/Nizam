@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     PieChart,
@@ -231,21 +231,18 @@ export default function ProfitabilityPage() {
     const cur = data?.currencySymbol || 'ج.س'
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-6" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header + Period & Branch Controls */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-emerald-600 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <PieChart size={18} />
+                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            <PieChart size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 مركز تحليل الربحية وتصنيف ABC (SAP CO-PA)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 تحليل هوامش المساهمة الحقيقية لكل صنف وعميل وفئة وفرع وفق قاعدة باريتو 80/20 وتكلفة الـ Landed Cost.
                             </p>
                         </div>
@@ -306,57 +303,57 @@ export default function ProfitabilityPage() {
                 </div>
 
                 {loading && !data ? (
-                    <div className="bg-white border border-gray-200 rounded-xl py-16 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                    <div className="flex-1 min-h-0 bg-white border border-gray-200 rounded-xl py-16 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-500">
                         <Loader2 size={28} className="animate-spin text-emerald-600" />
                         <span>جاري تحليل الهوامش وتصنيف ABC متعدد الأبعاد (SAP CO-PA)...</span>
                     </div>
                 ) : error ? (
-                    <div className="bg-white border border-rose-200 rounded-xl p-6 text-center text-xs font-bold text-rose-700">
+                    <div className="shrink-0 bg-white border border-rose-200 rounded-xl p-6 text-center text-xs font-bold text-rose-700">
                         {error}
                     </div>
                 ) : data ? (
                     <>
                         {/* 4 Compact CO-PA KPI Cards */}
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                            <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-                                    <span>صافي المبيعات المحللة ({data.summary.salesCount} فاتورة)</span>
-                                    <TrendingUp size={14} className="text-blue-600" />
+                                    <span className="truncate">صافي المبيعات المحللة ({data.summary.salesCount} فاتورة)</span>
+                                    <TrendingUp size={13} className="text-blue-600 shrink-0" />
                                 </div>
-                                <div className="text-base sm:text-lg font-black font-mono text-slate-900 mt-1">
+                                <div className="text-base font-black font-mono text-slate-900 mt-0.5 leading-tight">
                                     {data.summary.netRevenue.toLocaleString()}{' '}
-                                    <span className="text-[11px] font-sans font-semibold text-slate-400">{cur}</span>
+                                    <span className="text-[10.5px] font-sans font-semibold text-slate-400">{cur}</span>
                                 </div>
-                                <div className="text-[10px] font-mono font-bold text-slate-500 mt-0.5">
+                                <div className="text-[10px] font-mono font-bold text-slate-500 mt-0.5 truncate">
                                     تكلفة المبيعات (COGS): {data.summary.totalCogs.toLocaleString()} {cur}
                                 </div>
                             </div>
 
-                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                 <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800">
-                                    <span>مجمل الربح وهامش المساهمة</span>
-                                    <Award size={14} className="text-emerald-700" />
+                                    <span className="truncate">مجمل الربح وهامش المساهمة</span>
+                                    <Award size={13} className="text-emerald-700 shrink-0" />
                                 </div>
-                                <div className="text-base sm:text-lg font-black font-mono text-emerald-900 mt-1 flex items-baseline gap-2">
+                                <div className="text-base font-black font-mono text-emerald-900 mt-0.5 leading-tight flex items-baseline gap-2">
                                     <span>{data.summary.grossProfit.toLocaleString()}</span>
                                     <span className="px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-950 text-[10px] font-black">
                                         {data.summary.grossMarginPct}%
                                     </span>
                                 </div>
-                                <div className="text-[10px] font-mono font-bold text-emerald-700 mt-0.5">
+                                <div className="text-[10px] font-mono font-bold text-emerald-700 mt-0.5 truncate">
                                     صافي المساهمة بعد التشغيل: {data.summary.netOperatingContribution.toLocaleString()} {cur}
                                 </div>
                             </div>
 
-                            <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                            <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-                                    <span>تركّز فئة A (باريتو 80/20)</span>
-                                    <Crown size={14} className="text-indigo-600" />
+                                    <span className="truncate">تركّز فئة A (باريتو 80/20)</span>
+                                    <Crown size={13} className="text-indigo-600 shrink-0" />
                                 </div>
-                                <div className="text-base sm:text-lg font-black font-mono text-indigo-900 mt-1 flex items-baseline gap-2">
+                                <div className="text-base font-black font-mono text-indigo-900 mt-0.5 leading-tight flex items-baseline gap-2">
                                     <span>{data.summary.abc.A.revenuePct}%</span>
-                                    <span className="text-[11px] font-sans font-bold text-slate-500">
-                                        من الإيرادات عبر {data.summary.abc.A.count} أصناف
+                                    <span className="text-[10.5px] font-sans font-bold text-slate-500 truncate">
+                                        من الإيرادات ({data.summary.abc.A.count} أصناف)
                                     </span>
                                 </div>
                                 <div className="text-[10px] font-bold text-slate-500 mt-0.5 truncate">
@@ -370,23 +367,23 @@ export default function ProfitabilityPage() {
                                     setActiveTab('PRODUCTS')
                                     setAbcFilter(data.summary.lowMarginProductsCount > 0 ? 'LOW_MARGIN' : 'ALL')
                                 }}
-                                className={`rounded-xl p-3 border text-right shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors ${
+                                className={`rounded-xl px-3 py-2 border text-right shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors ${
                                     data.summary.lowMarginProductsCount > 0
                                         ? 'bg-amber-50/70 hover:bg-amber-50 border-amber-300'
                                         : 'bg-white hover:bg-slate-50 border-gray-200'
                                 }`}
                             >
                                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                                    <span>رادار الهوامش المنخفضة (&lt; {data.minMarginThreshold}%)</span>
-                                    <AlertTriangle size={14} className={data.summary.lowMarginProductsCount > 0 ? 'text-amber-600' : 'text-emerald-600'} />
+                                    <span className="truncate">رادار الهوامش المنخفضة (&lt; {data.minMarginThreshold}%)</span>
+                                    <AlertTriangle size={13} className={`shrink-0 ${data.summary.lowMarginProductsCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`} />
                                 </div>
                                 <div
-                                    className={`text-base sm:text-lg font-black font-mono mt-1 ${
+                                    className={`text-base font-black font-mono mt-0.5 leading-tight truncate ${
                                         data.summary.lowMarginProductsCount > 0 ? 'text-amber-900' : 'text-emerald-700'
                                     }`}
                                 >
                                     {data.summary.lowMarginProductsCount}{' '}
-                                    <span className="text-[11px] font-sans font-bold">
+                                    <span className="text-[10.5px] font-sans font-bold">
                                         {data.summary.lowMarginProductsCount > 0 ? 'صنف بحاجة لمراجعة السعر' : 'جميع الهوامش صحية'}
                                     </span>
                                 </div>
@@ -397,9 +394,9 @@ export default function ProfitabilityPage() {
                         </div>
 
                         {/* Compact Visual ABC Pareto Strip */}
-                        <div className="bg-white border border-gray-200 rounded-xl px-4 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center gap-3">
+                        <div className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center gap-3">
                             <span className="text-[11px] font-black text-slate-700 shrink-0">توزيع باريتو ABC:</span>
-                            <div className="flex-1 min-w-[200px] h-4 rounded-full bg-slate-100 overflow-hidden flex">
+                            <div className="flex-1 min-w-[200px] h-3.5 rounded-full bg-slate-100 overflow-hidden flex">
                                 <div
                                     className="bg-emerald-600 h-full transition-all"
                                     style={{ width: `${Math.max(0, data.summary.abc.A.revenuePct)}%` }}
@@ -433,8 +430,8 @@ export default function ProfitabilityPage() {
                         </div>
 
                         {/* Dimension Tabs + ABC Filters */}
-                        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                            <div className="px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex-1 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                            <div className="shrink-0 px-3.5 py-1.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-1">
                                     {[
                                         { id: 'PRODUCTS', label: `الأصناف (${data.products.length})`, icon: Package },
@@ -489,7 +486,7 @@ export default function ProfitabilityPage() {
                             </div>
 
                             {/* Dimension Tables */}
-                            <div className="overflow-x-auto max-h-[305px] overflow-y-auto">
+                            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                                 {activeTab === 'PRODUCTS' && (
                                     <table className="w-full text-right text-xs border-collapse">
                                         <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold sticky top-0 z-10">
@@ -671,7 +668,6 @@ export default function ProfitabilityPage() {
                         </div>
                     </>
                 ) : null}
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -1,10 +1,9 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
-import Card from '@/components/ui/Card'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
-import { FileText, Printer, ArrowLeft, Download, Filter, DollarSign } from 'lucide-react'
-import { useState, useEffect, useRef } from 'react'
+import { FileText, Printer, ArrowLeft, Filter } from 'lucide-react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
 interface Expense {
@@ -15,7 +14,6 @@ interface Expense {
     category: string
 }
 
-// Fixed categories matching the 10-day report columns from user request
 const COLUMNS = [
     { id: 'صدقة', label: 'صدقة' },
     { id: 'عام', label: 'عام', color: 'bg-indigo-100 text-indigo-600' },
@@ -33,7 +31,6 @@ export default function ExpensesReportPage() {
     const [expenses, setExpenses] = useState<Expense[]>([])
     const [loading, setLoading] = useState(true)
 
-    // Default to last 10 days
     const getDaysAgo = (days: number) => {
         const d = new Date()
         const offset = d.getTimezoneOffset()
@@ -41,7 +38,7 @@ export default function ExpensesReportPage() {
         return local.toISOString().split('T')[0]
     }
 
-    const [startDate, setStartDate] = useState(getDaysAgo(9)) // 10 days inclusive
+    const [startDate, setStartDate] = useState(getDaysAgo(9))
     const [endDate, setEndDate] = useState(getDaysAgo(0))
 
     const handlePrint = () => {
@@ -70,7 +67,6 @@ export default function ExpensesReportPage() {
         fetchExpenses()
     }, [])
 
-    // Grouping Logic
     const grouped: Record<string, Record<string, Expense[]>> = {}
     const datesSet = new Set<string>()
 
@@ -82,7 +78,6 @@ export default function ExpensesReportPage() {
             COLUMNS.forEach(col => { grouped[dateStr][col.id] = [] })
         }
 
-        // Push into the correct category column if it exists, otherwise put it under "عام"
         if (grouped[dateStr][e.category]) {
             grouped[dateStr][e.category].push(e)
         } else {
@@ -100,7 +95,7 @@ export default function ExpensesReportPage() {
     }
 
     const calculateColumnTotal = (colId: string) => {
-        if (colId === 'سعر الصرف') return 0 // Doesn't make sense to sum exchange rates
+        if (colId === 'سعر الصرف') return 0
         let total = 0
         sortedDates.forEach(dateStr => {
             total += grouped[dateStr][colId]?.reduce((sum, e) => sum + e.amount, 0) || 0
@@ -131,94 +126,114 @@ export default function ExpensesReportPage() {
         }
     })
 
-
-
-
     return (
-        <main className="min-h-screen bg-[#f6f8fa] print:bg-white print:m-0 print:p-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="container mx-auto p-4 max-w-7xl print:max-w-none print:w-full print:p-0">
-
-                {/* Header Actions */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 print:hidden">
-                    <div className="flex items-center gap-4">
-                        <Link href="/expenses" className="text-gray-500 hover:text-blue-600 flex items-center gap-1">
-                            <ArrowLeft size={16} />
-                            رجوع
-                        </Link>
-                        <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                            <FileText className="text-blue-600" />
-                            تقرير المصروفات المفصل
-                        </h1>
-                    </div>
-
-                    <div className="flex gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-                        <Button onClick={handlePrint} variant="outline" className="flex items-center gap-2 border-slate-300 whitespace-nowrap hidden sm:flex">
-                            <Printer size={16} />
-                            استخراج كـ PDF
-                        </Button>
-                        <Button onClick={handlePrint} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white sm:hidden whitespace-nowrap">
-                            <Printer size={16} /> طباعة / PDF
-                        </Button>
+        <WorkspaceShell printable maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
+            {/* Compact Header + Inline Date Filters — Screen Only */}
+            <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-xl px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <div className="flex items-center gap-2.5">
+                    <Link
+                        href="/expenses"
+                        className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition-colors"
+                    >
+                        <ArrowLeft size={14} />
+                        <span>رجوع</span>
+                    </Link>
+                    <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                            <FileText size={16} />
+                        </div>
+                        <div>
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">تقرير المصروفات المفصل</h1>
+                            <p className="text-[10.5px] text-slate-500 font-medium">
+                                جدول يومي تفصيلي حسب البنود جاهز للطباعة الأفقية (Landscape)
+                            </p>
+                        </div>
                     </div>
                 </div>
 
-                {/* Filters */}
-                <Card className="mb-6 print:hidden">
-                    <div className="flex flex-col sm:flex-row items-end gap-4">
-                        <div className="w-full sm:w-auto">
-                            <label className="text-xs font-bold text-slate-500 mb-1 block">من تاريخ</label>
-                            <input
-                                type="date"
-                                value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
-                                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-bold text-slate-700"
-                            />
-                        </div>
-                        <div className="w-full sm:w-auto">
-                            <label className="text-xs font-bold text-slate-500 mb-1 block">إلى تاريخ</label>
-                            <input
-                                type="date"
-                                value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
-                                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-bold text-slate-700"
-                            />
-                        </div>
-                        <Button onClick={fetchExpenses} className="bg-slate-800 text-white w-full sm:w-auto whitespace-nowrap flex items-center gap-2">
-                            <Filter size={16} /> عرض التقرير
-                        </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+                        <span className="text-[11px] font-bold text-slate-500">من</span>
+                        <input
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => setStartDate(e.target.value)}
+                            className="bg-transparent text-xs font-bold text-slate-800 outline-none"
+                        />
+                        <span className="text-[11px] font-bold text-slate-400">إلى</span>
+                        <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => setEndDate(e.target.value)}
+                            className="bg-transparent text-xs font-bold text-slate-800 outline-none"
+                        />
                     </div>
-                </Card>
+                    <Button
+                        size="sm"
+                        onClick={fetchExpenses}
+                        className="h-8 px-3 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                        <Filter size={13} />
+                        <span>عرض التقرير</span>
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handlePrint}
+                        className="h-8 px-3 border-slate-300 text-xs font-bold flex items-center gap-1.5"
+                    >
+                        <Printer size={13} />
+                        <span>طباعة / PDF</span>
+                    </Button>
+                </div>
+            </div>
 
-                {/* Print Styles Content */}
-                <style type="text/css" media="print">
-                    {`
-                        @page { size: landscape; margin: 10mm; }
-                        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                        .print-table th, .print-table td { border: 2px solid #1e293b !important; }
-                    `}
-                </style>
+            {/* Compact KPI Strip — Screen Only */}
+            <div className="shrink-0 grid grid-cols-3 gap-2 print:hidden">
+                <div className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-500">إجمالي المصروفات بالفترة</span>
+                    <span className="text-sm font-black font-mono text-rose-700">{grandTotal.toLocaleString()} ج.س</span>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-500">المعادل بالدولار</span>
+                    <span className="text-sm font-black font-mono text-emerald-700">
+                        ${grandTotalUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-500">الأيام والسجلات</span>
+                    <span className="text-sm font-black font-mono text-slate-900">
+                        {sortedDates.length} يوم · {expenses.length} قيد
+                    </span>
+                </div>
+            </div>
 
-                {/* Printable Document Area */}
-                <div className="bg-white p-4 sm:p-8 rounded-xl shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0 print:p-0 overflow-x-auto min-h-[500px] print:min-h-0">
+            {/* Print Styles Content */}
+            <style type="text/css" media="print">
+                {`
+                    @page { size: landscape; margin: 10mm; }
+                    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .print-table th, .print-table td { border: 2px solid #1e293b !important; }
+                `}
+            </style>
 
-                    {/* Document Header */}
-                    <div className="text-center mb-6">
-                        <h2 className="text-xl font-black text-slate-900 underline underline-offset-4 decoration-2">
-                            المدفوعات من تاريخ {new Date(startDate).toLocaleDateString('en-GB')} إلى {new Date(endDate).toLocaleDateString('en-GB')}
-                        </h2>
-                    </div>
+            {/* Printable Document Area — Bounded Internal Scroll on Screen, Unwrapped on Print */}
+            <div className="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col overflow-hidden print:block print:border-none print:shadow-none print:overflow-visible print:p-0">
+                {/* Document Header */}
+                <div className="shrink-0 px-4 py-2 border-b border-slate-100 text-center print:border-none print:mb-4 print:p-0">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 underline underline-offset-4 decoration-2">
+                        المدفوعات من تاريخ {new Date(startDate).toLocaleDateString('en-GB')} إلى {new Date(endDate).toLocaleDateString('en-GB')}
+                    </h2>
+                </div>
 
+                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar p-2.5 sm:p-3 print:overflow-visible print:p-0">
                     {loading ? (
-                        <div className="text-center py-20 text-slate-400 font-bold">جاري تحميل البيانات...</div>
+                        <div className="text-center py-16 text-slate-400 font-bold text-xs">جاري تحميل البيانات...</div>
                     ) : sortedDates.length === 0 ? (
-                        <div className="text-center py-20 text-slate-400 font-bold">لا توجد سجلات في هذه الفترة.</div>
+                        <div className="text-center py-16 text-slate-400 font-bold text-xs">لا توجد سجلات في هذه الفترة.</div>
                     ) : (
-                        <table className="w-full text-center border-collapse print-table text-sm">
-                            <thead>
+                        <table className="w-full text-center border-collapse print-table text-xs sm:text-sm">
+                            <thead className="sticky top-0 z-10 print:static">
                                 <tr className="bg-slate-50 font-black text-slate-900 border-2 border-slate-800">
                                     <th className="py-2 px-2 border-2 border-slate-800 w-[12%]">الجملة</th>
                                     {COLUMNS.map(col => (
@@ -228,17 +243,17 @@ export default function ExpensesReportPage() {
                                 </tr>
                             </thead>
                             <tbody className="font-bold text-slate-800">
-                                {sortedDates.map((dateStr, index) => {
-                                    const dailyRate = grouped[dateStr]['سعر الصرف']?.[0]?.amount || 0;
-                                    const dailyTotal = calculateDailyTotal(dateStr);
+                                {sortedDates.map((dateStr) => {
+                                    const dailyRate = grouped[dateStr]['سعر الصرف']?.[0]?.amount || 0
+                                    const dailyTotal = calculateDailyTotal(dateStr)
 
                                     return (
                                         <tr key={dateStr} className="border-2 border-slate-800">
-                                            <td className="py-3 px-2 border-2 border-slate-800 text-base">
+                                            <td className="py-2.5 px-2 border-2 border-slate-800 text-sm">
                                                 <div className="flex flex-col items-center justify-center">
-                                                    <span>{dailyTotal.toLocaleString()}</span>
+                                                    <span className="font-mono font-black">{dailyTotal.toLocaleString()}</span>
                                                     {dailyRate > 0 && dailyTotal > 0 && (
-                                                        <span className="text-emerald-600 font-black text-xs mt-1 block tracking-wider print:text-black">
+                                                        <span className="text-emerald-600 font-mono font-black text-[11px] mt-0.5 block tracking-wider print:text-black">
                                                             ${(dailyTotal / dailyRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                     )}
@@ -248,7 +263,7 @@ export default function ExpensesReportPage() {
                                             {COLUMNS.map(col => {
                                                 if (col.id === 'سعر الصرف') {
                                                     return (
-                                                        <td key={col.id} className="py-3 px-2 border-2 border-slate-800 bg-slate-50/50 bg-amber-50/50 text-amber-700">
+                                                        <td key={col.id} className="py-2.5 px-2 border-2 border-slate-800 bg-amber-50/50 text-amber-700 font-mono">
                                                             {dailyRate > 0 ? dailyRate.toLocaleString() : '-'}
                                                         </td>
                                                     )
@@ -256,15 +271,14 @@ export default function ExpensesReportPage() {
 
                                                 const items = grouped[dateStr][col.id]
 
-                                                // Render multiple items in a single cell
                                                 return (
                                                     <td key={col.id} className="py-2 px-2 border-2 border-slate-800 align-top">
                                                         {items && items.length > 0 ? (
-                                                            <div className="flex flex-col gap-1 text-[13px] leading-tight">
+                                                            <div className="flex flex-col gap-1 text-xs leading-tight">
                                                                 {items.map(item => (
                                                                     <div key={item.id} className="flex flex-col text-right">
-                                                                        <span className="font-black text-slate-900">{item.amount.toLocaleString()}</span>
-                                                                        <span className="text-slate-600 font-medium break-words">{item.description}</span>
+                                                                        <span className="font-mono font-black text-slate-900">{item.amount.toLocaleString()}</span>
+                                                                        <span className="text-slate-600 font-medium break-words text-[11px]">{item.description}</span>
                                                                     </div>
                                                                 ))}
                                                             </div>
@@ -275,7 +289,7 @@ export default function ExpensesReportPage() {
                                                 )
                                             })}
 
-                                            <td className="py-3 px-2 border-2 border-slate-800 whitespace-nowrap font-black">
+                                            <td className="py-2.5 px-2 border-2 border-slate-800 whitespace-nowrap font-mono font-black">
                                                 {new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric' })}
                                             </td>
                                         </tr>
@@ -283,12 +297,12 @@ export default function ExpensesReportPage() {
                                 })}
 
                                 {/* Grand Total Footer */}
-                                <tr className="border-2 border-slate-800 bg-slate-50 font-black text-slate-900 text-base">
-                                    <td className="py-3 px-2 border-2 border-slate-800">
+                                <tr className="border-2 border-slate-800 bg-slate-50 font-black text-slate-900 text-sm">
+                                    <td className="py-2.5 px-2 border-2 border-slate-800">
                                         <div className="flex flex-col items-center justify-center">
-                                            <span>{grandTotal.toLocaleString()}</span>
+                                            <span className="font-mono">{grandTotal.toLocaleString()}</span>
                                             {grandTotalUSD > 0 && (
-                                                <span className="text-emerald-600 font-black text-sm mt-1 block tracking-wider print:text-black">
+                                                <span className="text-emerald-600 font-mono font-black text-xs mt-0.5 block tracking-wider print:text-black">
                                                     ${grandTotalUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                 </span>
                                             )}
@@ -297,19 +311,19 @@ export default function ExpensesReportPage() {
                                     {COLUMNS.map(col => {
                                         if (col.id === 'سعر الصرف') {
                                             return (
-                                                <td key={col.id} className="py-3 px-2 border-2 border-slate-800">
+                                                <td key={col.id} className="py-2.5 px-2 border-2 border-slate-800">
                                                     -
                                                 </td>
                                             )
                                         }
-                                        const colTotal = calculateColumnTotal(col.id);
-                                        const colTotalUSD = calculateColumnTotalUSD(col.id);
+                                        const colTotal = calculateColumnTotal(col.id)
+                                        const colTotalUSD = calculateColumnTotalUSD(col.id)
                                         return (
-                                            <td key={col.id} className="py-3 px-2 border-2 border-slate-800">
+                                            <td key={col.id} className="py-2.5 px-2 border-2 border-slate-800">
                                                 <div className="flex flex-col items-center justify-center">
-                                                    <span>{colTotal.toLocaleString()}</span>
+                                                    <span className="font-mono">{colTotal.toLocaleString()}</span>
                                                     {colTotalUSD > 0 && (
-                                                        <span className="text-emerald-600 font-black text-xs mt-1 block tracking-wider print:text-black">
+                                                        <span className="text-emerald-600 font-mono font-black text-[11px] mt-0.5 block tracking-wider print:text-black">
                                                             ${colTotalUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                     )}
@@ -317,13 +331,13 @@ export default function ExpensesReportPage() {
                                             </td>
                                         )
                                     })}
-                                    <td className="py-3 px-2 border-2 border-slate-800">الجملة</td>
+                                    <td className="py-2.5 px-2 border-2 border-slate-800">الجملة</td>
                                 </tr>
                             </tbody>
                         </table>
                     )}
                 </div>
             </div>
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -1,10 +1,8 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
-import Card from '@/components/ui/Card'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
-import Input from '@/components/ui/Input'
-import { FileText, Printer, ArrowLeft, Calendar as CalendarIcon, Package, Search, DollarSign, Activity, Settings, Save, Loader2, ChevronRight, ChevronLeft } from 'lucide-react'
+import { Printer, ArrowLeft, Calendar as CalendarIcon, Loader2, ChevronRight, ChevronLeft, Save } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
@@ -31,7 +29,6 @@ interface ReportData {
 }
 
 export default function CashFlowMovement() {
-    // Default: first day of current month to today
     const getTodayLocal = () => {
         const d = new Date()
         const offset = d.getTimezoneOffset()
@@ -51,21 +48,19 @@ export default function CashFlowMovement() {
     const [endDate, setEndDate] = useState(getTodayLocal())
     const [reportData, setReportData] = useState<ReportData | null>(null)
     const [loading, setLoading] = useState(false)
-    const [searchTerm, setSearchTerm] = useState('')
 
-    // Date Navigation Helpers
     const changeStartDate = (days: number) => {
-        if (!startDate) return;
-        const d = new Date(startDate);
-        d.setDate(d.getDate() + days);
-        setStartDate(d.toISOString().split('T')[0]);
+        if (!startDate) return
+        const d = new Date(startDate)
+        d.setDate(d.getDate() + days)
+        setStartDate(d.toISOString().split('T')[0])
     }
 
     const changeEndDate = (days: number) => {
-        if (!endDate) return;
-        const d = new Date(endDate);
-        d.setDate(d.getDate() + days);
-        setEndDate(d.toISOString().split('T')[0]);
+        if (!endDate) return
+        const d = new Date(endDate)
+        d.setDate(d.getDate() + days)
+        setEndDate(d.toISOString().split('T')[0])
     }
 
     const [initialBalance, setInitialBalance] = useState<number>(0)
@@ -80,10 +75,10 @@ export default function CashFlowMovement() {
             .then(res => res.json())
             .then(data => {
                 if (data.error) {
-                    console.error('API Error:', data.error, data.details);
-                    setReportData(null);
+                    console.error('API Error:', data.error, data.details)
+                    setReportData(null)
                 } else {
-                    setReportData(data);
+                    setReportData(data)
                 }
                 setLoading(false)
             })
@@ -93,7 +88,6 @@ export default function CashFlowMovement() {
             })
     }
 
-    // Fetch on initial load
     useEffect(() => {
         Promise.all([
             fetch('/api/settings', { cache: 'no-store' }).then(res => res.json()),
@@ -125,9 +119,9 @@ export default function CashFlowMovement() {
                 body: JSON.stringify({ initialBalance, initialBalanceDate })
             })
             if (res.ok) {
-                setBalanceMessage({ type: 'success', text: 'تم الحفظ وسيتم تحديث التقرير' })
+                setBalanceMessage({ type: 'success', text: 'تم الحفظ وتحديث التقرير' })
                 setTimeout(() => setBalanceMessage({ type: '', text: '' }), 3000)
-                fetchReport() // refresh the report right away with the new balance
+                fetchReport()
             } else {
                 setBalanceMessage({ type: 'error', text: 'فشل الحفظ' })
             }
@@ -141,222 +135,220 @@ export default function CashFlowMovement() {
         window.print()
     }
 
-    let grandTotalReceiptsUSD = 0;
-    let grandTotalExpensesUSD = 0;
+    let grandTotalReceiptsUSD = 0
+    let grandTotalExpensesUSD = 0
     if (reportData && !reportData.error && reportData.data) {
         reportData.data.forEach(day => {
-             const rate = day.exchangeRate > 0 ? day.exchangeRate : exchangeRate;
-             if (rate > 0) {
-                 grandTotalReceiptsUSD += day.receipts / rate;
-                 grandTotalExpensesUSD += day.expenses / rate;
-             }
-        });
+            const rate = day.exchangeRate > 0 ? day.exchangeRate : exchangeRate
+            if (rate > 0) {
+                grandTotalReceiptsUSD += day.receipts / rate
+                grandTotalExpensesUSD += day.expenses / rate
+            }
+        })
     }
 
-    return (
-        <main className="min-h-screen bg-[#f6f8fa] print:bg-white print:min-h-0 print:m-0 print:p-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
+    const finalBalance =
+        reportData && reportData.data && reportData.data.length > 0
+            ? reportData.data[reportData.data.length - 1].runningBalance
+            : reportData?.openingBalance || 0
 
-            <div className="container mx-auto p-4 max-w-4xl print:max-w-none print:w-full print:p-0">
-                {/* Header Actions - hidden in print */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 print:hidden">
-                    <div className="flex items-center gap-4">
-                        <Link href="/reports" className="text-gray-500 hover:text-blue-600 flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded text-sm font-bold">
-                            <ArrowLeft size={16} />
-                            العودة للتقارير
-                        </Link>
-                        <div>
-                            <h1 className="text-2xl font-bold text-slate-800">تقرير حركة المقبوضات والمصروفات</h1>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <Button onClick={handlePrint} className="flex items-center gap-2 shadow-sm font-bold bg-slate-800 hover:bg-slate-900 border-none text-white">
-                            <Printer size={18} />
-                            طباعة PDF
-                        </Button>
+    const lastDay = reportData?.data && reportData.data.length > 0 ? reportData.data[reportData.data.length - 1] : null
+    const lastRate = (lastDay?.exchangeRate || 0) > 0 ? lastDay!.exchangeRate : exchangeRate
+
+    return (
+        <WorkspaceShell printable maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
+            {/* 1. Compact Header + Inline Date Controls — Screen Only */}
+            <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-slate-800 rounded-xl px-3 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <div className="flex items-center gap-2.5">
+                    <Link
+                        href="/reports"
+                        className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+                    >
+                        <ArrowLeft size={14} />
+                        <span>التقارير</span>
+                    </Link>
+                    <div>
+                        <h1 className="text-sm font-black text-slate-900 leading-tight">حركة المقبوضات والمصروفات اليومية</h1>
+                        <p className="text-[10.5px] text-slate-500 font-medium">الرصيد المرحّل التراكمي — كشف يومي جاهز لطباعة A4</p>
                     </div>
                 </div>
 
-                {/* Initial Balance Form - hidden in print */}
-                <Card className="mb-6 p-4 bg-amber-50 shadow-sm border-amber-200 print:hidden">
-                    <div className="flex flex-col md:flex-row items-end gap-4">
-                        <div className="flex-1 min-w-[200px]">
-                            <label className="block text-sm font-bold text-slate-700 mb-2 whitespace-nowrap">الرصيد الافتتاحي (ج.س):</label>
-                            <Input
-                                type="number"
-                                value={initialBalance}
-                                onChange={(e) => setInitialBalance(parseFloat(e.target.value) || 0)}
-                                className="h-10 font-bold bg-white"
-                            />
-                        </div>
-                        <div className="flex-1 min-w-[200px]">
-                            <label className="block text-sm font-bold text-slate-700 mb-2 whitespace-nowrap">تاريخ الرصيد الافتتاحي:</label>
-                            <Input
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Start Date stepper */}
+                    <div className="flex items-center bg-slate-50 rounded-lg border border-slate-200 overflow-hidden h-8">
+                        <button type="button" onClick={() => changeStartDate(1)} className="px-1.5 h-full text-slate-500 hover:bg-slate-200 border-l border-slate-200" title="اليوم التالي">
+                            <ChevronRight size={14} />
+                        </button>
+                        <div className="flex items-center gap-1 px-2">
+                            <CalendarIcon size={13} className="text-slate-400" />
+                            <input
                                 type="date"
-                                value={initialBalanceDate}
-                                onChange={(e) => setInitialBalanceDate(e.target.value)}
-                                className="h-10 font-bold bg-white"
+                                value={startDate}
+                                onChange={(e) => setStartDate(e.target.value)}
+                                className="bg-transparent border-none outline-none font-bold text-slate-700 text-xs"
                             />
                         </div>
-                        <Button
-                            onClick={handleSaveBalance}
-                            disabled={savingBalance}
-                            className="bg-amber-600 hover:bg-amber-700 flex-none h-10 px-6 font-bold flex items-center justify-center"
-                        >
-                            {savingBalance ? <Loader2 className="animate-spin" size={18} /> : <span>حفظ وتحديث</span>}
-                        </Button>
+                        <button type="button" onClick={() => changeStartDate(-1)} className="px-1.5 h-full text-slate-500 hover:bg-slate-200 border-r border-slate-200" title="اليوم السابق">
+                            <ChevronLeft size={14} />
+                        </button>
                     </div>
-                    {balanceMessage.text && (
-                        <p className={`text-sm mt-3 font-bold ${balanceMessage.type === 'error' ? 'text-red-600' : 'text-green-600'}`}>
-                            {balanceMessage.text}
-                        </p>
-                    )}
-                </Card>
 
-                {/* Filters - hidden in print */}
-                <Card className="mb-8 p-4 bg-white shadow-sm border-slate-200 print:hidden flex flex-wrap items-end gap-4">
-                    <div className="flex-1 min-w-[200px]">
-                        <label className="block text-sm font-bold text-slate-600 mb-2 whitespace-nowrap">من تاريخ:</label>
-                        <div className="flex items-center bg-slate-50 rounded-lg border focus-within:ring-2 focus-within:ring-blue-500 overflow-hidden">
-                            <button
-                                onClick={() => changeStartDate(1)}
-                                className="p-2.5 text-slate-500 hover:bg-slate-200 transition-colors border-l"
-                                title="اليوم التالى"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-                            <div className="flex items-center gap-2 px-3 w-full">
-                                <CalendarIcon size={18} className="text-slate-400" />
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className="bg-transparent border-none outline-none font-bold text-slate-700 w-full"
-                                />
-                            </div>
-                            <button
-                                onClick={() => changeStartDate(-1)}
-                                className="p-2.5 text-slate-500 hover:bg-slate-200 transition-colors border-r"
-                                title="اليوم السابق"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
+                    {/* End Date stepper */}
+                    <div className="flex items-center bg-slate-50 rounded-lg border border-slate-200 overflow-hidden h-8">
+                        <button type="button" onClick={() => changeEndDate(1)} className="px-1.5 h-full text-slate-500 hover:bg-slate-200 border-l border-slate-200" title="اليوم التالي">
+                            <ChevronRight size={14} />
+                        </button>
+                        <div className="flex items-center gap-1 px-2">
+                            <CalendarIcon size={13} className="text-slate-400" />
+                            <input
+                                type="date"
+                                value={endDate}
+                                onChange={(e) => setEndDate(e.target.value)}
+                                className="bg-transparent border-none outline-none font-bold text-slate-700 text-xs"
+                            />
                         </div>
+                        <button type="button" onClick={() => changeEndDate(-1)} className="px-1.5 h-full text-slate-500 hover:bg-slate-200 border-r border-slate-200" title="اليوم السابق">
+                            <ChevronLeft size={14} />
+                        </button>
                     </div>
-                    <div className="flex-1 min-w-[200px]">
-                        <label className="block text-sm font-bold text-slate-600 mb-2 whitespace-nowrap">إلى تاريخ:</label>
-                        <div className="flex items-center bg-slate-50 rounded-lg border focus-within:ring-2 focus-within:ring-blue-500 overflow-hidden">
-                            <button
-                                onClick={() => changeEndDate(1)}
-                                className="p-2.5 text-slate-500 hover:bg-slate-200 transition-colors border-l"
-                                title="اليوم التالى"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-                            <div className="flex items-center gap-2 px-3 w-full">
-                                <CalendarIcon size={18} className="text-slate-400" />
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className="bg-transparent border-none outline-none font-bold text-slate-700 w-full"
-                                />
-                            </div>
-                            <button
-                                onClick={() => changeEndDate(-1)}
-                                className="p-2.5 text-slate-500 hover:bg-slate-200 transition-colors border-r"
-                                title="اليوم السابق"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
-                        </div>
-                    </div>
-                    <Button onClick={fetchReport} disabled={loading} className="px-8 flex-none h-[42px]">
-                        {loading ? <Loader2 className="animate-spin" size={20} /> : 'تحديث البيانات'}
+
+                    <Button size="sm" onClick={fetchReport} disabled={loading} className="h-8 px-3 text-xs font-bold">
+                        {loading ? <Loader2 className="animate-spin" size={14} /> : 'تحديث'}
                     </Button>
-                </Card>
+                    <Button size="sm" onClick={handlePrint} className="h-8 px-3 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">
+                        <Printer size={14} />
+                        <span>طباعة PDF</span>
+                    </Button>
+                </div>
+            </div>
 
-                {reportData && !reportData.error && reportData.data && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 print:hidden">
-                        <Card className="bg-white p-6 border-slate-200 shadow-sm flex flex-col items-center justify-center text-center">
-                            <span className="text-sm font-bold text-slate-500 mb-1">إجمالي المقبوضات</span>
-                            <span className="text-2xl font-black text-slate-800">{reportData.totals?.receipts ? reportData.totals.receipts.toLocaleString() : '0'}</span>
-                            {grandTotalReceiptsUSD > 0 && (
-                                <span className="text-sm font-bold text-emerald-600 mt-1">${grandTotalReceiptsUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            )}
-                        </Card>
-                        <Card className="bg-white p-6 border-slate-200 shadow-sm flex flex-col items-center justify-center text-center">
-                            <span className="text-sm font-bold text-slate-500 mb-1">إجمالي المصروفات</span>
-                            <span className="text-2xl font-black text-slate-800">{reportData.totals?.expenses ? reportData.totals.expenses.toLocaleString() : '0'}</span>
-                            {grandTotalExpensesUSD > 0 && (
-                                <span className="text-sm font-bold text-emerald-600 mt-1">${grandTotalExpensesUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            )}
-                        </Card>
-                        <Card className="bg-slate-900 p-6 shadow-md flex flex-col items-center justify-center text-center">
-                            <span className="text-sm font-bold text-slate-400 mb-1">الرصيد النهائي</span>
-                            <span className="text-2xl font-black text-white">
-                                {reportData.data.length > 0 ? reportData.data[reportData.data.length - 1].runningBalance.toLocaleString() : (reportData.openingBalance?.toLocaleString() || '0')}
-                            </span>
-                            {(() => {
-                                const lastDay = reportData.data.length > 0 ? reportData.data[reportData.data.length - 1] : null;
-                                const lastRate = (lastDay?.exchangeRate || 0) > 0 ? lastDay!.exchangeRate : exchangeRate;
-                                const lastBalance = lastDay ? lastDay.runningBalance : (reportData.openingBalance || 0);
-                                if (lastRate > 0) {
-                                    return (
-                                        <span className="text-sm font-bold text-emerald-400 mt-1">
-                                            ${(lastBalance / lastRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        </span>
-                                    );
-                                }
-                                return null;
-                            })()}
-                        </Card>
+            {/* 2. Compact Opening Balance Config + 3 KPIs Strip — Screen Only */}
+            <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-2 print:hidden">
+                {/* Opening Balance Inline Bar */}
+                <div className="lg:col-span-5 bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
+                        <span className="text-[11px] font-bold text-amber-900 whitespace-nowrap">افتتاحي:</span>
+                        <input
+                            type="number"
+                            value={initialBalance}
+                            onChange={(e) => setInitialBalance(parseFloat(e.target.value) || 0)}
+                            className="w-full h-7 px-2 rounded-md border border-amber-300 bg-white text-xs font-mono font-bold text-slate-800 outline-none"
+                        />
                     </div>
-                )}
+                    <input
+                        type="date"
+                        value={initialBalanceDate}
+                        onChange={(e) => setInitialBalanceDate(e.target.value)}
+                        className="h-7 px-2 rounded-md border border-amber-300 bg-white text-xs font-bold text-slate-800 outline-none"
+                    />
+                    <button
+                        type="button"
+                        onClick={handleSaveBalance}
+                        disabled={savingBalance}
+                        className="h-7 px-2.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0"
+                    >
+                        {savingBalance ? <Loader2 className="animate-spin" size={12} /> : <Save size={12} />}
+                        <span>حفظ</span>
+                    </button>
+                    {balanceMessage.text && (
+                        <span className={`text-[10.5px] font-bold w-full ${balanceMessage.type === 'error' ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            {balanceMessage.text}
+                        </span>
+                    )}
+                </div>
 
-                {/* Printable Report Document */}
-                {reportData && !reportData.error && reportData.data && (
-                    <div className="bg-white rounded border border-slate-200 p-12 print:border-none print:shadow-none print:p-0 font-sans mx-auto shadow-sm min-h-[800px] printable-doc">
-                        {/* Title Section matching the image perfectly */}
-                        <div className="text-center mb-8 flex flex-col items-center justify-center space-y-3 report-header">
-                            <h4 className="text-xl font-bold font-serif mb-2">بسم الله الرحمن الرحيم</h4>
-                            <h2 className="text-2xl font-bold font-serif underline underline-offset-8 mb-2">حركة المقبوضات والمصروفات</h2>
+                {/* 3 Compact KPIs */}
+                <div className="lg:col-span-7 grid grid-cols-3 gap-2">
+                    <div className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex flex-col justify-center">
+                        <span className="text-[10.5px] font-bold text-slate-500">إجمالي المقبوضات</span>
+                        <div className="flex items-baseline justify-between mt-0.5">
+                            <span className="text-sm font-black font-mono text-emerald-700">
+                                {reportData?.totals?.receipts ? reportData.totals.receipts.toLocaleString() : '0'}
+                            </span>
+                            {grandTotalReceiptsUSD > 0 && (
+                                <span className="text-[10.5px] font-mono font-bold text-emerald-600">
+                                    ${grandTotalReceiptsUSD.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                </span>
+                            )}
+                        </div>
+                    </div>
 
-                            {/* Dates formatted explicitly to match image: من يوم YYYY/MM/DD إلى YYYY/MM/DD */}
-                            <h3 className="text-lg font-bold">
-                                من يوم <span dir="ltr" className="inline-block">{new Date(startDate).toLocaleDateString('en-CA').replace(/-/g, '/')}</span> إلى <span dir="ltr" className="inline-block">{new Date(endDate).toLocaleDateString('en-CA').replace(/-/g, '/')}</span>
+                    <div className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex flex-col justify-center">
+                        <span className="text-[10.5px] font-bold text-slate-500">إجمالي المصروفات</span>
+                        <div className="flex items-baseline justify-between mt-0.5">
+                            <span className="text-sm font-black font-mono text-rose-700">
+                                {reportData?.totals?.expenses ? reportData.totals.expenses.toLocaleString() : '0'}
+                            </span>
+                            {grandTotalExpensesUSD > 0 && (
+                                <span className="text-[10.5px] font-mono font-bold text-rose-600">
+                                    ${grandTotalExpensesUSD.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-900 rounded-xl px-3 py-1.5 flex flex-col justify-center">
+                        <span className="text-[10.5px] font-bold text-slate-400">الرصيد النهائي</span>
+                        <div className="flex items-baseline justify-between mt-0.5">
+                            <span className="text-sm font-black font-mono text-white">
+                                {finalBalance.toLocaleString()}
+                            </span>
+                            {lastRate > 0 && (
+                                <span className="text-[10.5px] font-mono font-bold text-emerald-400">
+                                    ${(finalBalance / lastRate).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* 3. Printable Report Document — Bounded Scroll on Desktop, Full A4 on Print */}
+            <div className="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-auto custom-scrollbar p-4 sm:p-6 print:border-none print:shadow-none print:p-0 print:overflow-visible printable-doc">
+                {loading && !reportData ? (
+                    <div className="h-full flex items-center justify-center text-slate-400 text-xs font-bold gap-2">
+                        <Loader2 className="animate-spin" size={18} /> جاري إعداد كشف الحركة...
+                    </div>
+                ) : reportData && !reportData.error && reportData.data ? (
+                    <div className="max-w-3xl mx-auto">
+                        {/* Title Section matching A4 formal voucher */}
+                        <div className="text-center mb-4 flex flex-col items-center justify-center space-y-1.5 report-header">
+                            <h4 className="text-base font-bold font-serif">بسم الله الرحمن الرحيم</h4>
+                            <h2 className="text-lg sm:text-xl font-bold font-serif underline underline-offset-4">حركة المقبوضات والمصروفات</h2>
+
+                            <h3 className="text-sm font-bold">
+                                من يوم <span dir="ltr" className="inline-block font-mono">{new Date(startDate).toLocaleDateString('en-CA').replace(/-/g, '/')}</span> إلى{' '}
+                                <span dir="ltr" className="inline-block font-mono">{new Date(endDate).toLocaleDateString('en-CA').replace(/-/g, '/')}</span>
                             </h3>
 
-                            <h3 className="text-lg font-bold border-b border-black pb-1">
-                                 رصيد مرحل من يوم <span dir="ltr" className="inline-block mx-1">
-                                     {/* The day *before* the start date */}
-                                     {(() => {
-                                         const d = new Date(startDate);
-                                         d.setDate(d.getDate() - 1);
-                                         return d.toLocaleDateString('en-CA').replace(/-/g, '/');
-                                     })()}
-                                 </span> 
-                                 <span className="mr-8">{reportData.openingBalance ? reportData.openingBalance.toLocaleString() : '0'} ج.س</span>
-                                 {(() => {
-                                     const rate = reportData.openingBalanceRate > 0 ? reportData.openingBalanceRate : exchangeRate;
-                                     if (rate > 0 && reportData.openingBalance > 0) {
-                                         return (
-                                             <span className="mr-4 text-emerald-600 font-bold print:text-black">
-                                                 (${Math.round(reportData.openingBalance / rate).toLocaleString()})
-                                             </span>
-                                         );
-                                     }
-                                     return null;
-                                 })()}
+                            <h3 className="text-sm font-bold border-b border-black pb-1">
+                                رصيد مرحل من يوم{' '}
+                                <span dir="ltr" className="inline-block mx-1 font-mono">
+                                    {(() => {
+                                        const d = new Date(startDate)
+                                        d.setDate(d.getDate() - 1)
+                                        return d.toLocaleDateString('en-CA').replace(/-/g, '/')
+                                    })()}
+                                </span>
+                                <span className="mr-6 font-mono">{reportData.openingBalance ? reportData.openingBalance.toLocaleString() : '0'} ج.س</span>
+                                {(() => {
+                                    const rate = reportData.openingBalanceRate > 0 ? reportData.openingBalanceRate : exchangeRate
+                                    if (rate > 0 && reportData.openingBalance > 0) {
+                                        return (
+                                            <span className="mr-3 text-emerald-600 font-mono font-bold print:text-black">
+                                                (${Math.round(reportData.openingBalance / rate).toLocaleString()})
+                                            </span>
+                                        )
+                                    }
+                                    return null
+                                })()}
                             </h3>
                         </div>
 
-                        {/* Exact Table replication */}
-                        <div className="flex justify-center mt-10">
-                            <table className="report-table w-full max-w-3xl text-center border-collapse text-base font-bold">
-                                <thead>
+                        {/* Classical Movement Table */}
+                        <div className="flex justify-center mt-4">
+                            <table className="report-table w-full text-center border-collapse text-xs sm:text-sm font-bold">
+                                <thead className="sticky top-0 z-10 bg-slate-50 print:static print:bg-transparent">
                                     <tr>
                                         <th className="border border-black p-2">التاريخ</th>
                                         <th className="border border-black p-2">المقبوضات</th>
@@ -366,51 +358,52 @@ export default function CashFlowMovement() {
                                 </thead>
                                 <tbody>
                                     {reportData.data.map((row, idx) => {
-                                        const rowRate = row.exchangeRate > 0 ? row.exchangeRate : exchangeRate;
+                                        const rowRate = row.exchangeRate > 0 ? row.exchangeRate : exchangeRate
                                         return (
-                                        <tr key={idx}>
-                                            <td className="border border-black p-2 align-top" dir="ltr">{row.date.replace('-', '/')}</td>
-                                            <td className="border border-black p-2 align-top">
-                                                <div className="flex flex-col items-center justify-center">
-                                                    <span>{row.receipts > 0 ? row.receipts.toLocaleString() : '-'}</span>
-                                                    {rowRate > 0 && row.receipts > 0 && (
-                                                        <span className="text-emerald-600 font-bold text-xs mt-1 block tracking-wider print:text-black">
-                                                            ${(row.receipts / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="border border-black p-2 align-top">
-                                                <div className="flex flex-col items-center justify-center">
-                                                    <span>{row.expenses > 0 ? row.expenses.toLocaleString() : '-'}</span>
-                                                    {rowRate > 0 && row.expenses > 0 && (
-                                                        <span className="text-emerald-600 font-bold text-xs mt-1 block tracking-wider print:text-black">
-                                                            ${(row.expenses / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="border border-black p-2 font-black align-top">
-                                                <div className="flex flex-col items-center justify-center">
-                                                    <span>{row.runningBalance.toLocaleString()}</span>
-                                                    {rowRate > 0 && (
-                                                        <span className="text-emerald-600 font-black text-xs mt-1 block tracking-wider print:text-black">
-                                                            ${(row.runningBalance / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    )})}
+                                            <tr key={idx}>
+                                                <td className="border border-black p-1.5 align-top font-mono" dir="ltr">{row.date.replace('-', '/')}</td>
+                                                <td className="border border-black p-1.5 align-top">
+                                                    <div className="flex flex-col items-center justify-center">
+                                                        <span className="font-mono">{row.receipts > 0 ? row.receipts.toLocaleString() : '-'}</span>
+                                                        {rowRate > 0 && row.receipts > 0 && (
+                                                            <span className="text-emerald-600 font-mono font-bold text-[11px] mt-0.5 block tracking-wider print:text-black">
+                                                                ${(row.receipts / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="border border-black p-1.5 align-top">
+                                                    <div className="flex flex-col items-center justify-center">
+                                                        <span className="font-mono">{row.expenses > 0 ? row.expenses.toLocaleString() : '-'}</span>
+                                                        {rowRate > 0 && row.expenses > 0 && (
+                                                            <span className="text-emerald-600 font-mono font-bold text-[11px] mt-0.5 block tracking-wider print:text-black">
+                                                                ${(row.expenses / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="border border-black p-1.5 font-black align-top">
+                                                    <div className="flex flex-col items-center justify-center">
+                                                        <span className="font-mono">{row.runningBalance.toLocaleString()}</span>
+                                                        {rowRate > 0 && (
+                                                            <span className="text-emerald-600 font-mono font-black text-[11px] mt-0.5 block tracking-wider print:text-black">
+                                                                ${(row.runningBalance / rowRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
 
                                     {/* Footer Row */}
-                                    <tr className="border-t-[3px] border-t-black">
+                                    <tr className="border-t-[3px] border-t-black bg-slate-50 print:bg-transparent">
                                         <td className="border border-black p-2 font-black align-top">الجملة</td>
                                         <td className="border border-black p-2 font-black align-top">
                                             <div className="flex flex-col items-center justify-center">
-                                                <span>{reportData.totals?.receipts ? reportData.totals.receipts.toLocaleString() : '0'}</span>
+                                                <span className="font-mono">{reportData.totals?.receipts ? reportData.totals.receipts.toLocaleString() : '0'}</span>
                                                 {grandTotalReceiptsUSD > 0 && reportData.totals?.receipts > 0 && (
-                                                    <span className="text-emerald-600 font-black text-xs mt-1 block tracking-wider print:text-black">
+                                                    <span className="text-emerald-600 font-mono font-black text-[11px] mt-0.5 block tracking-wider print:text-black">
                                                         ${grandTotalReceiptsUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
                                                 )}
@@ -418,9 +411,9 @@ export default function CashFlowMovement() {
                                         </td>
                                         <td className="border border-black p-2 font-black align-top">
                                             <div className="flex flex-col items-center justify-center">
-                                                <span>{reportData.totals?.expenses ? reportData.totals.expenses.toLocaleString() : '0'}</span>
+                                                <span className="font-mono">{reportData.totals?.expenses ? reportData.totals.expenses.toLocaleString() : '0'}</span>
                                                 {grandTotalExpensesUSD > 0 && reportData.totals?.expenses > 0 && (
-                                                    <span className="text-emerald-600 font-black text-xs mt-1 block tracking-wider print:text-black">
+                                                    <span className="text-emerald-600 font-mono font-black text-[11px] mt-0.5 block tracking-wider print:text-black">
                                                         ${grandTotalExpensesUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
                                                 )}
@@ -431,6 +424,10 @@ export default function CashFlowMovement() {
                                 </tbody>
                             </table>
                         </div>
+                    </div>
+                ) : (
+                    <div className="h-full flex items-center justify-center text-slate-400 text-xs font-bold">
+                        لا توجد بيانات حركة للفترة المحددة.
                     </div>
                 )}
             </div>
@@ -446,19 +443,15 @@ export default function CashFlowMovement() {
                         -webkit-print-color-adjust: exact;
                         print-color-adjust: exact;
                     }
-                    
-                    /* Make all fonts pure black for print */
                     .printable-doc, .printable-doc * {
                         color: #000 !important;
                     }
-
-                    /* Match exact table cell borders */
                     .report-table th, .report-table td {
                         border-color: #000 !important;
                         border-width: 1px !important;
                     }
                 }
             `}</style>
-        </main >
+        </WorkspaceShell>
     )
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
 import { downloadExcelCsv } from '@/lib/csvExport'
@@ -565,10 +565,9 @@ export default function MizanAccountingCenterPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-[#f6f8fa]">
-                <Navbar />
-                <div className="max-w-lg mx-auto px-4 py-12 text-center">
-                    <div className="p-6 rounded-xl space-y-2 border border-slate-200 bg-white">
+            <WorkspaceShell>
+                <div className="flex-1 flex items-center justify-center p-6 text-center">
+                    <div className="max-w-md w-full p-6 rounded-xl space-y-2 border border-slate-200 bg-white">
                         <Lock className="mx-auto text-rose-600" size={34} />
                         <h1 className="text-base font-extrabold text-slate-900">صلاحية غير كافية</h1>
                         <p className="text-xs text-slate-500">
@@ -576,7 +575,7 @@ export default function MizanAccountingCenterPage() {
                         </p>
                     </div>
                 </div>
-            </main>
+            </WorkspaceShell>
         )
     }
 
@@ -598,12 +597,7 @@ export default function MizanAccountingCenterPage() {
     ]
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans print:h-auto print:overflow-visible print:bg-white">
-            <div className="shrink-0 print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5 print:p-4">
+        <WorkspaceShell printable maxWidthClass="max-w-[1460px]" bodyClassName="px-2 sm:px-3 py-1.5 gap-1.5 print:p-4">
                 {/* Print Header */}
                 <div className="hidden print:block text-center border-b-2 border-slate-800 pb-3 mb-3">
                     <h2 className="text-xl font-black text-slate-900">{companyName} — القوائم المالية ودفتر الأستاذ الموحد</h2>
@@ -1477,7 +1471,6 @@ export default function MizanAccountingCenterPage() {
                         </>
                     )}
                 </section>
-            </div>
 
             {/* GL ACCOUNT LEDGER MODAL (SAP FBL3N) */}
             {ledgerModal.open && (
@@ -1649,6 +1642,6 @@ export default function MizanAccountingCenterPage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

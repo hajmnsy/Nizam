@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { useTenant } from '@/components/TenantProvider'
@@ -268,10 +268,7 @@ export default function ProjectsAndContractsPage() {
     }
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Header Strip */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="flex items-center gap-2.5">
@@ -556,7 +553,6 @@ export default function ProjectsAndContractsPage() {
                         )}
                     </div>
                 </div>
-            </div>
 
             {/* MODAL 1: New Contract */}
             {showNewContract && (
@@ -675,6 +671,6 @@ export default function ProjectsAndContractsPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

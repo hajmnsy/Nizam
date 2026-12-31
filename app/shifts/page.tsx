@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -131,117 +131,78 @@ export default function ShiftClosePage() {
         branches.find(b => String(b.id) === String(selectedBranchId || preview?.branchId))?.name || 'الفرع النشط'
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-16 font-sans print:bg-white print:pb-0">
-            <div className="print:hidden">
-                <Navbar />
-            </div>
-
-            <div className="container mx-auto p-4 md:p-6 max-w-6xl space-y-6 animate-fade-in print:hidden">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-                            <Calculator className="text-emerald-600" size={32} />
-                            تقفيل الوردية اليومي ومطابقة الخزنة
-                        </h1>
-                        <p className="text-xs md:text-sm text-slate-500 font-bold mt-1">
-                            حساب صافي الكاش المتوقع في الدرج (المبيعات والتحصيلات النقدية − المنصرفات النقدية) ومطابقته مع الجرد الفعلي نهاية اليوم.
-                        </p>
+        <WorkspaceShell printable>
+            <div className="flex-1 min-h-0 flex flex-col gap-2 print:hidden">
+                {/* Compact Header Bar */}
+                <section className="shrink-0 bg-white border border-gray-200 rounded-xl px-3.5 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            <Calculator size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                                تقفيل الوردية اليومي ومطابقة الخزنة
+                            </h1>
+                            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+                                مطابقة الكاش المتوقع بالدرج (الوارد − المصروف النقدي) مع الجرد الفعلي وتسليم العهدة
+                            </p>
+                        </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         {currentUser?.role === 'ADMIN' && branches.length > 0 && (
                             <select
                                 value={selectedBranchId}
-                                onChange={(e) => {
-                                    setSelectedBranchId(e.target.value)
-                                    loadData(e.target.value, selectedDate)
-                                }}
-                                className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-black outline-none"
+                                onChange={(e) => { setSelectedBranchId(e.target.value); loadData(e.target.value, selectedDate) }}
+                                className="h-8 border border-slate-300 rounded-lg px-2 bg-slate-50 text-xs font-bold outline-none"
                             >
-                                {branches.map(b => (
-                                    <option key={b.id} value={b.id}>{b.name}</option>
-                                ))}
+                                {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                             </select>
                         )}
                         <input
                             type="date"
                             value={selectedDate}
-                            onChange={(e) => {
-                                setSelectedDate(e.target.value)
-                                loadData(selectedBranchId, e.target.value)
-                            }}
-                            className="h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-mono font-bold outline-none"
+                            onChange={(e) => { setSelectedDate(e.target.value); loadData(selectedBranchId, e.target.value) }}
+                            className="h-8 border border-slate-300 rounded-lg px-2 bg-slate-50 text-xs font-mono font-bold outline-none"
                         />
-                        <Button
-                            onClick={() => loadData(selectedBranchId, selectedDate)}
-                            variant="outline"
-                            className="h-10 bg-white text-xs font-black px-3 rounded-xl"
-                        >
-                            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                        <Button onClick={() => loadData(selectedBranchId, selectedDate)} variant="outline" className="h-8 bg-white text-xs px-2.5 rounded-lg">
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                         </Button>
                     </div>
-                </div>
+                </section>
 
-                {/* Live Expected Shift Summary */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="p-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50/50">
-                        <div className="flex items-center justify-between text-xs font-black text-emerald-800 mb-1">
-                            <span>صافي الكاش المتوقع بالدرج</span>
-                            <Banknote size={18} />
+                {/* Compact 4-Card KPI Strip */}
+                <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/50">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800">
+                            <span>صافي الكاش المتوقع بالدرج</span><Banknote size={14} />
                         </div>
-                        <div className="text-2xl font-black font-mono text-emerald-950">
-                            {expectedCash.toLocaleString()} <span className="text-xs font-sans">ج.س</span>
+                        <div className="text-base font-black font-mono text-emerald-950">{expectedCash.toLocaleString()} <span className="text-[10px] font-sans">ج.س</span></div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl border border-blue-200 bg-white">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-700">
+                            <span>تحويلات بنكية للشركة</span><Landmark size={14} />
                         </div>
-                        <div className="text-[10px] font-bold text-emerald-700 mt-1">
-                            وارد كاش: {(preview?.cashIn || 0).toLocaleString()} − مصروف كاش: {(preview?.cashExpenses || 0).toLocaleString()}
+                        <div className="text-base font-black font-mono text-blue-900">{(preview?.totalBank || 0).toLocaleString()} <span className="text-[10px] font-sans">ج.س</span></div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl border border-purple-200 bg-white">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-purple-700">
+                            <span>الشيكات ({preview?.salesCount || 0} فاتورة)</span><CreditCard size={14} />
                         </div>
-                    </Card>
+                        <div className="text-base font-black font-mono text-purple-900">{(preview?.totalCheque || 0).toLocaleString()} <span className="text-[10px] font-sans">ج.س</span></div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl border border-rose-200 bg-white">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-rose-700">
+                            <span>المنصرفات ({activeBranchName})</span><TrendingDown size={14} />
+                        </div>
+                        <div className="text-base font-black font-mono text-rose-900">{(preview?.totalExpenses || 0).toLocaleString()} <span className="text-[10px] font-sans">ج.س</span></div>
+                    </div>
+                </section>
 
-                    <Card className="p-4 rounded-2xl border border-blue-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-blue-700 mb-1">
-                            <span>تحويلات بنكية للشركة</span>
-                            <Landmark size={18} />
-                        </div>
-                        <div className="text-2xl font-black font-mono text-blue-900">
-                            {(preview?.totalBank || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
-                        </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">مستثنى منها التحويل المباشر للموردين</div>
-                    </Card>
-
-                    <Card className="p-4 rounded-2xl border border-purple-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-purple-700 mb-1">
-                            <span>الشيكات المستلمة</span>
-                            <CreditCard size={18} />
-                        </div>
-                        <div className="text-2xl font-black font-mono text-purple-900">
-                            {(preview?.totalCheque || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
-                        </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">عدد فواتير اليوم: {preview?.salesCount || 0}</div>
-                    </Card>
-
-                    <Card className="p-4 rounded-2xl border border-rose-200 bg-white">
-                        <div className="flex items-center justify-between text-xs font-bold text-rose-700 mb-1">
-                            <span>إجمالي المنصرفات اليومية</span>
-                            <TrendingDown size={18} />
-                        </div>
-                        <div className="text-2xl font-black font-mono text-rose-900">
-                            {(preview?.totalExpenses || 0).toLocaleString()} <span className="text-xs font-sans">ج.س</span>
-                        </div>
-                        <div className="text-[10px] font-bold text-slate-400 mt-1">الفرع: {activeBranchName}</div>
-                    </Card>
-                </div>
-
-                {/* Close Shift Form */}
-                <Card className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <h2 className="text-lg font-black text-slate-900 mb-4 flex items-center gap-2">
-                        <CheckCircle2 className="text-emerald-600" size={22} />
-                        اعتماد تقفيل وردية ({activeBranchName}) بتاريخ {selectedDate}
-                    </h2>
-                    <form onSubmit={handleCloseShift} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                        <div className="md:col-span-4">
-                            <label className="block text-xs font-black text-slate-700 mb-1.5">
-                                الكاش الفعلي المعدود في الدرج (ج.س) *
-                            </label>
+                {/* Compact Close Shift Bar */}
+                <Card noPadding className="shrink-0 p-3 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-2">
+                    <form onSubmit={handleCloseShift} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                        <div className="md:col-span-3">
+                            <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">الكاش الفعلي بالدرج (ج.س) *</label>
                             <Input
                                 type="number"
                                 step="any"
@@ -250,143 +211,80 @@ export default function ShiftClosePage() {
                                 onChange={(e) => setActualCash(e.target.value)}
                                 placeholder={String(expectedCash)}
                                 required
-                                className="h-12 text-lg font-mono font-black border-2 border-emerald-400 text-emerald-900"
+                                className="h-9 text-sm font-mono font-black border border-emerald-400 text-emerald-900"
                             />
                         </div>
-                        <div className="md:col-span-5">
-                            <label className="block text-xs font-black text-slate-700 mb-1.5">
-                                ملاحظات التسليم أو سبب الفرق (إن وجد)
-                            </label>
-                            <Input
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                placeholder="مثال: تم تسليم العهدة للمدير / مطابقة تامة..."
-                                className="h-12 text-xs font-bold"
-                            />
+                        <div className="md:col-span-6">
+                            <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">ملاحظات التسليم ({activeBranchName} — {selectedDate})</label>
+                            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="مثال: تم تسليم العهدة للمدير / مطابقة تامة..." className="h-9 text-xs font-bold" />
                         </div>
                         <div className="md:col-span-3">
-                            <Button
-                                type="submit"
-                                disabled={saving}
-                                className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-xl shadow-md flex items-center justify-center gap-2"
-                            >
-                                {saving ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
+                            <Button type="submit" disabled={saving} className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5">
+                                {saving ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={14} />}
                                 <span>اعتماد تقفيل الوردية</span>
                             </Button>
                         </div>
                     </form>
-
                     {liveVariance !== null && (
-                        <div
-                            className={`mt-4 p-3.5 rounded-2xl border text-xs font-black flex items-center justify-between ${
-                                liveVariance === 0
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                                    : liveVariance > 0
-                                    ? 'bg-blue-50 border-blue-300 text-blue-900'
-                                    : 'bg-rose-50 border-rose-300 text-rose-900'
-                            }`}
-                        >
-                            <span className="flex items-center gap-2">
-                                {liveVariance === 0 ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-                                {liveVariance === 0
-                                    ? 'مطابقة تامة 100%! لا يوجد أي عجز أو زيادة في الكاش.'
-                                    : liveVariance > 0
-                                    ? `يوجد زيادة نقدية في الدرج بمقدار (+${liveVariance.toLocaleString()} ج.س)`
-                                    : `تنبيه: يوجد عجز نقدي في الدرج بمقدار (${liveVariance.toLocaleString()} ج.س)`}
+                        <div className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center justify-between ${liveVariance === 0 ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : liveVariance > 0 ? 'bg-blue-50 border-blue-300 text-blue-900' : 'bg-rose-50 border-rose-300 text-rose-900'}`}>
+                            <span className="flex items-center gap-1.5">
+                                {liveVariance === 0 ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+                                {liveVariance === 0 ? 'مطابقة تامة 100%!' : liveVariance > 0 ? `زيادة نقدية (+${liveVariance.toLocaleString()} ج.س)` : `عجز نقدي (${liveVariance.toLocaleString()} ج.س)`}
                             </span>
-                            <span className="font-mono text-sm">
-                                {liveVariance > 0 ? `+${liveVariance.toLocaleString()}` : liveVariance.toLocaleString()} ج.س
-                            </span>
+                            <span className="font-mono">{liveVariance > 0 ? `+${liveVariance.toLocaleString()}` : liveVariance.toLocaleString()} ج.س</span>
                         </div>
                     )}
                 </Card>
 
-                {/* Shift History Table */}
-                <Card className="rounded-2xl overflow-hidden border border-slate-200 bg-white">
-                    <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-                        <h3 className="text-sm font-black text-slate-800">سجل الورديات المقفلة السابقة ({history.length})</h3>
+                {/* Bounded Scrollable Shift History Table */}
+                <Card noPadding className="flex-1 min-h-0 rounded-xl overflow-hidden border border-slate-200 bg-white flex flex-col">
+                    <div className="shrink-0 px-3 py-1.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                        <h3 className="text-xs font-black text-slate-800">سجل الورديات المقفلة السابقة ({history.length})</h3>
                     </div>
-                    <div className="overflow-x-auto">
+                    <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                         <table className="w-full text-right border-collapse text-xs">
-                            <thead>
-                                <tr className="bg-slate-100 text-slate-600 font-black border-b border-slate-200">
-                                    <th className="p-3">#</th>
-                                    <th className="p-3">التاريخ والفرع</th>
-                                    <th className="p-3">الكاشير / المقفل</th>
-                                    <th className="p-3 text-center">المتوقع (كاش)</th>
-                                    <th className="p-3 text-center">الفعلي (كاش)</th>
-                                    <th className="p-3 text-center">الفرق</th>
-                                    <th className="p-3 text-center">بنك + شيكات</th>
-                                    <th className="p-3 text-center">إجراءات</th>
+                            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 font-black border-b border-slate-200 text-[11px]">
+                                <tr>
+                                    <th className="py-2 px-2.5">#</th>
+                                    <th className="py-2 px-2.5">التاريخ والفرع</th>
+                                    <th className="py-2 px-2.5">الكاشير</th>
+                                    <th className="py-2 px-2.5 text-center">المتوقع</th>
+                                    <th className="py-2 px-2.5 text-center">الفعلي</th>
+                                    <th className="py-2 px-2.5 text-center">الفرق</th>
+                                    <th className="py-2 px-2.5 text-center">بنك + شيكات</th>
+                                    <th className="py-2 px-2.5 text-center">إجراء</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
                                 {history.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={8} className="p-8 text-center text-slate-400">
-                                            لم يتم تسجيل أي تقفيل وردية حتى الآن
-                                        </td>
-                                    </tr>
+                                    <tr><td colSpan={8} className="p-8 text-center text-slate-400">لم يتم تسجيل أي تقفيل وردية حتى الآن</td></tr>
                                 ) : (
                                     history.map(h => (
                                         <tr key={h.id} className="hover:bg-slate-50">
-                                            <td className="p-3 font-mono text-slate-500">#{h.id}</td>
-                                            <td className="p-3">
-                                                <div className="font-mono text-slate-900">
-                                                    {new Date(h.shiftDate).toLocaleDateString('ar-EG')}
-                                                </div>
+                                            <td className="py-1.5 px-2.5 font-mono text-slate-500">#{h.id}</td>
+                                            <td className="py-1.5 px-2.5">
+                                                <div className="font-mono text-slate-900">{new Date(h.shiftDate).toLocaleDateString('ar-EG')}</div>
                                                 <div className="text-[10px] text-indigo-700">{h.branch?.name}</div>
                                             </td>
-                                            <td className="p-3">
+                                            <td className="py-1.5 px-2.5">
                                                 <div>{h.closedByName || '-'}</div>
-                                                {h.notes && <div className="text-[10px] text-slate-400 truncate max-w-[180px]">{h.notes}</div>}
+                                                {h.notes && <div className="text-[10px] text-slate-400 truncate max-w-[160px]">{h.notes}</div>}
                                             </td>
-                                            <td className="p-3 text-center font-mono">{Number(h.expectedCash || 0).toLocaleString()}</td>
-                                            <td className="p-3 text-center font-mono font-black text-emerald-800">
-                                                {Number(h.actualCash || 0).toLocaleString()}
-                                            </td>
-                                            <td className="p-3 text-center font-mono">
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                                                        h.varianceCash === 0
-                                                            ? 'bg-emerald-100 text-emerald-800'
-                                                            : h.varianceCash > 0
-                                                            ? 'bg-blue-100 text-blue-800'
-                                                            : 'bg-rose-100 text-rose-800'
-                                                    }`}
-                                                >
-                                                    {h.varianceCash === 0
-                                                        ? 'مطابق '
-                                                        : h.varianceCash > 0
-                                                        ? `+${Number(h.varianceCash).toLocaleString()}`
-                                                        : Number(h.varianceCash).toLocaleString()}
+                                            <td className="py-1.5 px-2.5 text-center font-mono">{Number(h.expectedCash || 0).toLocaleString()}</td>
+                                            <td className="py-1.5 px-2.5 text-center font-mono font-black text-emerald-800">{Number(h.actualCash || 0).toLocaleString()}</td>
+                                            <td className="py-1.5 px-2.5 text-center font-mono">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${h.varianceCash === 0 ? 'bg-emerald-100 text-emerald-800' : h.varianceCash > 0 ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-800'}`}>
+                                                    {h.varianceCash === 0 ? 'مطابق' : h.varianceCash > 0 ? `+${Number(h.varianceCash).toLocaleString()}` : Number(h.varianceCash).toLocaleString()}
                                                 </span>
                                             </td>
-                                            <td className="p-3 text-center font-mono text-[11px] text-slate-600">
-                                                بنك: {Number(h.totalBank || 0).toLocaleString()} | شيك: {Number(h.totalCheque || 0).toLocaleString()}
+                                            <td className="py-1.5 px-2.5 text-center font-mono text-[11px] text-slate-600">
+                                                بنك: {Number(h.totalBank || 0).toLocaleString()} • شيك: {Number(h.totalCheque || 0).toLocaleString()}
                                             </td>
-                                            <td className="p-3 text-center">
-                                                <div className="flex items-center justify-center gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setPrintRecord(h)
-                                                            setTimeout(() => window.print(), 200)
-                                                        }}
-                                                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                                        title="طباعة تقرير تسليم الوردية"
-                                                    >
-                                                        <Printer size={14} />
-                                                    </button>
+                                            <td className="py-1.5 px-2.5 text-center">
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <button type="button" onClick={() => { setPrintRecord(h); setTimeout(() => window.print(), 200) }} className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700" title="طباعة"><Printer size={13} /></button>
                                                     {currentUser?.role === 'ADMIN' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteShift(h.id)}
-                                                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
-                                                            title="حذف السجل"
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
+                                                        <button type="button" onClick={() => handleDeleteShift(h.id)} className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600" title="حذف"><Trash2 size={13} /></button>
                                                     )}
                                                 </div>
                                             </td>
@@ -458,6 +356,6 @@ export default function ShiftClosePage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }
