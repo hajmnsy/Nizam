@@ -62,6 +62,8 @@ const POPULAR_BANKS = [
     'بنك الخرطوم (بنكك)',
     'بنك فيصل الإسلامي (فوري)',
     'بنك أم درمان الوطني (أوكاش)',
+    'بنك المدير / الإدارة',
+    'البنك الاحتياطي',
     'بنك النيل',
     'البنك الأهلي السوداني',
     'بنك العمال الوطني',
@@ -73,10 +75,33 @@ const POPULAR_BANKS = [
     'أخرى (تحديد يدوي)'
 ]
 
+interface DepositTransferLine {
+    id: string
+    paymentMethod: 'BANK' | 'CASH' | 'CHEQUE'
+    bankName: string
+    customBankName: string
+    bankRef: string
+    chequeNumber: string
+    chequeBank: string
+    amount: string
+}
+
+const makeTransferLine = (bankName = 'بنك الخرطوم (بنكك)'): DepositTransferLine => ({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    paymentMethod: 'BANK',
+    bankName,
+    customBankName: '',
+    bankRef: '',
+    chequeNumber: '',
+    chequeBank: '',
+    amount: ''
+})
+
 export default function SuppliersPage() {
     const [suppliers, setSuppliers] = useState<Supplier[]>([])
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
+    const [liveRates, setLiveRates] = useState<{ usd: number; aed: number }>({ usd: 0, aed: 0 })
 
     // Modal state for Add/Edit Supplier
     const [showAddModal, setShowAddModal] = useState(false)
@@ -90,23 +115,19 @@ export default function SuppliersPage() {
     })
     const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null)
 
-    // Modal state for Factory Advance Deposit
+    // Modal state for Factory Advance Deposit (multi-receipt + SDG->USD/AED conversion)
     const [showDepositModal, setShowDepositModal] = useState(false)
     const [depositSupplierId, setDepositSupplierId] = useState<string>('')
     const [savingDeposit, setSavingDeposit] = useState(false)
+    const [deletingDepositId, setDeletingDepositId] = useState<number | null>(null)
     const [depositFormData, setDepositFormData] = useState({
-        amount: '',
-        currency: 'USD',
-        currencyRate: '1',
-        paymentMethod: 'BANK',
-        bankName: 'بنك الخرطوم (بنكك)',
-        customBankName: '',
-        bankRef: '',
-        chequeNumber: '',
-        chequeBank: '',
+        currency: 'USD' as 'USD' | 'AED' | 'SDG',
+        currencyRate: '',
+        inputMode: 'SDG_TO_FOREIGN' as 'SDG_TO_FOREIGN' | 'DIRECT_FOREIGN',
         description: 'إيداع دفعة تحت حساب المشتريات والشحنات',
         date: new Date().toISOString().split('T')[0]
     })
+    const [transferLines, setTransferLines] = useState<DepositTransferLine[]>([makeTransferLine()])
 
     // Selected supplier for detail / statement modal
     const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null)
@@ -178,6 +199,17 @@ export default function SuppliersPage() {
 
     useEffect(() => {
         fetchSuppliers()
+        fetch('/api/exchange-rate', { cache: 'no-store' })
+            .then(r => r.json())
+            .then(d => {
+                if (d) {
+                    setLiveRates({
+                        usd: Number(d.rate) || 0,
+                        aed: Number(d.aedRate) || 0
+                    })
+                }
+            })
+            .catch(console.error)
     }, [])
 
     const handleCreateSupplier = async (e: React.FormEvent) => {
@@ -264,6 +296,12 @@ export default function SuppliersPage() {
         }
     }
 
+    const getDefaultRateForCurrency = (curr: string) => {
+        if (curr === 'USD') return liveRates.usd > 0 ? String(liveRates.usd) : ''
+        if (curr === 'AED') return liveRates.aed > 0 ? String(liveRates.aed) : ''
+        return '1'
+    }
+
     const openDepositModal = (supplier?: Supplier) => {
         if (supplier) {
             setDepositSupplierId(supplier.id.toString())
@@ -271,45 +309,103 @@ export default function SuppliersPage() {
             setDepositSupplierId(suppliers[0].id.toString())
         }
         setDepositFormData({
-            amount: '',
             currency: 'USD',
-            currencyRate: '1',
-            paymentMethod: 'BANK',
-            bankName: 'بنك الخرطوم (بنكك)',
-            customBankName: '',
-            bankRef: '',
-            chequeNumber: '',
-            chequeBank: '',
+            currencyRate: getDefaultRateForCurrency('USD'),
+            inputMode: 'SDG_TO_FOREIGN',
             description: 'إيداع دفعة تحت حساب المشتريات والشحنات',
             date: new Date().toISOString().split('T')[0]
         })
+        setTransferLines([makeTransferLine('بنك الخرطوم (بنكك)')])
         setShowDepositModal(true)
     }
+
+    const handleDepositCurrencyChange = (nextCurrency: 'USD' | 'AED' | 'SDG') => {
+        setDepositFormData(prev => ({
+            ...prev,
+            currency: nextCurrency,
+            currencyRate: getDefaultRateForCurrency(nextCurrency),
+            inputMode: nextCurrency === 'SDG' ? 'DIRECT_FOREIGN' : 'SDG_TO_FOREIGN'
+        }))
+    }
+
+    const updateTransferLine = (id: string, patch: Partial<DepositTransferLine>) => {
+        setTransferLines(prev => prev.map(l => (l.id === id ? { ...l, ...patch } : l)))
+    }
+
+    const addTransferLine = () => {
+        // Pick a different default bank for convenience when splitting across accounts
+        const nextBank =
+            transferLines.length === 1
+                ? 'بنك فيصل الإسلامي (فوري)'
+                : transferLines.length === 2
+                ? 'بنك أم درمان الوطني (أوكاش)'
+                : 'بنك الخرطوم (بنكك)'
+        setTransferLines(prev => [...prev, makeTransferLine(nextBank)])
+    }
+
+    const removeTransferLine = (id: string) => {
+        setTransferLines(prev => (prev.length <= 1 ? prev : prev.filter(l => l.id !== id)))
+    }
+
+    // Live deposit conversion math
+    const agreedRateNum =
+        depositFormData.currency === 'SDG' ? 1 : parseFloat(depositFormData.currencyRate) || 0
+    const isSdgToForeignMode =
+        depositFormData.currency !== 'SDG' && depositFormData.inputMode === 'SDG_TO_FOREIGN'
+
+    const computedLines = transferLines.map(line => {
+        const raw = parseFloat(line.amount) || 0
+        if (depositFormData.currency === 'SDG') {
+            return { ...line, amountSDG: Math.round(raw), amountForeign: Math.round(raw) }
+        }
+        if (isSdgToForeignMode) {
+            const amountSDG = Math.round(raw)
+            const amountForeign = agreedRateNum > 0 ? Math.round((amountSDG / agreedRateNum) * 100) / 100 : 0
+            return { ...line, amountSDG, amountForeign }
+        }
+        const amountForeign = Math.round(raw * 100) / 100
+        const amountSDG = agreedRateNum > 0 ? Math.round(amountForeign * agreedRateNum) : 0
+        return { ...line, amountSDG, amountForeign }
+    })
+
+    const totalDepositSDG = computedLines.reduce((s, l) => s + l.amountSDG, 0)
+    const totalDepositForeign =
+        Math.round(computedLines.reduce((s, l) => s + l.amountForeign, 0) * 100) / 100
 
     const handleCreateDeposit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!depositSupplierId) return alert('الرجاء اختيار المصنع / المورد')
-        if (!depositFormData.amount || parseFloat(depositFormData.amount) <= 0) {
-            return alert('الرجاء إدخال مبلغ صحيح')
+        if (depositFormData.currency !== 'SDG' && agreedRateNum <= 0) {
+            return alert('الرجاء إدخال سعر الصرف المتفق عليه مع المورد (أكبر من صفر)')
+        }
+
+        const validTransfers = transferLines
+            .filter(l => (parseFloat(l.amount) || 0) > 0)
+            .map(l => {
+                const resolvedBank = l.bankName === 'أخرى (تحديد يدوي)' ? l.customBankName.trim() : l.bankName
+                return {
+                    paymentMethod: l.paymentMethod,
+                    bankName: l.paymentMethod === 'BANK' ? resolvedBank : null,
+                    bankRef: l.paymentMethod === 'BANK' ? l.bankRef.trim() || null : null,
+                    chequeNumber: l.paymentMethod === 'CHEQUE' ? l.chequeNumber.trim() || null : null,
+                    chequeBank: l.paymentMethod === 'CHEQUE' ? l.chequeBank.trim() || null : null,
+                    amount: parseFloat(l.amount)
+                }
+            })
+
+        if (validTransfers.length === 0) {
+            return alert('الرجاء إدخال مبلغ صحيح لبند واحد على الأقل')
         }
 
         setSavingDeposit(true)
         try {
-            const finalBankName = depositFormData.bankName === 'أخرى (تحديد يدوي)'
-                ? depositFormData.customBankName
-                : depositFormData.bankName
-
             const payload = {
-                amount: parseFloat(depositFormData.amount),
                 currency: depositFormData.currency,
-                currencyRate: parseFloat(depositFormData.currencyRate) || 1,
-                paymentMethod: depositFormData.paymentMethod,
-                bankName: depositFormData.paymentMethod === 'BANK' ? finalBankName : null,
-                bankRef: depositFormData.paymentMethod === 'BANK' ? depositFormData.bankRef : null,
-                chequeNumber: depositFormData.paymentMethod === 'CHEQUE' ? depositFormData.chequeNumber : null,
-                chequeBank: depositFormData.paymentMethod === 'CHEQUE' ? depositFormData.chequeBank : null,
+                currencyRate: agreedRateNum,
+                inputMode: depositFormData.currency === 'SDG' ? 'DIRECT_FOREIGN' : depositFormData.inputMode,
                 description: depositFormData.description,
-                date: depositFormData.date
+                date: depositFormData.date,
+                transfers: validTransfers
             }
 
             const res = await fetch(`/api/suppliers/${depositSupplierId}/deposits`, {
@@ -318,22 +414,56 @@ export default function SuppliersPage() {
                 body: JSON.stringify(payload)
             })
 
+            const data = await res.json()
             if (res.ok) {
                 setShowDepositModal(false)
                 fetchSuppliers()
                 if (selectedSupplier && selectedSupplier.id.toString() === depositSupplierId) {
                     openStatementModal(selectedSupplier)
                 }
-                alert('تم تسجيل إيداع الدفعة للمصنع بنجاح')
+                const foreignText =
+                    depositFormData.currency !== 'SDG'
+                        ? `${Number(data.totalForeign || totalDepositForeign).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${depositFormData.currency} (معادل ${Number(data.totalSDG || totalDepositSDG).toLocaleString('en-US')} ج.س)`
+                        : `${Number(data.totalSDG || totalDepositSDG).toLocaleString('en-US')} ج.س`
+                alert(`تم تسجيل إيداع الدفعة للمصنع بنجاح: ${foreignText} (${validTransfers.length} ${validTransfers.length > 1 ? 'إشعارات/حسابات' : 'دفعة'})`)
             } else {
-                const err = await res.json()
-                alert(err.error || 'فشل تسجيل الإيداع')
+                alert(data.error || 'فشل تسجيل الإيداع')
             }
         } catch (err) {
             console.error(err)
             alert('حدث خطأ في الاتصال')
         } finally {
             setSavingDeposit(false)
+        }
+    }
+
+    const handleDeleteDeposit = async (depositId: number, label: string) => {
+        if (!selectedSupplier) return
+        if (
+            !confirm(
+                `هل أنت متأكد من حذف الدفعة (${label})؟\nسيتم حذف المنصرف المرتبط وعكس القيد المحاسبي وتحديث رصيد المورد فوراً.`
+            )
+        ) {
+            return
+        }
+
+        setDeletingDepositId(depositId)
+        try {
+            const res = await fetch(`/api/suppliers/${selectedSupplier.id}/deposits/${depositId}`, {
+                method: 'DELETE'
+            })
+            const data = await res.json()
+            if (res.ok) {
+                fetchSuppliers()
+                openStatementModal(selectedSupplier)
+            } else {
+                alert(data.error || 'تعذر حذف الدفعة')
+            }
+        } catch (err) {
+            console.error(err)
+            alert('حدث خطأ في الاتصال')
+        } finally {
+            setDeletingDepositId(null)
         }
     }
 
@@ -597,204 +727,340 @@ export default function SuppliersPage() {
                 )}
             </Card>
 
-                {/* Factory Advance Deposit Modal */}
+                {/* Factory Advance Deposit Modal (z-[70] so it always opens ABOVE Statement Modal!) */}
                 {showDepositModal && (
-                    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-                        <Card className="w-full max-w-lg bg-white rounded-xl p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto">
-                            <div className="flex justify-between items-center border-b pb-3">
-                                <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-                                    <Wallet className="text-emerald-600" size={24} />
-                                    تسجيل إيداع دفعة مقدمة للمصنع
+                    <div className="fixed inset-0 z-[70] bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-3 animate-fade-in">
+                        <Card noPadding className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden">
+                            {/* Modal Header */}
+                            <div className="shrink-0 flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
+                                <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                                    <Wallet className="text-emerald-600" size={20} />
+                                    <span>تسجيل إيداع دفعة مقدمة للمصنع / المورد</span>
                                 </h3>
-                                <button onClick={() => setShowDepositModal(false)} className="p-1 text-slate-400 hover:text-slate-800 rounded-full hover:bg-slate-100">
-                                    <X size={20} />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDepositModal(false)}
+                                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-200/70 transition-colors"
+                                >
+                                    <X size={18} />
                                 </button>
                             </div>
 
-                            <form onSubmit={handleCreateDeposit} className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1">المصنع / المورد المستفيد *</label>
-                                    <select
-                                        value={depositSupplierId}
-                                        onChange={(e) => setDepositSupplierId(e.target.value)}
-                                        required
-                                        className="w-full h-11 border border-slate-300 rounded-xl px-3 bg-white text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
-                                    >
-                                        <option value="">-- اختر المصنع / المورد --</option>
-                                        {suppliers.map(s => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name} {s.company ? `(${s.company})` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">عملة الإيداع *</label>
-                                        <select
-                                            value={depositFormData.currency}
-                                            onChange={(e) => setDepositFormData(prev => ({ ...prev, currency: e.target.value }))}
-                                            className="w-full h-11 border border-slate-300 rounded-xl px-3 bg-white text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
-                                        >
-                                            <option value="USD">دولار أمريكي ($ USD)</option>
-                                            <option value="AED">درهم إماراتي (د.إ AED)</option>
-                                            <option value="SDG">جنيه سوداني (ج.س SDG)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">مبلغ الدفعة المودعة *</label>
-                                        <Input
-                                            type="number"
-                                            step="any"
-                                            value={depositFormData.amount}
-                                            onChange={(e) => setDepositFormData(prev => ({ ...prev, amount: e.target.value }))}
-                                            required
-                                            placeholder="0.00"
-                                            className="h-11 font-black text-lg font-mono text-emerald-700"
-                                            autoFocus
-                                        />
-                                    </div>
-                                </div>
-
-                                {depositFormData.currency !== 'SDG' && (
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">سعر الصرف مقابل الجنيه السوداني</label>
-                                        <Input
-                                            type="number"
-                                            step="any"
-                                            value={depositFormData.currencyRate}
-                                            onChange={(e) => setDepositFormData(prev => ({ ...prev, currencyRate: e.target.value }))}
-                                            placeholder="1"
-                                            className="h-11 font-bold text-sm font-mono"
-                                        />
-                                        <p className="text-[11px] text-slate-400 font-bold mt-1">
-                                            يعادل بالجنيه: {((parseFloat(depositFormData.amount) || 0) * (parseFloat(depositFormData.currencyRate) || 1)).toLocaleString()} ج.س
-                                        </p>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1">طريقة الإيداع والتحويل</label>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        {[
-                                            { id: 'BANK', label: 'تحويل بنكي' },
-                                            { id: 'CHEQUE', label: 'شيك مصرفي' },
-                                            { id: 'CASH', label: 'نقداً كاش' }
-                                        ].map(m => (
-                                            <button
-                                                key={m.id}
-                                                type="button"
-                                                onClick={() => setDepositFormData(prev => ({ ...prev, paymentMethod: m.id }))}
-                                                className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                                                    depositFormData.paymentMethod === m.id
-                                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                                                }`}
-                                            >
-                                                {m.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Detailed Bank Transfer Inputs */}
-                                {depositFormData.paymentMethod === 'BANK' && (
-                                    <div className="bg-blue-50/70 border border-blue-200 p-3.5 rounded-2xl space-y-3 animate-fade-in">
-                                        <div>
-                                            <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم البنك المحول منه / إليه</label>
+                            <form onSubmit={handleCreateDeposit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                                <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-3.5">
+                                    {/* Row 1: Supplier & Date */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                        <div className="sm:col-span-8">
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">المصنع / المورد المستفيد *</label>
                                             <select
-                                                value={depositFormData.bankName}
-                                                onChange={(e) => setDepositFormData(prev => ({ ...prev, bankName: e.target.value }))}
-                                                className="w-full h-10 border border-blue-300 rounded-xl px-3 bg-white text-xs font-bold outline-none"
+                                                value={depositSupplierId}
+                                                onChange={(e) => setDepositSupplierId(e.target.value)}
+                                                required
+                                                className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs sm:text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
                                             >
-                                                {POPULAR_BANKS.map(b => (
-                                                    <option key={b} value={b}>{b}</option>
+                                                <option value="">-- اختر المصنع / المورد --</option>
+                                                {suppliers.map(s => (
+                                                    <option key={s.id} value={s.id}>
+                                                        {s.name} {s.company ? `(${s.company})` : ''}
+                                                    </option>
                                                 ))}
                                             </select>
                                         </div>
-                                        {depositFormData.bankName === 'أخرى (تحديد يدوي)' && (
-                                            <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">اكتب اسم البنك</label>
-                                                <Input
-                                                    value={depositFormData.customBankName}
-                                                    onChange={(e) => setDepositFormData(prev => ({ ...prev, customBankName: e.target.value }))}
-                                                    placeholder="مثال: بنك قطر الوطني"
-                                                    className="h-10 text-xs font-bold bg-white"
-                                                />
-                                            </div>
-                                        )}
-                                        <div>
-                                            <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الإشعار / المرجع للتحويل</label>
+                                        <div className="sm:col-span-4">
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">تاريخ التوريدة</label>
                                             <Input
-                                                value={depositFormData.bankRef}
-                                                onChange={(e) => setDepositFormData(prev => ({ ...prev, bankRef: e.target.value }))}
-                                                placeholder="مثال: TRX-9821734"
-                                                className="h-10 text-xs font-bold bg-white font-mono"
+                                                type="date"
+                                                value={depositFormData.date}
+                                                onChange={(e) => setDepositFormData(prev => ({ ...prev, date: e.target.value }))}
+                                                className="h-10 font-bold text-xs"
                                             />
                                         </div>
                                     </div>
-                                )}
 
-                                {/* Detailed Cheque Inputs */}
-                                {depositFormData.paymentMethod === 'CHEQUE' && (
-                                    <div className="bg-purple-50/70 border border-purple-200 p-3.5 rounded-2xl space-y-3 animate-fade-in">
-                                        <div className="grid grid-cols-2 gap-2">
+                                    {/* Row 2: Account Currency + Agreed Exchange Rate + Mode Toggle */}
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الشيك</label>
-                                                <Input
-                                                    value={depositFormData.chequeNumber}
-                                                    onChange={(e) => setDepositFormData(prev => ({ ...prev, chequeNumber: e.target.value }))}
-                                                    placeholder="مثال: CHQ-5521"
-                                                    className="h-10 text-xs font-bold bg-white font-mono"
-                                                />
+                                                <label className="block text-xs font-bold text-slate-700 mb-1">عملة حساب المورد *</label>
+                                                <select
+                                                    value={depositFormData.currency}
+                                                    onChange={(e) => handleDepositCurrencyChange(e.target.value as 'USD' | 'AED' | 'SDG')}
+                                                    className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs sm:text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
+                                                >
+                                                    <option value="USD">دولار أمريكي ($ USD)</option>
+                                                    <option value="AED">درهم إماراتي (د.إ AED)</option>
+                                                    <option value="SDG">جنيه سوداني (ج.س SDG)</option>
+                                                </select>
                                             </div>
+
+                                            {depositFormData.currency !== 'SDG' ? (
+                                                <div>
+                                                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                        سعر الصرف المتفق عليه مع المورد (ج.س / {depositFormData.currency}) *
+                                                    </label>
+                                                    <Input
+                                                        type="number"
+                                                        step="any"
+                                                        required
+                                                        value={depositFormData.currencyRate}
+                                                        onChange={(e) => setDepositFormData(prev => ({ ...prev, currencyRate: e.target.value }))}
+                                                        placeholder={depositFormData.currency === 'USD' ? 'مثال: 2650' : 'مثال: 720'}
+                                                        className="h-10 font-black text-sm font-mono bg-white text-blue-800"
+                                                    />
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-end">
+                                                    <div className="w-full h-10 px-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-bold flex items-center">
+                                                        التوريد بالعملة الأساسية (الجنيه السوداني) مباشرة
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {depositFormData.currency !== 'SDG' && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+                                                <span className="text-[11px] font-bold text-slate-600">طريقة إدخال المبالغ:</span>
+                                                <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200 gap-0.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDepositFormData(prev => ({ ...prev, inputMode: 'SDG_TO_FOREIGN' }))}
+                                                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                                                            depositFormData.inputMode === 'SDG_TO_FOREIGN'
+                                                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                                                : 'text-slate-600 hover:text-slate-900'
+                                                        }`}
+                                                    >
+                                                        إدخال بالجنيه ← تحويل لـ {depositFormData.currency}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDepositFormData(prev => ({ ...prev, inputMode: 'DIRECT_FOREIGN' }))}
+                                                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                                                            depositFormData.inputMode === 'DIRECT_FOREIGN'
+                                                                ? 'bg-blue-700 text-white shadow-2xs'
+                                                                : 'text-slate-600 hover:text-slate-900'
+                                                        }`}
+                                                    >
+                                                        إيداع مباشر بـ {depositFormData.currency}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Row 3: Multi-Receipt / Multi-Account Lines */}
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم بنك الشيك</label>
-                                                <Input
-                                                    value={depositFormData.chequeBank}
-                                                    onChange={(e) => setDepositFormData(prev => ({ ...prev, chequeBank: e.target.value }))}
-                                                    placeholder="مثال: بنك الخرطوم"
-                                                    className="h-10 text-xs font-bold bg-white"
-                                                />
+                                                <span className="text-xs font-black text-slate-900">
+                                                    تفاصيل الإشعارات والحسابات المحوّل منها ({transferLines.length})
+                                                </span>
+                                                <span className="block text-[10.5px] text-slate-500 font-medium">
+                                                    يمكنك تقسيم التوريدة الواحدة على عدة إشعارات ومن حسابات بنكية أو خزن مختلفة
+                                                </span>
                                             </div>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={addTransferLine}
+                                                className="h-8 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 text-xs font-bold"
+                                            >
+                                                <Plus size={14} />
+                                                <span>إضافة إشعار / حساب آخر</span>
+                                            </Button>
+                                        </div>
+
+                                        <div className="space-y-2.5">
+                                            {computedLines.map((line, idx) => (
+                                                <div
+                                                    key={line.id}
+                                                    className="bg-blue-50/40 border border-blue-200/80 rounded-xl p-3 space-y-2.5"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="px-2 py-0.5 rounded-md bg-blue-700 text-white text-[10.5px] font-mono font-bold">
+                                                                إشعار / دفعة #{idx + 1}
+                                                            </span>
+                                                            <div className="inline-flex bg-white border border-slate-200 rounded-lg p-0.5 gap-0.5">
+                                                                {[
+                                                                    { id: 'BANK', label: 'تحويل بنكي' },
+                                                                    { id: 'CASH', label: 'نقداً كاش' },
+                                                                    { id: 'CHEQUE', label: 'شيك' }
+                                                                ].map(m => (
+                                                                    <button
+                                                                        key={m.id}
+                                                                        type="button"
+                                                                        onClick={() => updateTransferLine(line.id, { paymentMethod: m.id as any })}
+                                                                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                                                                            line.paymentMethod === m.id
+                                                                                ? 'bg-emerald-600 text-white'
+                                                                                : 'text-slate-600 hover:text-slate-900'
+                                                                        }`}
+                                                                    >
+                                                                        {m.label}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2">
+                                                            {isSdgToForeignMode && line.amountForeign > 0 && (
+                                                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-mono font-black">
+                                                                    = {line.amountForeign.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {depositFormData.currency}
+                                                                </span>
+                                                            )}
+                                                            {!isSdgToForeignMode && depositFormData.currency !== 'SDG' && line.amountSDG > 0 && (
+                                                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-mono font-bold">
+                                                                    = {line.amountSDG.toLocaleString('en-US')} ج.س
+                                                                </span>
+                                                            )}
+                                                            {transferLines.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeTransferLine(line.id)}
+                                                                    className="p-1 rounded-md text-rose-600 hover:bg-rose-100 transition-colors"
+                                                                    title="حذف هذا البند"
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                                                        <div className={line.paymentMethod === 'CASH' ? 'sm:col-span-12' : 'sm:col-span-4'}>
+                                                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                                                {depositFormData.currency === 'SDG' || isSdgToForeignMode
+                                                                    ? 'المبلغ بالجنيه السوداني (ج.س) *'
+                                                                    : `المبلغ (${depositFormData.currency}) *`}
+                                                            </label>
+                                                            <Input
+                                                                type="number"
+                                                                step="any"
+                                                                required
+                                                                autoFocus={idx === 0}
+                                                                value={line.amount}
+                                                                onChange={(e) => updateTransferLine(line.id, { amount: e.target.value })}
+                                                                placeholder="0"
+                                                                className="h-9 font-black text-sm font-mono text-emerald-700 bg-white"
+                                                            />
+                                                        </div>
+
+                                                        {line.paymentMethod === 'BANK' && (
+                                                            <>
+                                                                <div className="sm:col-span-4">
+                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">الحساب / البنك المحوّل منه</label>
+                                                                    <select
+                                                                        value={line.bankName}
+                                                                        onChange={(e) => updateTransferLine(line.id, { bankName: e.target.value })}
+                                                                        className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-white text-xs font-bold text-slate-800 outline-none focus:border-emerald-500"
+                                                                    >
+                                                                        {POPULAR_BANKS.map(b => (
+                                                                            <option key={b} value={b}>{b}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                                <div className="sm:col-span-4">
+                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الإشعار / المرجع</label>
+                                                                    <Input
+                                                                        value={line.bankRef}
+                                                                        onChange={(e) => updateTransferLine(line.id, { bankRef: e.target.value })}
+                                                                        placeholder="مثال: TRX-9821734"
+                                                                        className="h-9 text-xs font-bold bg-white font-mono"
+                                                                    />
+                                                                </div>
+                                                                {line.bankName === 'أخرى (تحديد يدوي)' && (
+                                                                    <div className="sm:col-span-12">
+                                                                        <Input
+                                                                            value={line.customBankName}
+                                                                            onChange={(e) => updateTransferLine(line.id, { customBankName: e.target.value })}
+                                                                            placeholder="اكتب اسم البنك / الحساب يدوياً..."
+                                                                            className="h-9 text-xs font-bold bg-white"
+                                                                        />
+                                                                    </div>
+                                                                )}
+                                                            </>
+                                                        )}
+
+                                                        {line.paymentMethod === 'CHEQUE' && (
+                                                            <>
+                                                                <div className="sm:col-span-4">
+                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الشيك</label>
+                                                                    <Input
+                                                                        value={line.chequeNumber}
+                                                                        onChange={(e) => updateTransferLine(line.id, { chequeNumber: e.target.value })}
+                                                                        placeholder="CHQ-5521"
+                                                                        className="h-9 text-xs font-bold bg-white font-mono"
+                                                                    />
+                                                                </div>
+                                                                <div className="sm:col-span-4">
+                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">بنك الشيك</label>
+                                                                    <Input
+                                                                        value={line.chequeBank}
+                                                                        onChange={(e) => updateTransferLine(line.id, { chequeBank: e.target.value })}
+                                                                        placeholder="بنك الخرطوم"
+                                                                        className="h-9 text-xs font-bold bg-white"
+                                                                    />
+                                                                </div>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
-                                )}
 
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">تاريخ الإيداع</label>
-                                        <Input
-                                            type="date"
-                                            value={depositFormData.date}
-                                            onChange={(e) => setDepositFormData(prev => ({ ...prev, date: e.target.value }))}
-                                            className="h-11 font-bold text-xs"
-                                        />
+                                    {/* Row 4: Live Conversion Summary Box */}
+                                    <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <span className="text-[11px] font-bold text-emerald-900 block">
+                                                إجمالي المدفوع بالجنيه السوداني ({transferLines.length} {transferLines.length > 1 ? 'إشعارات/حسابات' : 'دفعة'})
+                                            </span>
+                                            <span className="text-base font-black font-mono text-slate-900">
+                                                {totalDepositSDG.toLocaleString('en-US')} <span className="text-xs font-sans font-bold text-slate-600">ج.س</span>
+                                            </span>
+                                        </div>
+                                        {depositFormData.currency !== 'SDG' && (
+                                            <div className="text-left">
+                                                <span className="text-[11px] font-bold text-emerald-800 block">
+                                                    المعتمد في حساب المورد (صرف {agreedRateNum > 0 ? agreedRateNum.toLocaleString('en-US') : '—'})
+                                                </span>
+                                                <span className="text-lg font-black font-mono text-emerald-700" dir="ltr">
+                                                    {depositFormData.currency === 'USD' ? '$' : ''}
+                                                    {totalDepositForeign.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                                                    {depositFormData.currency}
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
+
+                                    {/* Row 5: Description */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">البيان / الوصف</label>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">البيان / الوصف العام للتوريدة</label>
                                         <Input
                                             value={depositFormData.description}
                                             onChange={(e) => setDepositFormData(prev => ({ ...prev, description: e.target.value }))}
                                             placeholder="ملاحظة حول الدفعة والشحنة..."
-                                            className="h-11 font-bold text-xs"
+                                            className="h-9 font-bold text-xs"
                                         />
                                     </div>
                                 </div>
 
-                                <div className="flex justify-end gap-3 pt-3">
+                                {/* Sticky Modal Footer */}
+                                <div className="shrink-0 flex justify-end gap-2.5 px-5 py-3 border-t border-slate-200 bg-slate-50/80">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setShowDepositModal(false)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 h-9 text-xs font-bold"
                                     >
                                         إلغاء
                                     </Button>
                                     <Button
                                         type="submit"
                                         disabled={savingDeposit}
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 py-2.5 rounded-xl shadow-md"
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-6 h-9 rounded-lg shadow-sm"
                                     >
                                         {savingDeposit ? 'جاري الحفظ...' : 'تأكيد إيداع الدفعة للمصنع'}
                                     </Button>
@@ -874,8 +1140,9 @@ export default function SuppliersPage() {
                                 <div className="flex justify-end gap-3 pt-3">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setShowAddModal(false)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 py-2.5 text-xs font-bold"
                                     >
                                         إلغاء
                                     </Button>
@@ -962,8 +1229,9 @@ export default function SuppliersPage() {
                                 <div className="flex justify-end gap-3 pt-3">
                                     <Button
                                         type="button"
+                                        variant="secondary"
                                         onClick={() => setEditingSupplier(null)}
-                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl"
+                                        className="px-5 py-2.5 text-xs font-bold"
                                     >
                                         إلغاء
                                     </Button>
@@ -1063,7 +1331,7 @@ export default function SuppliersPage() {
                                                 ${(supplierDetails.advanceBalanceByCurrency?.USD || 0).toLocaleString()} USD
                                             </div>
                                             <div className="text-[10px] text-slate-500 font-mono">
-                                                د.إ {(supplierDetails.advanceBalanceByCurrency?.AED || 0).toLocaleString()} AED
+                                                د.إ {(supplierDetails.advanceBalanceByCurrency?.AED || 0).toLocaleString()} • {(supplierDetails.advanceBalanceByCurrency?.SDG || 0).toLocaleString()} ج.س
                                             </div>
                                         </div>
                                         <div>
@@ -1078,11 +1346,12 @@ export default function SuppliersPage() {
                                         <table className="w-full text-right border-collapse text-xs">
                                             <thead>
                                                 <tr className="bg-slate-100 border-b text-slate-700 font-black">
-                                                    <th className="p-3">التاريخ</th>
-                                                    <th className="p-3">نوع العملية / البيان</th>
-                                                    <th className="p-3 text-center">العملة وطريقة الدفع</th>
-                                                    <th className="p-3 text-center">مشتريات وشحنات (+)</th>
-                                                    <th className="p-3 text-center">إيداعات ومسددات (-)</th>
+                                                    <th className="p-2.5">التاريخ</th>
+                                                    <th className="p-2.5">نوع العملية / البيان</th>
+                                                    <th className="p-2.5 text-center">العملة وطريقة الدفع</th>
+                                                    <th className="p-2.5 text-center">مشتريات وشحنات (+)</th>
+                                                    <th className="p-2.5 text-center">إيداعات ومسددات (-)</th>
+                                                    <th className="p-2.5 text-center">إجراء</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
@@ -1095,7 +1364,10 @@ export default function SuppliersPage() {
                                                         method: p.paymentMethod === 'DEPOSIT' ? 'خصم من رصيد المصنع' : p.paymentMethod === 'BANK' ? 'تحويل بنكي' : p.paymentMethod === 'CHEQUE' ? 'شيك' : 'كاش',
                                                         purchaseVal: p.total,
                                                         paymentVal: 0,
-                                                        currencyStr: 'ج.س'
+                                                        currencyStr: 'ج.س',
+                                                        sdgEquiv: null,
+                                                        rateUsed: null,
+                                                        depositId: null
                                                     })),
                                                     ...(() => {
                                                         const depositExpIds = new Set(
@@ -1112,11 +1384,15 @@ export default function SuppliersPage() {
                                                                 method: e.paymentMethod === 'BANK' ? 'تحويل بنكي' : e.paymentMethod === 'CHEQUE' ? 'شيك' : 'منصرفات نقدية',
                                                                 purchaseVal: 0,
                                                                 paymentVal: e.amount,
-                                                                currencyStr: 'ج.س'
+                                                                currencyStr: 'ج.س',
+                                                                sdgEquiv: null,
+                                                                rateUsed: null,
+                                                                depositId: null
                                                             }))
                                                     })(),
                                                     ...(supplierDetails.deposits?.map((d: any) => ({
                                                         type: d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'CUSTOMER_DIRECT' : 'DEPOSIT',
+                                                        depositId: d.id,
                                                         date: d.date || d.createdAt,
                                                         title:
                                                             d.sourceType === 'CUSTOMER_DIRECT_TRANSFER'
@@ -1132,16 +1408,18 @@ export default function SuppliersPage() {
                                                             : 'نقداً كاش',
                                                         purchaseVal: 0,
                                                         paymentVal: d.amount,
-                                                        currencyStr: d.currency === 'USD' ? 'USD ($)' : d.currency === 'AED' ? 'AED (د.إ)' : 'ج.س'
+                                                        currencyStr: d.currency === 'USD' ? 'USD ($)' : d.currency === 'AED' ? 'AED (د.إ)' : 'ج.س',
+                                                        sdgEquiv: d.currency !== 'SDG' ? Math.round(d.amount * (d.currencyRate || 1)) : null,
+                                                        rateUsed: d.currency !== 'SDG' ? d.currencyRate : null
                                                     })) || [])
                                                 ]
                                                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
                                                 .map((item: any, idx) => (
-                                                    <tr key={idx} className={`hover:bg-slate-50 ${item.type === 'CUSTOMER_DIRECT' ? 'bg-purple-50/40' : ''}`}>
-                                                        <td className="p-3 font-mono text-slate-500">
+                                                    <tr key={item.depositId ? `dep-${item.depositId}` : idx} className={`hover:bg-slate-50 ${item.type === 'CUSTOMER_DIRECT' ? 'bg-purple-50/40' : ''}`}>
+                                                        <td className="p-2.5 font-mono text-slate-500 whitespace-nowrap">
                                                             {new Date(item.date).toLocaleDateString('ar-EG')}
                                                         </td>
-                                                        <td className="p-3 font-black text-slate-900">
+                                                        <td className="p-2.5 font-black text-slate-900">
                                                             {item.type === 'PURCHASE' ? (
                                                                 <span className="text-blue-700 flex items-center gap-1">
                                                                     <ArrowUpRight size={14} /> {item.title}
@@ -1175,16 +1453,50 @@ export default function SuppliersPage() {
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="p-3 text-center text-slate-600 font-bold">
+                                                        <td className="p-2.5 text-center text-slate-600 font-bold">
                                                             <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
                                                                 {item.method}
                                                             </span>
                                                         </td>
-                                                        <td className="p-3 text-center font-mono font-black text-blue-700">
+                                                        <td className="p-2.5 text-center font-mono font-black text-blue-700 whitespace-nowrap">
                                                             {item.purchaseVal > 0 ? `${item.purchaseVal.toLocaleString()} ج.س` : '-'}
                                                         </td>
-                                                        <td className="p-3 text-center font-mono font-black text-emerald-700">
-                                                            {item.paymentVal > 0 ? `${item.paymentVal.toLocaleString()} ${item.currencyStr}` : '-'}
+                                                        <td className="p-2.5 text-center font-mono font-black text-emerald-700 whitespace-nowrap">
+                                                            {item.paymentVal > 0 ? (
+                                                                <div>
+                                                                    <div>{item.paymentVal.toLocaleString('en-US')} {item.currencyStr}</div>
+                                                                    {item.sdgEquiv && (
+                                                                        <div className="text-[10px] font-bold text-slate-500">
+                                                                            {item.sdgEquiv.toLocaleString('en-US')} ج.س (×{Number(item.rateUsed || 1).toLocaleString('en-US')})
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : '-'}
+                                                        </td>
+                                                        <td className="p-2.5 text-center">
+                                                            {item.type === 'DEPOSIT' && item.depositId ? (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={deletingDepositId === item.depositId}
+                                                                    onClick={() =>
+                                                                        handleDeleteDeposit(
+                                                                            item.depositId,
+                                                                            `${item.paymentVal.toLocaleString('en-US')} ${item.currencyStr}`
+                                                                        )
+                                                                    }
+                                                                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                                                                    title="حذف الدفعة وعكس القيد المحاسبي"
+                                                                >
+                                                                    {deletingDepositId === item.depositId ? (
+                                                                        <Loader2 size={12} className="animate-spin" />
+                                                                    ) : (
+                                                                        <Trash2 size={12} />
+                                                                    )}
+                                                                    <span>حذف</span>
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
                                                         </td>
                                                     </tr>
                                                 ))}

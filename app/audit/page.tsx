@@ -34,6 +34,8 @@ const ACTION_LABELS: Record<string, string> = {
     STOCK_TRANSFER_DELETE: 'إلغاء تحويل مخزني',
     STOCKTAKE_APPROVE: 'اعتماد جلسة جرد مخزني',
     CUSTOMER_DEPOSIT: 'تسجيل توريدة عميل',
+    SUPPLIER_DEPOSIT: 'توريد / إيداع لمورد',
+    SUPPLIER_DEPOSIT_DELETE: 'حذف دفعة مورد (وعكس قيدها)',
     SHIFT_CLOSE: 'تقفيل وردية وخزنة',
     SHIFT_CLOSE_DELETE: 'حذف سجل تقفيل وردية',
     CREATE_PURCHASE: 'فاتورة مشتريات',
