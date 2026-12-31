@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { downloadExcelCsv } from '@/lib/csvExport'
 import {
@@ -230,10 +230,9 @@ export default function SovereignAuditTrailPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-[#f6f8fa]" dir="rtl">
-                <Navbar />
-                <div className="container mx-auto p-8 max-w-xl text-center">
-                    <div className="bg-white border border-slate-200 p-8 rounded-2xl space-y-3">
+            <WorkspaceShell>
+                <div className="flex-1 flex items-center justify-center p-6 text-center">
+                    <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-2xl space-y-3">
                         <ShieldAlert className="mx-auto text-rose-600" size={48} />
                         <h1 className="text-xl font-black text-slate-900">صلاحية غير كافية</h1>
                         <p className="text-sm text-slate-500 font-bold">
@@ -241,17 +240,14 @@ export default function SovereignAuditTrailPage() {
                         </p>
                     </div>
                 </div>
-            </main>
+            </WorkspaceShell>
         )
     }
 
     const inspectedData = inspectLog ? parseDetails(inspectLog.details) : null
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Header Strip */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="flex items-center gap-2.5">
@@ -541,7 +537,6 @@ export default function SovereignAuditTrailPage() {
                         )}
                     </div>
                 </div>
-            </div>
 
             {/* Before / After Sovereign Audit Diff Modal */}
             {inspectLog && inspectedData && (
@@ -622,6 +617,6 @@ export default function SovereignAuditTrailPage() {
                     </div>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
 import Link from 'next/link'
@@ -149,9 +149,7 @@ export default function MizanApprovalsPage() {
     ]
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
-            <div className="shrink-0"><Navbar /></div>
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2 sm:px-3 py-1.5 gap-1.5">
                 <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1 flex-wrap">
                         {tabs.map(t => {
@@ -339,7 +337,6 @@ export default function MizanApprovalsPage() {
                         </div>
                     )}
                 </section>
-            </div>
 
             {inspectRequest && (
                 <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-2">
@@ -387,6 +384,6 @@ export default function MizanApprovalsPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

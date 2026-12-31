@@ -1,6 +1,6 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import EmployeePayslipModal from '@/components/EmployeePayslipModal'
 import { useTenant } from '@/components/TenantProvider'
@@ -618,10 +618,7 @@ export default function MizanSapHcmWorkbenchPage() {
     ]
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
-            <div className="shrink-0"><Navbar /></div>
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1460px] w-full mx-auto px-2 sm:px-3 py-1.5 gap-1.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2 sm:px-3 py-1.5 gap-1.5">
                 {/* 1. COMPACT TOP SAP HCM WORKBENCH BAR */}
                 <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-blue-700 rounded-lg px-2.5 py-1.5 shadow-2xs flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1 flex-wrap">
@@ -1047,8 +1044,6 @@ export default function MizanSapHcmWorkbenchPage() {
                         </div>
                     )}
                 </section>
-            </div>
-
             <EmployeePayslipModal isOpen={Boolean(payslipEmployee)} onClose={() => setPayslipEmployee(null)} employee={payslipEmployee} monthKey={selectedMonth} monthLabel={monthLabel} rate={activeRate} />
 
             {/* CREATE / EDIT EMPLOYEE MODAL */}
@@ -1240,6 +1235,6 @@ export default function MizanSapHcmWorkbenchPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

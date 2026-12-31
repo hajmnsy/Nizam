@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Award,
@@ -160,21 +160,18 @@ export default function CommissionsPage() {
     const summary = data?.summary || {}
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-amber-600 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
-                            <Award size={18} />
+                        <div className="p-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                            <Award size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 مستهدفات المبيعات والعمولات التحفيزية (SAP SD Commissions)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 عمولات شرائحية مرتبطة بالتحصيل النقدي والبنكي الفعلي مع مضاعف تجاوز الهدف (Accelerator) وترحيل آلي لحساب 5230.
                             </p>
                         </div>
@@ -216,7 +213,7 @@ export default function CommissionsPage() {
 
                 {banner && (
                     <div
-                        className={`rounded-xl px-4 py-2 text-xs font-bold border flex items-center justify-between gap-2 ${
+                        className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border flex items-center justify-between gap-2 ${
                             banner.type === 'success'
                                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                                 : 'bg-rose-50 text-rose-900 border-rose-300'
@@ -237,48 +234,48 @@ export default function CommissionsPage() {
                 )}
 
                 {/* 4 Compact Executive KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>إجمالي المستهدف ({monthKey})</span>
-                            <Target size={14} className="text-indigo-600" />
+                            <Target size={13} className="text-indigo-600" />
                         </div>
-                        <div className="text-base sm:text-lg font-black font-mono text-slate-900 mt-0.5">
+                        <div className="text-base font-black font-mono text-slate-900 mt-0.5 leading-tight">
                             {(summary.totalTargetAmount || 0).toLocaleString()} <span className="text-[10px] font-sans text-slate-400">{cur}</span>
                         </div>
                         <div className="text-[10px] font-bold text-slate-500">{summary.targetsCount || 0} خطط مستهدفات نشطة</div>
                     </div>
 
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>المبيعات المحصّلة فعلياً</span>
-                            <TrendingUp size={14} className="text-emerald-600" />
+                            <TrendingUp size={13} className="text-emerald-600" />
                         </div>
-                        <div className="text-base sm:text-lg font-black font-mono text-emerald-800 mt-0.5">
+                        <div className="text-base font-black font-mono text-emerald-800 mt-0.5 leading-tight">
                             {(summary.totalCollectedAll || 0).toLocaleString()} <span className="text-[10px] font-sans text-emerald-600">{cur}</span>
                         </div>
-                        <div className="text-[10px] font-bold text-slate-500">
+                        <div className="text-[10px] font-bold text-slate-500 truncate">
                             كفاءة التحصيل: <strong className="font-mono text-emerald-700">{summary.collectionEfficiencyPct || 0}%</strong> من {(summary.totalInvoicedAll || 0).toLocaleString()}
                         </div>
                     </div>
 
-                    <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
                             <span>إجمالي العمولات المستحقة</span>
-                            <Zap size={14} className="text-amber-600" />
+                            <Zap size={13} className="text-amber-600" />
                         </div>
-                        <div className="text-base sm:text-lg font-black font-mono text-amber-950 mt-0.5">
+                        <div className="text-base font-black font-mono text-amber-950 mt-0.5 leading-tight">
                             {(summary.totalAccruedCommission || 0).toLocaleString()} <span className="text-[10px] font-sans text-amber-700">{cur}</span>
                         </div>
-                        <div className="text-[10px] font-bold text-amber-800">شاملة مكافآت تجاوز الهدف (Accelerator)</div>
+                        <div className="text-[10px] font-bold text-amber-800 truncate">شاملة مكافآت تجاوز الهدف (Accelerator)</div>
                     </div>
 
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>المرحّل للأستاذ العام (5230)</span>
-                            <BookOpen size={14} className="text-blue-600" />
+                            <BookOpen size={13} className="text-blue-600" />
                         </div>
-                        <div className="text-base sm:text-lg font-black font-mono text-blue-900 mt-0.5">
+                        <div className="text-base font-black font-mono text-blue-900 mt-0.5 leading-tight">
                             {(summary.totalPostedCommission || 0).toLocaleString()} <span className="text-[10px] font-sans text-slate-400">{cur}</span>
                         </div>
                         <div className="text-[10px] font-bold text-slate-500">قيد مزدوج آلي (5230 / 2140)</div>
@@ -286,10 +283,10 @@ export default function CommissionsPage() {
                 </div>
 
                 {/* Split 12-Col Workbench: Targets Table + Sales Leaderboard */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:overflow-hidden">
                     {/* Right: Tiered Targets & Commission Posting Table */}
-                    <div className="lg:col-span-8 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                        <div className="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex items-center justify-between">
+                    <div className="lg:col-span-8 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                        <div className="shrink-0 px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex items-center justify-between">
                             <h2 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                                 <Target size={14} className="text-amber-600" />
                                 <span>جدول المستهدفات واحتساب العمولات الشرائحية ({data?.targets?.length || 0})</span>
@@ -297,7 +294,7 @@ export default function CommissionsPage() {
                             <span className="text-[10px] font-bold text-slate-500">الشهر: {monthKey}</span>
                         </div>
 
-                        <div className="overflow-x-auto max-h-[345px] overflow-y-auto">
+                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                             <table className="w-full text-right text-xs border-collapse">
                                 <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold sticky top-0">
                                     <tr>
@@ -409,15 +406,15 @@ export default function CommissionsPage() {
                     </div>
 
                     {/* Left: Sales Leaderboard */}
-                    <div className="lg:col-span-4 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                        <div className="px-4 py-2.5 bg-amber-50/60 border-b border-amber-200 flex items-center justify-between">
+                    <div className="lg:col-span-4 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                        <div className="shrink-0 px-3.5 py-2 bg-amber-50/60 border-b border-amber-200 flex items-center justify-between">
                             <h2 className="text-xs font-black text-amber-950 flex items-center gap-1.5">
                                 <Trophy size={14} className="text-amber-600" />
                                 <span>لوحة شرف المبيعات والتحصيل</span>
                             </h2>
                             <span className="text-[10px] font-bold text-amber-800">ترتيب التحصيل النقدي</span>
                         </div>
-                        <div className="divide-y divide-gray-100 max-h-[345px] overflow-y-auto">
+                        <div className="flex-1 min-h-0 divide-y divide-gray-100 overflow-y-auto custom-scrollbar">
                             {(data?.leaderboard || []).map((row: any, idx: number) => (
                                 <div key={row.key} className="p-3 flex items-center justify-between gap-2 hover:bg-slate-50">
                                     <div className="flex items-center gap-2.5 min-w-0">
@@ -451,7 +448,6 @@ export default function CommissionsPage() {
                         </div>
                     </div>
                 </div>
-            </div>
 
             {/* New Target Modal */}
             {showModal && (
@@ -579,6 +575,6 @@ export default function CommissionsPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

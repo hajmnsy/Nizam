@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -174,10 +174,7 @@ export default function BudgetsPage() {
     }
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2.5 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Compact Header + Period/Branch Selectors + Actions */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
@@ -509,7 +506,6 @@ export default function BudgetsPage() {
                         </div>
                     )}
                 </div>
-            </div>
 
             {/* Add / Edit Budget Item Modal */}
             {showModal && (
@@ -598,6 +594,6 @@ export default function BudgetsPage() {
                     </Card>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Coins,
@@ -131,21 +131,18 @@ export default function FxValuationPage() {
     const summary = data?.summary || {}
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header + Closing Rate Simulator */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-cyan-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-cyan-50 text-cyan-800 border border-cyan-200">
-                            <Coins size={18} />
+                        <div className="p-1.5 rounded-lg bg-cyan-50 text-cyan-800 border border-cyan-200 shrink-0">
+                            <Coins size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 مركز إعادة تقييم العملات الأجنبية (SAP FAGL_FCV — IAS 21)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 احتساب فروقات الصرف غير المحققة للأرصدة المكشوفة (USD / AED) وترحيل قيودها آلياً إلى حسابي 4300 و5250.
                             </p>
                         </div>
@@ -192,7 +189,7 @@ export default function FxValuationPage() {
 
                 {banner && (
                     <div
-                        className={`rounded-xl px-4 py-2 text-xs font-bold border flex items-center justify-between gap-2 ${
+                        className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border flex items-center justify-between gap-2 ${
                             banner.type === 'success'
                                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                                 : 'bg-rose-50 text-rose-900 border-rose-300'
@@ -213,10 +210,10 @@ export default function FxValuationPage() {
                 )}
 
                 {/* 4 Compact IAS 21 KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
-                        <div className="text-[11px] font-bold text-slate-500">الأرصدة الأجنبية المكشوفة ({summary.positionsCount || 0})</div>
-                        <div className="flex flex-wrap items-baseline gap-2 mt-1 font-mono">
+                <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
+                        <div className="text-[11px] font-bold text-slate-500 truncate">الأرصدة الأجنبية المكشوفة ({summary.positionsCount || 0})</div>
+                        <div className="flex flex-wrap items-baseline gap-2 mt-0.5 font-mono leading-tight">
                             <span className="text-base font-black text-slate-900" dir="ltr">
                                 ${(summary.totalUsdExposure || 0).toLocaleString()} USD
                             </span>
@@ -226,19 +223,19 @@ export default function FxValuationPage() {
                         </div>
                     </div>
 
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
-                        <div className="text-[11px] font-bold text-slate-500">القيمة الدفترية ← المعاد تقييمها</div>
-                        <div className="text-base font-black font-mono text-slate-900 mt-0.5">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
+                        <div className="text-[11px] font-bold text-slate-500 truncate">القيمة الدفترية ← المعاد تقييمها</div>
+                        <div className="text-base font-black font-mono text-slate-900 mt-0.5 leading-tight">
                             {(summary.totalRevaluedLocal || 0).toLocaleString()}{' '}
                             <span className="text-[10px] font-sans text-slate-400">{cur}</span>
                         </div>
-                        <div className="text-[10px] font-mono text-slate-500">
+                        <div className="text-[10px] font-mono text-slate-500 truncate">
                             الدفتري: {(summary.totalBookLocal || 0).toLocaleString()} {cur}
                         </div>
                     </div>
 
                     <div
-                        className={`rounded-xl p-3 border ${
+                        className={`rounded-xl px-3 py-2 border ${
                             (summary.netFxGainLoss || 0) >= 0
                                 ? 'bg-emerald-50/70 border-emerald-200'
                                 : 'bg-rose-50/70 border-rose-200'
@@ -247,25 +244,25 @@ export default function FxValuationPage() {
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
                             <span>صافي فرق الصرف (IAS 21)</span>
                             {(summary.netFxGainLoss || 0) >= 0 ? (
-                                <TrendingUp size={14} className="text-emerald-600" />
+                                <TrendingUp size={13} className="text-emerald-600" />
                             ) : (
-                                <TrendingDown size={14} className="text-rose-600" />
+                                <TrendingDown size={13} className="text-rose-600" />
                             )}
                         </div>
                         <div
-                            className={`text-base font-black font-mono mt-0.5 ${
+                            className={`text-base font-black font-mono mt-0.5 leading-tight ${
                                 (summary.netFxGainLoss || 0) >= 0 ? 'text-emerald-800' : 'text-rose-800'
                             }`}
                         >
                             {(summary.netFxGainLoss || 0) >= 0 ? '+' : ''}
                             {(summary.netFxGainLoss || 0).toLocaleString()} {cur}
                         </div>
-                        <div className="text-[10px] font-mono text-slate-500">
+                        <div className="text-[10px] font-mono text-slate-500 truncate">
                             أرباح 4300: {(summary.unrealizedGain || 0).toLocaleString()} | خسائر 5250: {(summary.unrealizedLoss || 0).toLocaleString()}
                         </div>
                     </div>
 
-                    <div className="bg-cyan-50/70 border border-cyan-200 rounded-xl p-3 flex flex-col justify-between">
+                    <div className="bg-cyan-50/70 border border-cyan-200 rounded-xl px-3 py-2 flex flex-col justify-between">
                         <div className="text-[11px] font-bold text-cyan-900">
                             حالة الترحيل للفترة ({data?.periodKey || '—'})
                         </div>
@@ -299,8 +296,8 @@ export default function FxValuationPage() {
                 </div>
 
                 {/* Main Workbench Tabs */}
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    <div className="px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex-1 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                    <div className="shrink-0 px-3.5 py-1.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                             {[
                                 { id: 'EXPOSURES', label: `المراكز الأجنبية المكشوفة (${data?.exposures?.length || 0})`, icon: Coins },
@@ -328,7 +325,7 @@ export default function FxValuationPage() {
                         </span>
                     </div>
 
-                    <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                         {activeTab === 'EXPOSURES' && (
                             <table className="w-full text-right text-xs border-collapse">
                                 <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold sticky top-0">
@@ -472,7 +469,6 @@ export default function FxValuationPage() {
                         )}
                     </div>
                 </div>
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

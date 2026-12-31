@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import {
     Clock,
     AlertTriangle,
@@ -289,21 +289,18 @@ export default function AgingFscmWorkbenchPage() {
     const d31_90Amount = (buckets.d31_60?.amountSDG || 0) + (buckets.d61_90?.amountSDG || 0)
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-rose-600 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">
-                            <ShieldAlert size={18} />
+                        <div className="p-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                            <ShieldAlert size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 مركز التحصيل والإنذارات وأعمار الديون (SAP FSCM)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 تصنيف المطالبات (4 مستويات)، إرسال رابط بوابة العميل عبر واتساب، متابعة وعود السداد، وتجميد الائتمان (USD: {(data?.exchangeRates?.usd || 0).toLocaleString()}).
                             </p>
                         </div>
@@ -345,7 +342,7 @@ export default function AgingFscmWorkbenchPage() {
 
                 {banner && (
                     <div
-                        className={`rounded-xl px-4 py-2 text-xs font-bold border flex items-center justify-between gap-2 ${
+                        className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border flex items-center justify-between gap-2 ${
                             banner.type === 'success'
                                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                                 : 'bg-rose-50 text-rose-900 border-rose-300'
@@ -366,19 +363,19 @@ export default function AgingFscmWorkbenchPage() {
                 )}
 
                 {/* 4 Compact SAP FSCM Dunning Bucket KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
                     <button
                         type="button"
                         onClick={() => setLevelFilter('ALL')}
-                        className={`text-right p-3 rounded-xl border transition-all ${
+                        className={`text-right px-3 py-2 rounded-xl border transition-all ${
                             levelFilter === 'ALL' ? 'bg-indigo-50/70 border-indigo-400' : 'bg-white border-gray-200 hover:bg-slate-50'
                         }`}
                     >
-                        <div className="text-[11px] font-bold text-indigo-800">إجمالي الذمم المستحقة (بسعر اليوم)</div>
-                        <div className="text-base sm:text-lg font-black font-mono text-indigo-950 mt-0.5">
-                            {(summary.totalLiveSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-semibold text-indigo-600">{cur}</span>
+                        <div className="text-[11px] font-bold text-indigo-800 truncate">إجمالي الذمم المستحقة (بسعر اليوم)</div>
+                        <div className="text-base font-black font-mono text-indigo-950 mt-0.5 leading-tight">
+                            {(summary.totalLiveSDG || 0).toLocaleString()} <span className="text-[10.5px] font-sans font-semibold text-indigo-600">{cur}</span>
                         </div>
-                        <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                        <div className="text-[10px] font-bold text-slate-500 mt-0.5 truncate">
                             {summary.totalOpenInvoices || 0} فاتورة مفتوحة • وعود سداد: <strong className="text-sky-700">{summary.activePromisesCount || 0}</strong>
                         </div>
                     </button>
@@ -386,13 +383,13 @@ export default function AgingFscmWorkbenchPage() {
                     <button
                         type="button"
                         onClick={() => setLevelFilter(levelFilter === 'L1' ? 'ALL' : 'L1')}
-                        className={`text-right p-3 rounded-xl border transition-all ${
+                        className={`text-right px-3 py-2 rounded-xl border transition-all ${
                             levelFilter === 'L1' ? 'bg-emerald-50 border-emerald-400' : 'bg-white border-gray-200 hover:bg-emerald-50/40'
                         }`}
                     >
-                        <div className="text-[11px] font-bold text-emerald-800">مستوى 1 — تذكير لطيف (0–30 يوم)</div>
-                        <div className="text-base sm:text-lg font-black font-mono text-emerald-950 mt-0.5">
-                            {(buckets.d0_30?.amountSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-semibold text-emerald-600">{cur}</span>
+                        <div className="text-[11px] font-bold text-emerald-800 truncate">مستوى 1 — تذكير لطيف (0–30 يوم)</div>
+                        <div className="text-base font-black font-mono text-emerald-950 mt-0.5 leading-tight">
+                            {(buckets.d0_30?.amountSDG || 0).toLocaleString()} <span className="text-[10.5px] font-sans font-semibold text-emerald-600">{cur}</span>
                         </div>
                         <div className="text-[10px] font-bold text-emerald-700 mt-0.5">{buckets.d0_30?.count || 0} فاتورة ضمن المهلة</div>
                     </button>
@@ -400,13 +397,13 @@ export default function AgingFscmWorkbenchPage() {
                     <button
                         type="button"
                         onClick={() => setLevelFilter(levelFilter === 'L23' ? 'ALL' : 'L23')}
-                        className={`text-right p-3 rounded-xl border transition-all ${
+                        className={`text-right px-3 py-2 rounded-xl border transition-all ${
                             levelFilter === 'L23' ? 'bg-amber-50 border-amber-400' : 'bg-white border-gray-200 hover:bg-amber-50/40'
                         }`}
                     >
-                        <div className="text-[11px] font-bold text-amber-800">مستوى 2 و 3 — إنذار (31–90 يوم)</div>
-                        <div className="text-base sm:text-lg font-black font-mono text-amber-950 mt-0.5">
-                            {d31_90Amount.toLocaleString()} <span className="text-[11px] font-sans font-semibold text-amber-600">{cur}</span>
+                        <div className="text-[11px] font-bold text-amber-800 truncate">مستوى 2 و 3 — إنذار (31–90 يوم)</div>
+                        <div className="text-base font-black font-mono text-amber-950 mt-0.5 leading-tight">
+                            {d31_90Amount.toLocaleString()} <span className="text-[10.5px] font-sans font-semibold text-amber-600">{cur}</span>
                         </div>
                         <div className="text-[10px] font-bold text-amber-700 mt-0.5">{d31_90Count} فاتورة تستدعي مطالبة</div>
                     </button>
@@ -414,23 +411,23 @@ export default function AgingFscmWorkbenchPage() {
                     <button
                         type="button"
                         onClick={() => setLevelFilter(levelFilter === 'L4' ? 'ALL' : 'L4')}
-                        className={`text-right p-3 rounded-xl border transition-all ${
+                        className={`text-right px-3 py-2 rounded-xl border transition-all ${
                             levelFilter === 'L4' ? 'bg-rose-50 border-rose-400' : 'bg-white border-gray-200 hover:bg-rose-50/40'
                         }`}
                     >
-                        <div className="text-[11px] font-bold text-rose-800">مستوى 4 — متعثر (+90 يوم / تجميد)</div>
-                        <div className="text-base sm:text-lg font-black font-mono text-rose-950 mt-0.5">
-                            {(buckets.d91_plus?.amountSDG || 0).toLocaleString()} <span className="text-[11px] font-sans font-semibold text-rose-600">{cur}</span>
+                        <div className="text-[11px] font-bold text-rose-800 truncate">مستوى 4 — متعثر (+90 يوم / تجميد)</div>
+                        <div className="text-base font-black font-mono text-rose-950 mt-0.5 leading-tight">
+                            {(buckets.d91_plus?.amountSDG || 0).toLocaleString()} <span className="text-[10.5px] font-sans font-semibold text-rose-600">{cur}</span>
                         </div>
-                        <div className="text-[10px] font-bold text-rose-700 mt-0.5">
+                        <div className="text-[10px] font-bold text-rose-700 mt-0.5 truncate">
                             مجمّد ائتمانياً: {summary.creditHoldCount || 0} • تجاوز سقف: {summary.overLimitCustomersCount || 0}
                         </div>
                     </button>
                 </div>
 
                 {/* Main FSCM Workbench Card */}
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    <div className="px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex-1 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                    <div className="shrink-0 px-3.5 py-1.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                             <button
                                 type="button"
@@ -470,7 +467,7 @@ export default function AgingFscmWorkbenchPage() {
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                         {activeTab === 'COLLECTIONS' ? (
                             <table className="w-full text-right border-collapse text-xs">
                                 <thead className="bg-slate-100 border-b border-gray-200 text-slate-700 font-bold sticky top-0 z-10">
@@ -705,7 +702,6 @@ export default function AgingFscmWorkbenchPage() {
                         )}
                     </div>
                 </div>
-            </div>
 
             {/* WhatsApp Dunning Dispatch + Customer Portal Modal */}
             {dunningModal && (
@@ -836,6 +832,6 @@ export default function AgingFscmWorkbenchPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { downloadExcelCsv } from '@/lib/csvExport'
 import {
     Upload,
@@ -323,21 +323,18 @@ export default function SmartImportHubPage() {
     }
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-emerald-600 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <FileSpreadsheet size={18} />
+                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            <FileSpreadsheet size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 مركز استيراد وترحيل البيانات الذكي (Excel / CSV Onboarding)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 انقل الأصناف، العملاء، الموردين، أو الموظفين من Excel خلال ثوانٍ مع فحص استباقي للأخطاء والتكرار قبل الحفظ.
                             </p>
                         </div>
@@ -370,7 +367,7 @@ export default function SmartImportHubPage() {
 
                 {banner && (
                     <div
-                        className={`rounded-xl px-4 py-2 text-xs font-bold border flex items-center justify-between gap-2 ${
+                        className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border flex items-center justify-between gap-2 ${
                             banner.type === 'success'
                                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                                 : 'bg-rose-50 text-rose-900 border-rose-300'
@@ -399,7 +396,7 @@ export default function SmartImportHubPage() {
                 )}
 
                 {/* 4 Entity Selector Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
                     {ENTITIES.map(ent => {
                         const active = entity === ent.key
                         return (
@@ -407,7 +404,7 @@ export default function SmartImportHubPage() {
                                 key={ent.key}
                                 type="button"
                                 onClick={() => handleSelectEntity(ent.key)}
-                                className={`text-right p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                                className={`text-right px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                                     active
                                         ? 'bg-indigo-50/80 border-indigo-500 shadow-xs'
                                         : 'bg-white border-gray-200 hover:bg-slate-50'
@@ -422,11 +419,11 @@ export default function SmartImportHubPage() {
                                     </div>
                                 </div>
                                 <div
-                                    className={`p-2 rounded-lg shrink-0 ${
+                                    className={`p-1.5 rounded-lg shrink-0 ${
                                         active ? 'bg-indigo-700 text-white' : 'bg-slate-100 text-slate-600'
                                     }`}
                                 >
-                                    <ent.icon size={16} />
+                                    <ent.icon size={15} />
                                 </div>
                             </button>
                         )
@@ -434,10 +431,10 @@ export default function SmartImportHubPage() {
                 </div>
 
                 {/* Split 12-Col Onboarding Workbench */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:overflow-hidden">
                     {/* Right Panel: Upload / Excel Paste Input */}
-                    <div className="lg:col-span-5 bg-white border border-gray-200 rounded-xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="lg:col-span-5 min-h-0 bg-white border border-gray-200 rounded-xl p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 overflow-hidden">
+                        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                                 <Upload size={14} className="text-indigo-600" />
                                 <span>1. رفع ملف CSV أو لصق من Excel ({activeMeta.short})</span>
@@ -458,26 +455,25 @@ export default function SmartImportHubPage() {
                             </div>
                         </div>
 
-                        <div className="text-[10px] text-slate-500 font-bold bg-slate-50 border border-gray-200 rounded-lg px-2.5 py-1.5 truncate">
+                        <div className="shrink-0 text-[10px] text-slate-500 font-bold bg-slate-50 border border-gray-200 rounded-lg px-2.5 py-1.5 truncate">
                             الأعمدة: <span className="text-slate-800">{activeMeta.headersAr.join(' | ')}</span>
                         </div>
 
                         <textarea
-                            rows={8}
                             value={rawText}
                             onChange={e => {
                                 setRawText(e.target.value)
                                 setPreview(null)
                             }}
                             placeholder={`انسخ الصفوف من Excel والصقها هنا مباشرةً أو اضغط "تعبئة مثال جاهز"...`}
-                            className="w-full p-2.5 rounded-xl border border-gray-300 bg-slate-50/70 focus:bg-white text-[11px] font-mono text-slate-800 leading-relaxed outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                            className="flex-1 min-h-[140px] w-full p-2.5 rounded-xl border border-gray-300 bg-slate-50/70 focus:bg-white text-[11px] font-mono text-slate-800 leading-relaxed outline-none focus:ring-2 focus:ring-indigo-500 resize-none custom-scrollbar"
                         />
 
                         <button
                             type="button"
                             disabled={validating || !rawText.trim()}
                             onClick={handleDryRun}
-                            className="w-full h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                            className="shrink-0 w-full h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition-colors"
                         >
                             {validating ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} />}
                             <span>فحص ومعاينة البيانات قبل الحفظ (Dry-Run Validation)</span>
@@ -485,9 +481,9 @@ export default function SmartImportHubPage() {
                     </div>
 
                     {/* Left Panel: Dry-Run Preview & 1-Click Commit */}
-                    <div className="lg:col-span-7 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
-                        <div>
-                            <div className="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="lg:col-span-7 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
+                        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                                     <ShieldCheck size={14} className="text-emerald-600" />
                                     <span>2. نتيجة الفحص الاستباقي والمعاينة الفورية</span>
@@ -508,14 +504,14 @@ export default function SmartImportHubPage() {
                             </div>
 
                             {!preview ? (
-                                <div className="py-16 px-6 text-center space-y-2">
+                                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2">
                                     <FileSpreadsheet size={34} className="mx-auto text-slate-300" />
-                                    <p className="text-xs font-bold text-slate-500">
+                                    <p className="text-xs font-bold text-slate-500 max-w-md">
                                         قم بلصق بياناتك من Excel أو الضغط على «تعبئة مثال جاهز» ثم اضغط «فحص ومعاينة البيانات» لمراجعة النتيجة قبل أي تعديل على قاعدة البيانات.
                                     </p>
                                 </div>
                             ) : (
-                                <div className="max-h-[245px] overflow-y-auto">
+                                <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                                     <table className="w-full text-right text-xs border-collapse">
                                         <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold sticky top-0">
                                             <tr>
@@ -562,7 +558,7 @@ export default function SmartImportHubPage() {
                         </div>
 
                         {preview && (
-                            <div className="p-3 bg-slate-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                            <div className="shrink-0 p-2.5 bg-slate-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-600">
                                     جاهز للاستيراد الآمن في <strong className="text-slate-900">{preview.branchName}</strong>:{' '}
                                     <strong className="text-emerald-700 font-mono">{preview.summary.validCount}</strong> صف صالح
@@ -580,7 +576,6 @@ export default function SmartImportHubPage() {
                         )}
                     </div>
                 </div>
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

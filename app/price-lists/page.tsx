@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import {
     Tag,
     Plus,
@@ -239,21 +239,18 @@ export default function PriceListsPage() {
     const availableCustomersToAssign = (data?.customers || []).filter(c => c.priceListId !== selectedList?.id)
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] pb-6 font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="container mx-auto px-4 pt-3 max-w-7xl space-y-2.5">
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
                 {/* Compact Header */}
-                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-indigo-600 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            <Tag size={18} />
+                        <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                            <Tag size={16} />
                         </div>
                         <div>
-                            <h1 className="text-sm sm:text-base font-black text-slate-900">
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
                                 قوائم الأسعار وشرائح العملاء التجارية (SAP SD Pricing)
                             </h1>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <p className="text-[10.5px] text-slate-500 font-medium">
                                 تحديد شرائح الخصم التجاري والأسعار التعاقدية المخصصة لكل صنف وتطبيقها لحظياً داخل نقطة البيع (POS).
                             </p>
                         </div>
@@ -281,7 +278,7 @@ export default function PriceListsPage() {
 
                 {banner && (
                     <div
-                        className={`rounded-xl px-4 py-2 text-xs font-bold border flex items-center justify-between gap-2 ${
+                        className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border flex items-center justify-between gap-2 ${
                             banner.type === 'success'
                                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                                 : 'bg-rose-50 text-rose-900 border-rose-300'
@@ -302,59 +299,59 @@ export default function PriceListsPage() {
                 )}
 
                 {/* 4 Compact KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>قوائم الأسعار النشطة</span>
-                            <Tag size={14} className="text-indigo-600" />
+                            <Tag size={13} className="text-indigo-600" />
                         </div>
-                        <div className="text-lg font-black font-mono text-slate-900 mt-0.5">
+                        <div className="text-base font-black font-mono text-slate-900 mt-0.5 leading-tight">
                             {data?.summary.activeListsCount || 0}{' '}
-                            <span className="text-[11px] font-sans font-bold text-slate-400">قائمة</span>
+                            <span className="text-[10.5px] font-sans font-bold text-slate-400">قائمة</span>
                         </div>
                     </div>
 
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>العملاء المرتبطون بشرائح</span>
-                            <Users size={14} className="text-emerald-600" />
+                            <Users size={13} className="text-emerald-600" />
                         </div>
-                        <div className="text-lg font-black font-mono text-emerald-800 mt-0.5">
+                        <div className="text-base font-black font-mono text-emerald-800 mt-0.5 leading-tight">
                             {data?.summary.totalAssignedCustomers || 0}{' '}
-                            <span className="text-[11px] font-sans font-bold text-slate-400">عميل</span>
+                            <span className="text-[10.5px] font-sans font-bold text-slate-400">عميل</span>
                         </div>
                     </div>
 
-                    <div className="bg-white border border-gray-200 rounded-xl p-3">
+                    <div className="bg-white border border-gray-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span>أسعار الأصناف التعاقدية</span>
-                            <Package size={14} className="text-blue-600" />
+                            <Package size={13} className="text-blue-600" />
                         </div>
-                        <div className="text-lg font-black font-mono text-blue-800 mt-0.5">
+                        <div className="text-base font-black font-mono text-blue-800 mt-0.5 leading-tight">
                             {data?.summary.totalCustomItems || 0}{' '}
-                            <span className="text-[11px] font-sans font-bold text-slate-400">سعر مخصص</span>
+                            <span className="text-[10.5px] font-sans font-bold text-slate-400">سعر مخصص</span>
                         </div>
                     </div>
 
-                    <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3">
+                    <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-indigo-800">
                             <span>أعلى شريحة خصم تجاري</span>
-                            <Percent size={14} className="text-indigo-700" />
+                            <Percent size={13} className="text-indigo-700" />
                         </div>
-                        <div className="text-lg font-black font-mono text-indigo-950 mt-0.5">
+                        <div className="text-base font-black font-mono text-indigo-950 mt-0.5 leading-tight">
                             {data?.summary.maxDiscountPct || 0}%
                         </div>
                     </div>
                 </div>
 
                 {/* Master-Detail Workbench */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:overflow-hidden">
                     {/* Right Panel: Price Lists Selector */}
-                    <div className="lg:col-span-4 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                        <div className="px-3.5 py-2.5 bg-slate-50 border-b border-gray-200 text-xs font-black text-slate-800">
+                    <div className="lg:col-span-4 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
+                        <div className="shrink-0 px-3.5 py-2 bg-slate-50 border-b border-gray-200 text-xs font-black text-slate-800">
                             الشرائح وقوائم الأسعار ({data?.priceLists.length || 0})
                         </div>
-                        <div className="divide-y divide-gray-100 max-h-[370px] overflow-y-auto">
+                        <div className="flex-1 min-h-0 divide-y divide-gray-100 overflow-y-auto custom-scrollbar">
                             {loading && !data ? (
                                 <div className="py-12 text-center text-xs text-slate-400">جاري التحميل...</div>
                             ) : (
@@ -389,10 +386,10 @@ export default function PriceListsPage() {
                     </div>
 
                     {/* Left Panel: Selected Price List Customers & Product Overrides */}
-                    <div className="lg:col-span-8 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                    <div className="lg:col-span-8 min-h-0 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
                         {selectedList ? (
                             <>
-                                <div className="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                                <div className="shrink-0 px-3.5 py-2 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <div className="flex items-center gap-2">
                                             <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-indigo-100 text-indigo-900">
@@ -435,9 +432,9 @@ export default function PriceListsPage() {
                                 </div>
 
                                 {detailTab === 'CUSTOMERS' ? (
-                                    <div className="p-3.5 space-y-3">
+                                    <div className="flex-1 min-h-0 p-3 flex flex-col gap-2.5 overflow-hidden">
                                         {/* Assign Customer Inline Bar */}
-                                        <div className="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                                        <div className="shrink-0 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2">
                                             <select
                                                 value={assignCustomerId}
                                                 onChange={e => setAssignCustomerId(e.target.value)}
@@ -462,7 +459,7 @@ export default function PriceListsPage() {
                                         </div>
 
                                         {/* Assigned Customers Table */}
-                                        <div className="max-h-[250px] overflow-y-auto border border-gray-200 rounded-xl overflow-hidden">
+                                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar border border-gray-200 rounded-xl">
                                             <table className="w-full text-right text-xs border-collapse">
                                                 <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold">
                                                     <tr>
@@ -513,11 +510,11 @@ export default function PriceListsPage() {
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="p-3.5 space-y-3">
+                                    <div className="flex-1 min-h-0 p-3 flex flex-col gap-2.5 overflow-hidden">
                                         {/* Upsert Custom Product Price Bar */}
                                         <form
                                             onSubmit={handleUpsertItem}
-                                            className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 items-end"
+                                            className="shrink-0 grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2 items-end"
                                         >
                                             <div className="sm:col-span-5">
                                                 <label className="block text-[10px] font-bold text-slate-600 mb-1">الصنف *</label>
@@ -577,7 +574,7 @@ export default function PriceListsPage() {
                                         </form>
 
                                         {/* Custom Overrides Table */}
-                                        <div className="max-h-[245px] overflow-y-auto border border-gray-200 rounded-xl overflow-hidden">
+                                        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar border border-gray-200 rounded-xl">
                                             <table className="w-full text-right text-xs border-collapse">
                                                 <thead className="bg-slate-100 text-slate-700 border-b border-gray-200 font-bold">
                                                     <tr>
@@ -643,7 +640,6 @@ export default function PriceListsPage() {
                         )}
                     </div>
                 </div>
-            </div>
 
             {/* Create New Price List Modal */}
             {showCreateModal && (
@@ -745,6 +741,6 @@ export default function PriceListsPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
 import { downloadExcelCsv } from '@/lib/csvExport'
@@ -256,22 +256,18 @@ export default function UsersManagementPage() {
 
     if (!loading && !isCurrentAdmin) {
         return (
-            <main className="min-h-screen bg-[#f6f8fa]" dir="rtl">
-                <Navbar />
-                <div className="container mx-auto p-6 flex flex-col items-center justify-center h-96">
+            <WorkspaceShell>
+                <div className="flex-1 flex flex-col items-center justify-center p-6">
                     <ShieldAlert size={56} className="text-rose-500 mb-3" />
                     <h2 className="text-xl font-black text-slate-900">صلاحية مدير المنشأة مطلوبة</h2>
                     <p className="text-xs text-slate-500 mt-1">هذه الشاشة مخصصة لإدارة حوكمة المستخدمين والصلاحيات فقط.</p>
                 </div>
-            </main>
+            </WorkspaceShell>
         )
     }
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans" dir="rtl">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Header Strip */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="flex items-center gap-2.5">
@@ -559,7 +555,6 @@ export default function UsersManagementPage() {
                         </div>
                     )}
                 </div>
-            </div>
 
             {/* Enterprise RBAC Create/Edit Modal (Zero-overflow internal scroll) */}
             {isFormOpen && (
@@ -749,6 +744,6 @@ export default function UsersManagementPage() {
                     </form>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

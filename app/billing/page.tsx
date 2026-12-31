@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -31,6 +31,7 @@ export default function BillingPage() {
     const [plans, setPlans] = useState<SaasPlanConfig[]>([])
     const [payments, setPayments] = useState<any[]>([])
 
+    const [activeTab, setActiveTab] = useState<'PLANS' | 'PAYMENT'>('PLANS')
     const [selectedPlan, setSelectedPlan] = useState<'BASIC' | 'BUSINESS' | 'ENTERPRISE'>('BUSINESS')
     const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY')
     const [paymentMethod, setPaymentMethod] = useState('BANKK')
@@ -114,108 +115,103 @@ export default function BillingPage() {
     const userPct = tenant?.maxUsers ? Math.min(100, Math.round((usage.userCount / tenant.maxUsers) * 100)) : 0
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
-            <Navbar />
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
+                {/* Compact Page Header + Tabs */}
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                            <Crown size={16} />
+                        </div>
+                        <div>
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
+                                إدارة الباقة والاشتراك
+                            </h1>
+                            <p className="text-[10.5px] text-slate-500">
+                                متابعة حالة اشتراك منشأتك، حدود الفروع والموظفين، وطلبات الترقية أو التجديد.
+                            </p>
+                        </div>
+                    </div>
 
-            <div className="container mx-auto p-4 md:p-6 max-w-6xl space-y-6 animate-fade-in">
-                {/* Clean Page Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <Crown className="text-blue-700" size={22} />
-                            <span>إدارة الباقة والاشتراك</span>
-                        </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                            تابع حالة اشتراك منشأتك، حدود الفروع والموظفين، وقدّم طلب الترقية أو التجديد.
-                        </p>
+                    <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('PLANS')}
+                            className={`h-7 px-3 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${
+                                activeTab === 'PLANS' ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            <Crown size={12} />
+                            <span>الباقات والترقية</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('PAYMENT')}
+                            className={`h-7 px-3 rounded-md text-[11px] font-extrabold flex items-center gap-1.5 transition-colors ${
+                                activeTab === 'PAYMENT' ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            <CreditCard size={12} />
+                            <span>إرسال إشعار سداد والسجل ({payments.length})</span>
+                        </button>
                     </div>
                 </div>
 
                 {loading ? (
-                    <div className="py-20 flex justify-center">
-                        <Loader2 className="animate-spin text-blue-700" size={32} />
+                    <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl flex items-center justify-center">
+                        <Loader2 className="animate-spin text-blue-700" size={30} />
                     </div>
                 ) : (
                     <>
-                        {/* Current Subscription Summary Card — Clean White Architectural Layout */}
+                        {/* Current Subscription Compact Ribbon */}
                         {tenant && (
-                            <Card variant="enterprise" className="p-5 sm:p-6 border-t-2 border-t-blue-700">
-                                <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-center">
-                                    <div className="md:col-span-2 space-y-2">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-xs font-semibold">
-                                                {tenant.planNameAr}
-                                            </span>
-                                            <span
-                                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                                                    tenant.effectiveStatus === 'ACTIVE'
-                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                        : tenant.effectiveStatus === 'TRIAL'
-                                                        ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                                                }`}
-                                            >
-                                                <span
-                                                    className={`w-1.5 h-1.5 rounded-full ${
-                                                        tenant.effectiveStatus === 'ACTIVE'
-                                                            ? 'bg-emerald-500'
-                                                            : tenant.effectiveStatus === 'TRIAL'
-                                                            ? 'bg-sky-500'
-                                                            : 'bg-rose-500'
-                                                    }`}
-                                                />
-                                                {tenant.effectiveStatus === 'ACTIVE'
-                                                    ? 'اشتراك نشط'
+                            <Card noPadding variant="enterprise" className="shrink-0 px-3.5 py-2">
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                                    <div className="md:col-span-6 flex flex-wrap items-center gap-2">
+                                        <span className="font-black text-sm text-slate-900">{tenant.name}</span>
+                                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-bold">
+                                            {tenant.planNameAr}
+                                        </span>
+                                        <span
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                                                tenant.effectiveStatus === 'ACTIVE'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                     : tenant.effectiveStatus === 'TRIAL'
-                                                    ? 'فترة تجريبية'
-                                                    : tenant.effectiveStatus === 'READ_ONLY'
-                                                    ? 'وضع القراءة فقط'
-                                                    : 'معلّق'}
-                                            </span>
-                                        </div>
-                                        <h2 className="text-lg font-bold text-slate-900">{tenant.name}</h2>
-                                        <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                                            <Clock size={13} className="text-slate-400" />
+                                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                    tenant.effectiveStatus === 'ACTIVE'
+                                                        ? 'bg-emerald-500'
+                                                        : tenant.effectiveStatus === 'TRIAL'
+                                                        ? 'bg-sky-500'
+                                                        : 'bg-rose-500'
+                                                }`}
+                                            />
+                                            {tenant.effectiveStatus === 'ACTIVE'
+                                                ? 'اشتراك نشط'
+                                                : tenant.effectiveStatus === 'TRIAL'
+                                                ? 'فترة تجريبية'
+                                                : tenant.effectiveStatus === 'READ_ONLY'
+                                                ? 'وضع القراءة فقط'
+                                                : 'معلّق'}
+                                        </span>
+                                        <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                                            <Clock size={12} className="text-slate-400" />
                                             {tenant.expiryDate
-                                                ? `متبقي ${tenant.daysLeft} يوم — حتى ${new Date(tenant.expiryDate).toLocaleDateString('ar-SD')}`
+                                                ? `متبقي ${tenant.daysLeft} يوم (${new Date(tenant.expiryDate).toLocaleDateString('ar-SD')})`
                                                 : 'اشتراك مفعل'}
-                                        </p>
-                                        <div className="flex flex-wrap gap-1.5 pt-1">
-                                            {tenant.enabledModules?.accounting && (
-                                                <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold">
-                                                    المحاسبة والقوائم FI/CO
-                                                </span>
-                                            )}
-                                            {tenant.enabledModules?.payroll && (
-                                                <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold">
-                                                    الموارد البشرية HCM
-                                                </span>
-                                            )}
-                                            {tenant.enabledModules?.approvals && (
-                                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold">
-                                                    الاعتمادات وسقف الائتمان FD32
-                                                </span>
-                                            )}
-                                            {tenant.enabledModules?.manufacturing && (
-                                                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold">
-                                                    التصنيع وأوامر الإنتاج PP/BOM
-                                                </span>
-                                            )}
-                                            {tenant.enabledModules?.logistics && (
-                                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
-                                                    العربات والوارد والإسكراب
-                                                </span>
-                                            )}
-                                        </div>
+                                        </span>
                                     </div>
 
-                                    <div className="bg-gray-50/90 rounded-lg p-3.5 border border-gray-200/80 space-y-2">
-                                        <div className="text-[11px] text-slate-500 font-medium flex items-center justify-between">
-                                            <span className="flex items-center gap-1.5">
-                                                <Building2 size={13} className="text-blue-700" />
-                                                <span>الفروع والمخازن</span>
+                                    <div className="md:col-span-3 bg-gray-50/90 rounded-lg px-2.5 py-1.5 border border-gray-200/80 space-y-1">
+                                        <div className="text-[10.5px] text-slate-500 font-bold flex items-center justify-between">
+                                            <span className="flex items-center gap-1">
+                                                <Building2 size={12} className="text-blue-700" />
+                                                <span>الفروع</span>
                                             </span>
-                                            <span className="font-mono font-semibold text-slate-900">
+                                            <span className="font-mono font-black text-slate-900">
                                                 {usage.branchCount} / {tenant.maxBranches}
                                             </span>
                                         </div>
@@ -224,13 +220,13 @@ export default function BillingPage() {
                                         </div>
                                     </div>
 
-                                    <div className="bg-gray-50/90 rounded-lg p-3.5 border border-gray-200/80 space-y-2">
-                                        <div className="text-[11px] text-slate-500 font-medium flex items-center justify-between">
-                                            <span className="flex items-center gap-1.5">
-                                                <Users size={13} className="text-emerald-600" />
-                                                <span>حسابات الموظفين</span>
+                                    <div className="md:col-span-3 bg-gray-50/90 rounded-lg px-2.5 py-1.5 border border-gray-200/80 space-y-1">
+                                        <div className="text-[10.5px] text-slate-500 font-bold flex items-center justify-between">
+                                            <span className="flex items-center gap-1">
+                                                <Users size={12} className="text-emerald-600" />
+                                                <span>الموظفين</span>
                                             </span>
-                                            <span className="font-mono font-semibold text-slate-900">
+                                            <span className="font-mono font-black text-slate-900">
                                                 {usage.userCount} / {tenant.maxUsers}
                                             </span>
                                         </div>
@@ -243,41 +239,49 @@ export default function BillingPage() {
                         )}
 
                         {!tenant?.isWritable && (
-                            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center gap-3 text-rose-900 text-xs font-medium">
-                                <AlertTriangle size={18} className="text-rose-600 shrink-0" />
+                            <div className="shrink-0 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2 flex items-center gap-2 text-rose-900 text-xs font-medium">
+                                <AlertTriangle size={16} className="text-rose-600 shrink-0" />
                                 <span>
-                                    حسابك حالياً في وضع القراءة والطباعة فقط — جميع بياناتك وفواتيرك محفوظة بأمان. أرسل إشعار التجديد بالأسفل ليتم تفعيل النظام فور الاعتماد.
+                                    حسابك حالياً في وضع القراءة والطباعة فقط — جميع بياناتك محفوظة بأمان. أرسل إشعار التجديد ليتم التفعيل فور الاعتماد.
                                 </span>
                             </div>
                         )}
 
-                        {/* Plan Selector Cards */}
-                        <div className="space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <h3 className="text-sm font-bold text-slate-900">1. اختر الباقة ودورة الاشتراك</h3>
-                                <div className="inline-flex bg-white border border-gray-200 p-1 rounded-lg gap-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => setBillingCycle('MONTHLY')}
-                                        className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                                            billingCycle === 'MONTHLY' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
-                                        }`}
-                                    >
-                                        شهري
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setBillingCycle('ANNUAL')}
-                                        className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                                            billingCycle === 'ANNUAL' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
-                                        }`}
-                                    >
-                                        سنوي (وفر شهرين)
-                                    </button>
+                        {/* Main Bounded Tab Content */}
+                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                        {activeTab === 'PLANS' ? (
+                        <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-xs font-black text-slate-900">1. اختر الباقة ودورة الاشتراك</h3>
+                                <div className="flex items-center gap-2">
+                                    <div className="inline-flex bg-white border border-gray-200 p-0.5 rounded-lg gap-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setBillingCycle('MONTHLY')}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                                                billingCycle === 'MONTHLY' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            شهري
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBillingCycle('ANNUAL')}
+                                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                                                billingCycle === 'ANNUAL' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            سنوي (وفر شهرين)
+                                        </button>
+                                    </div>
+                                    <Button size="sm" variant="primary" onClick={() => setActiveTab('PAYMENT')} className="h-8 px-3 text-xs">
+                                        <Send size={12} />
+                                        <span>المتابعة لإرسال إشعار السداد (${calculatedUSD})</span>
+                                    </Button>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                 {plans.map(plan => {
                                     const isSelected = selectedPlan === plan.key
                                     const price = billingCycle === 'ANNUAL' ? plan.annualUSD : plan.monthlyUSD
@@ -286,19 +290,19 @@ export default function BillingPage() {
                                             key={plan.key}
                                             type="button"
                                             onClick={() => setSelectedPlan(plan.key as any)}
-                                            className={`text-right p-5 rounded-xl border transition-all flex flex-col justify-between gap-4 bg-white ${
+                                            className={`text-right p-4 rounded-xl border transition-all flex flex-col justify-between gap-3 bg-white ${
                                                 isSelected
                                                     ? 'border-blue-700 ring-2 ring-blue-700/15 shadow-sm'
                                                     : 'border-gray-200 hover:border-gray-300'
                                             }`}
                                         >
-                                            <div className="space-y-3">
+                                            <div className="space-y-2.5">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="font-bold text-base text-slate-900">{plan.nameAr}</span>
-                                                    {isSelected && <CheckCircle2 size={18} className="text-blue-700" />}
+                                                    <span className="font-bold text-sm text-slate-900">{plan.nameAr}</span>
+                                                    {isSelected && <CheckCircle2 size={16} className="text-blue-700" />}
                                                 </div>
-                                                <div className="flex items-baseline gap-1.5 border-y border-gray-100 py-3">
-                                                    <span className="text-3xl font-bold font-mono text-slate-900">{price}</span>
+                                                <div className="flex items-baseline gap-1.5 border-y border-gray-100 py-2">
+                                                    <span className="text-2xl font-bold font-mono text-slate-900">{price}</span>
                                                     <span className="text-xs font-medium text-slate-500">
                                                         دولار / {billingCycle === 'ANNUAL' ? 'سنة' : 'شهر'}
                                                     </span>
@@ -335,10 +339,10 @@ export default function BillingPage() {
                                                         </span>
                                                     )}
                                                 </div>
-                                                <ul className="space-y-2 text-xs text-slate-600">
+                                                <ul className="space-y-1.5 text-[11.5px] text-slate-600">
                                                     {plan.featuresAr.map((f, i) => (
-                                                        <li key={i} className="flex items-start gap-2">
-                                                            <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                                        <li key={i} className="flex items-start gap-1.5">
+                                                            <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />
                                                             <span>{f}</span>
                                                         </li>
                                                     ))}
@@ -349,10 +353,10 @@ export default function BillingPage() {
                                 })}
                             </div>
                         </div>
-
-                        {/* Payment Proof Form + History */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <Card variant="enterprise" className="p-5 space-y-4">
+                        ) : (
+                        /* Payment Proof Form + History */
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 h-full">
+                            <Card noPadding variant="enterprise" className="p-4 space-y-3">
                                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-gray-100 pb-3">
                                     <CreditCard size={16} className="text-blue-700" />
                                     <span>2. إرسال إشعار سداد للتفعيل</span>
@@ -457,7 +461,7 @@ export default function BillingPage() {
                             </Card>
 
                             {/* Payment History */}
-                            <Card variant="enterprise" className="p-5 space-y-3">
+                            <Card noPadding variant="enterprise" className="p-4 flex flex-col gap-2.5 overflow-hidden">
                                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-gray-100 pb-3">
                                     <ShieldCheck size={16} className="text-emerald-600" />
                                     <span>سجل طلبات وفواتير الاشتراك ({payments.length})</span>
@@ -468,7 +472,7 @@ export default function BillingPage() {
                                         لا توجد طلبات دفع مسجلة حتى الآن.
                                     </div>
                                 ) : (
-                                    <div className="space-y-2.5 max-h-[360px] overflow-y-auto">
+                                    <div className="flex-1 min-h-0 space-y-2 overflow-y-auto custom-scrollbar">
                                         {payments.map(p => (
                                             <div key={p.id} className="p-3 rounded-lg border border-gray-200 bg-gray-50/70 flex items-center justify-between gap-2 text-xs">
                                                 <div>
@@ -498,9 +502,10 @@ export default function BillingPage() {
                                 )}
                             </Card>
                         </div>
+                        )}
+                        </div>
                     </>
                 )}
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

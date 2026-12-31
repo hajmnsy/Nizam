@@ -1,10 +1,10 @@
 'use client'
 
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
-import { ArrowLeft, Trash2 } from 'lucide-react'
+import { ArrowLeft, Trash2, Edit3, X, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { useRouter, useParams } from 'next/navigation'
@@ -42,38 +42,37 @@ export default function EditProduct() {
             .then(res => res.json())
             .then(cats => {
                 const hiddenCategories = ['قطاعات', 'مسطحات', 'مواسير', 'سيخ']
-                const visibleCategories = cats.filter((cat: Category) => !hiddenCategories.includes(cat.name))
+                const visibleCategories = (Array.isArray(cats) ? cats : []).filter((cat: Category) => !hiddenCategories.includes(cat.name))
                 setCategories(visibleCategories)
             })
             .catch(console.error)
     }
 
     useEffect(() => {
-        // Fetch categories and product data
         Promise.all([
             fetch('/api/categories', { cache: 'no-store' }).then(res => res.json()),
             fetch(`/api/products/${params.id}`, { cache: 'no-store' }).then(res => res.json())
         ])
             .then(([cats, product]) => {
                 const hiddenCategories = ['قطاعات', 'مسطحات', 'مواسير', 'سيخ']
-                const visibleCategories = cats.filter((cat: Category) => !hiddenCategories.includes(cat.name))
+                const visibleCategories = (Array.isArray(cats) ? cats : []).filter((cat: Category) => !hiddenCategories.includes(cat.name))
 
                 setCategories(visibleCategories)
                 setFormData({
-                    name: product.name,
+                    name: product.name || '',
                     type: product.type || '',
-                    price: product.price.toString(),
+                    price: product.price?.toString() || '0',
                     purchasePriceUSD: product.purchasePriceUSD?.toString() || '0',
                     transportCostUSD: product.transportCostUSD?.toString() || '15',
                     length: product.length?.toString() || '',
                     thickness: product.thickness?.toString() || '',
                     width: product.width?.toString() || '',
-                    weightPerUnit: product.weightPerUnit.toString(),
-                    quantity: product.quantity.toString(),
+                    weightPerUnit: product.weightPerUnit?.toString() || '0',
+                    quantity: product.quantity?.toString() || '0',
                     categoryId: product.categoryId?.toString() || (visibleCategories.length > 0 ? visibleCategories[0].id.toString() : '')
                 })
             })
-            .catch(err => alert('خطأ في تحميل البيانات'))
+            .catch(() => alert('خطأ في تحميل البيانات'))
             .finally(() => setLoading(false))
     }, [params.id])
 
@@ -87,7 +86,6 @@ export default function EditProduct() {
             })
             const data = await res.json()
             if (res.ok) {
-                // Refresh categories
                 fetchCategoriesOnly()
                 setIsAddCategoryOpen(false)
                 setNewCategoryName('')
@@ -99,22 +97,6 @@ export default function EditProduct() {
             alert('حدث خطأ بالاتصال')
         }
     }
-
-    // Auto-calculate weight when dimensions change (same logic as Add)
-    useEffect(() => {
-        if (!loading) {
-            const l = parseFloat(formData.length) || 0
-            const w = parseFloat(formData.width) || 0
-            const t = parseFloat(formData.thickness) || 0
-
-            if (l > 0 && w > 0 && t > 0) {
-                const volume = l * (w / 1000) * (t / 1000)
-                const weight = volume * 7850
-                // setFormData(prev => ({ ...prev, weightPerUnit: weight.toFixed(2) }))
-            }
-        }
-    }, [formData.length, formData.width, formData.thickness, loading])
-
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target
@@ -168,50 +150,68 @@ export default function EditProduct() {
         }
     }
 
-    if (loading) return <div className="p-8 text-center">جاري التحميل...</div>
-
     return (
-        <main className="min-h-screen bg-[#f6f8fa]">
-            <Navbar />
-            <div className="container mx-auto p-4 max-w-2xl">
-                <div className="mb-6 flex justify-between items-center">
-                    <Link href="/inventory" className="text-blue-600 hover:underline flex items-center gap-1">
-                        <ArrowLeft size={16} />
-                        رجوع للمخزون
+        <WorkspaceShell maxWidthClass="max-w-[1000px]" bodyClassName="px-3 py-2 gap-2">
+            {/* Compact Header Bar */}
+            <div className="shrink-0 bg-white border border-slate-200 border-t-2 border-t-indigo-600 rounded-xl px-3.5 py-2 shadow-2xs flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                    <Link
+                        href="/inventory"
+                        className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+                    >
+                        <ArrowLeft size={14} />
+                        <span>رجوع للمخزون</span>
                     </Link>
-                    <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={handleDelete} disabled={saving}>
-                        <Trash2 size={16} className="ml-2" /> حذف المنتج
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+                            <Edit3 size={16} />
+                        </div>
+                        <div>
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">تعديل بيانات المنتج</h1>
+                            <p className="text-[10.5px] text-slate-500">{formData.name || 'جاري التحميل...'}</p>
+                        </div>
+                    </div>
                 </div>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-3 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                    onClick={handleDelete}
+                    disabled={saving || loading}
+                >
+                    <Trash2 size={14} />
+                    <span>حذف المنتج</span>
+                </Button>
+            </div>
 
-                <Card>
-                    <h2 className="text-xl font-bold mb-4">تعديل منتج</h2>
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <Input
-                            name="name"
-                            label="اسم المنتج"
-                            value={formData.name}
-                            onChange={handleChange}
-                            required
-                        />
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
+            {loading ? (
+                <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                    <Loader2 className="animate-spin text-blue-600" size={20} />
+                    <span>جاري تحميل بيانات المنتج...</span>
+                </div>
+            ) : (
+                <Card noPadding className="flex-1 min-h-0 p-4 overflow-y-auto custom-scrollbar flex flex-col justify-between">
+                    <form onSubmit={handleSubmit} className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                            <div className="sm:col-span-6">
+                                <Input name="name" label="اسم المنتج *" value={formData.name} onChange={handleChange} required />
+                            </div>
+                            <div className="sm:col-span-3">
                                 <div className="flex justify-between items-center mb-1">
-                                    <label className="block text-sm font-medium text-gray-700">التصنيف</label>
-                                    <button 
-                                        type="button" 
+                                    <label className="block text-xs font-bold text-slate-700">التصنيف *</label>
+                                    <button
+                                        type="button"
                                         onClick={() => setIsAddCategoryOpen(true)}
-                                        className="text-xs font-bold text-blue-600 hover:text-blue-750 hover:underline"
+                                        className="text-[11px] font-bold text-blue-600 hover:underline"
                                     >
-                                        + إضافة تصنيف جديد
+                                        + تصنيف جديد
                                     </button>
                                 </div>
                                 <select
                                     name="categoryId"
                                     value={formData.categoryId}
                                     onChange={handleChange}
-                                    className="w-full p-2 border rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+                                    className="w-full h-9 px-2.5 text-xs font-bold border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
                                     required
                                 >
                                     {categories.map(cat => (
@@ -219,135 +219,74 @@ export default function EditProduct() {
                                     ))}
                                 </select>
                             </div>
-                            <Input
-                                name="type"
-                                label="النوع"
-                                value={formData.type}
-                                onChange={handleChange}
-                            />
+                            <div className="sm:col-span-3">
+                                <Input name="type" label="النوع" value={formData.type} onChange={handleChange} />
+                            </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-4">
-                            <Input
-                                name="price"
-                                label="سعر البيع (ج.س)"
-                                type="number"
-                                value={formData.price}
-                                onChange={handleChange}
-                                required
-                            />
-                            <Input
-                                name="purchasePriceUSD"
-                                label="سعر الشراء الفعلي ($)"
-                                type="number"
-                                step="any"
-                                value={formData.purchasePriceUSD}
-                                onChange={handleChange}
-                            />
-                            <Input
-                                name="transportCostUSD"
-                                label="تكلفة الترحيل ($/طن)"
-                                type="number"
-                                step="any"
-                                value={formData.transportCostUSD}
-                                onChange={handleChange}
-                            />
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 border-t border-slate-100">
+                            <Input name="price" label="سعر البيع (ج.س) *" type="number" value={formData.price} onChange={handleChange} required />
+                            <Input name="purchasePriceUSD" label="سعر الشراء الفعلي ($)" type="number" step="any" value={formData.purchasePriceUSD} onChange={handleChange} />
+                            <Input name="transportCostUSD" label="تكلفة الترحيل ($/طن)" type="number" step="any" value={formData.transportCostUSD} onChange={handleChange} />
+                            <Input name="quantity" label="الكمية المتاحة *" type="number" value={formData.quantity} onChange={handleChange} required />
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4">
-                            <Input
-                                name="quantity"
-                                label="الكمية المتاحة"
-                                type="number"
-                                value={formData.quantity}
-                                onChange={handleChange}
-                                required
-                            />
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 border-t border-slate-100">
+                            <Input name="length" label="الطول (متر)" type="number" step="0.01" value={formData.length} onChange={handleChange} />
+                            <Input name="thickness" label="السمك (مم)" type="number" step="0.01" value={formData.thickness} onChange={handleChange} />
+                            <Input name="width" label="العرض (مم)" type="number" step="0.01" value={formData.width} onChange={handleChange} />
+                            <Input name="weightPerUnit" label="الوزن للقطعة (كجم) *" type="number" step="0.01" value={formData.weightPerUnit} onChange={handleChange} required />
                         </div>
 
-                        <div className="grid grid-cols-3 gap-4">
-                            <Input
-                                name="length"
-                                label="الطول (متر)"
-                                type="number"
-                                step="0.01"
-                                value={formData.length}
-                                onChange={handleChange}
-                            />
-                            <Input
-                                name="thickness"
-                                label="السمك (مم)"
-                                type="number"
-                                step="0.01"
-                                value={formData.thickness}
-                                onChange={handleChange}
-                            />
-                            <Input
-                                name="width"
-                                label="العرض (مم)"
-                                type="number"
-                                step="0.01"
-                                value={formData.width}
-                                onChange={handleChange}
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-4">
-                            <Input
-                                name="weightPerUnit"
-                                label="الوزن للقطعة (كجم)"
-                                type="number"
-                                step="0.01"
-                                value={formData.weightPerUnit}
-                                onChange={handleChange}
-                                required
-                            />
-                        </div>
-
-                        <div className="pt-4">
-                            <Button type="submit" className="w-full" disabled={saving}>
+                        <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                            <Link href="/inventory">
+                                <Button type="button" variant="secondary" size="sm" className="h-9 px-4">
+                                    إلغاء
+                                </Button>
+                            </Link>
+                            <Button type="submit" size="sm" className="h-9 px-6" disabled={saving}>
                                 {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
                             </Button>
                         </div>
                     </form>
                 </Card>
-            </div>
+            )}
 
             {/* Add Category Modal */}
             {isAddCategoryOpen && (
                 <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <Card className="max-w-md w-full p-6 border-slate-200 shadow-xl bg-white">
-                        <h3 className="text-lg font-black text-slate-800 mb-4 border-b pb-2 flex items-center justify-between">
+                    <Card noPadding className="max-w-md w-full p-5 border-slate-200 shadow-xl bg-white">
+                        <h3 className="text-base font-black text-slate-800 mb-3 border-b pb-2 flex items-center justify-between">
                             <span>إضافة تصنيف جديد</span>
-                            <button onClick={() => setIsAddCategoryOpen(false)} className="text-slate-400 hover:text-slate-600">
-                                
+                            <button type="button" onClick={() => setIsAddCategoryOpen(false)} className="text-slate-400 hover:text-slate-600">
+                                <X size={18} />
                             </button>
                         </h3>
-                        <div className="space-y-4 text-right" dir="rtl">
+                        <div className="space-y-3 text-right" dir="rtl">
                             <div>
-                                <label className="block text-sm font-bold text-slate-700 mb-1">اسم التصنيف</label>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">اسم التصنيف</label>
                                 <Input
                                     placeholder="مثال: زنك أمريكي، صاج، إلخ..."
                                     value={newCategoryName}
                                     onChange={(e) => setNewCategoryName(e.target.value)}
-                                    className="h-10"
+                                    className="h-9"
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-bold text-slate-700 mb-1">سعر بيع الطن التلقائي ($)</label>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">سعر بيع الطن التلقائي ($)</label>
                                 <Input
                                     type="number"
                                     placeholder="مثال: 1250"
                                     value={newCategoryPrice}
                                     onChange={(e) => setNewCategoryPrice(e.target.value)}
-                                    className="h-10 font-mono"
+                                    className="h-9 font-mono"
                                 />
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button
                                     type="button"
                                     onClick={() => setIsAddCategoryOpen(false)}
-                                    className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-50"
+                                    className="px-4 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50"
                                 >
                                     إلغاء
                                 </button>
@@ -355,7 +294,7 @@ export default function EditProduct() {
                                     type="button"
                                     onClick={handleAddCategory}
                                     disabled={!newCategoryName.trim()}
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-750 disabled:opacity-50 text-white text-sm font-bold rounded-lg shadow-sm"
+                                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg shadow-sm"
                                 >
                                     إضافة التصنيف
                                 </button>
@@ -364,6 +303,6 @@ export default function EditProduct() {
                     </Card>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

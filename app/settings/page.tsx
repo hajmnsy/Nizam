@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
@@ -346,63 +346,63 @@ export default function SettingsPage() {
     const overheadPerTonUSD = exchangeRate > 0 ? overheadPerTonSDG / exchangeRate : 0
 
     return (
-        <main className="min-h-screen bg-[#f6f8fa] font-sans pb-16">
-            <Navbar />
+        <WorkspaceShell maxWidthClass="max-w-[1460px]" bodyClassName="px-2.5 sm:px-3.5 py-1.5 gap-1.5">
+                {/* Compact Header + Tabs Bar */}
+                <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                            <Settings2 size={16} />
+                        </div>
+                        <div>
+                            <h1 className="text-sm font-black text-slate-900 leading-tight">
+                                استوديو التخصيص وإعدادات المنشأة
+                            </h1>
+                            <p className="text-[10.5px] text-slate-500">
+                                اسم الشركة، الشعار، الألوان، العملة، الوحدات المفعّلة، والفروع بمرونة تامة.
+                            </p>
+                        </div>
+                    </div>
 
-            <div className="container mx-auto p-4 md:p-6 max-w-6xl space-y-6 animate-fade-in">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <Settings2 className="text-blue-700" size={22} />
-                            <span>استوديو التخصيص وإعدادات المنشأة</span>
-                        </h1>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                            غيّر اسم شركتك، الشعار، الألوان، العملة، الوحدات المفعّلة، والفروع بمرونة تامة.
-                        </p>
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                        {[
+                            { id: 'BRANDING', label: 'الهوية والألوان', icon: Palette },
+                            { id: 'MODULES', label: 'الوحدات المفعّلة', icon: Sliders },
+                            { id: 'BRANCHES', label: `الفروع (${usage.branchCount}/${tenantInfo?.maxBranches || 1})`, icon: Building2 },
+                            { id: 'PRICING', label: 'التسعير والفرع', icon: Calculator }
+                        ].map(tab => {
+                            const Icon = tab.icon
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveTab(tab.id as any)
+                                        setMessage({ type: '', text: '' })
+                                    }}
+                                    className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors flex items-center gap-1.5 ${
+                                        activeTab === tab.id
+                                            ? 'bg-blue-700 text-white shadow-2xs'
+                                            : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                                    }`}
+                                >
+                                    <Icon size={12} />
+                                    <span>{tab.label}</span>
+                                </button>
+                            )
+                        })}
                     </div>
 
                     <Link href="/billing">
-                        <Button variant="secondary" size="sm">
-                            <Crown size={14} className="text-blue-700" />
-                            <span>باقتك: {tenantInfo?.planNameAr || '...'} — إدارة الاشتراك</span>
+                        <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                            <Crown size={13} className="text-blue-700" />
+                            <span>{tenantInfo?.planNameAr || '...'} — الاشتراك</span>
                         </Button>
                     </Link>
                 </div>
 
-                {/* Clean Architectural Tabs (Lucide icons, zero emojis) */}
-                <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-xl border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    {[
-                        { id: 'BRANDING', label: 'الهوية والشعار والألوان', icon: Palette },
-                        { id: 'MODULES', label: 'الوحدات والمزايا المفعّلة', icon: Sliders },
-                        { id: 'BRANCHES', label: `الفروع والمخازن (${usage.branchCount}/${tenantInfo?.maxBranches || 1})`, icon: Building2 },
-                        { id: 'PRICING', label: 'التسعير ومعايير الفرع', icon: Calculator }
-                    ].map(tab => {
-                        const Icon = tab.icon
-                        return (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => {
-                                    setActiveTab(tab.id as any)
-                                    setMessage({ type: '', text: '' })
-                                }}
-                                className={`flex-1 min-w-[150px] py-2 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
-                                    activeTab === tab.id
-                                        ? 'bg-blue-700 text-white shadow-xs'
-                                        : 'text-slate-600 hover:bg-gray-100 hover:text-slate-900'
-                                }`}
-                            >
-                                <Icon size={14} />
-                                <span>{tab.label}</span>
-                            </button>
-                        )
-                    })}
-                </div>
-
                 {message.text && (
                     <div
-                        className={`p-3.5 rounded-xl text-xs font-black border ${
+                        className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black border ${
                             message.type === 'success'
                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                                 : 'bg-rose-50 border-rose-300 text-rose-800'
@@ -413,41 +413,41 @@ export default function SettingsPage() {
                 )}
 
                 {loading ? (
-                    <div className="py-20 flex justify-center">
-                        <Loader2 className="animate-spin text-indigo-600" size={40} />
+                    <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl flex items-center justify-center">
+                        <Loader2 className="animate-spin text-indigo-600" size={32} />
                     </div>
                 ) : (
-                    <>
+                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-0.5 space-y-2.5">
                         {/* TAB 1: WHITE-LABEL BRANDING */}
                         {activeTab === 'BRANDING' && (
-                            <form onSubmit={handleSaveBranding} className="space-y-6">
+                            <form onSubmit={handleSaveBranding} className="space-y-2.5">
                                 {/* Live Header & Invoice Preview (Calm Architectural Card) */}
-                                <div className="rounded-xl p-5 bg-white border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-r-4" style={{ borderRightColor: brandForm.primaryColor }}>
-                                    <div className="flex items-center gap-3.5">
+                                <div className="rounded-xl px-4 py-2.5 bg-white border border-gray-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-r-4" style={{ borderRightColor: brandForm.primaryColor }}>
+                                    <div className="flex items-center gap-3">
                                         <div
-                                            className="w-12 h-12 rounded-xl border border-gray-200 flex items-center justify-center overflow-hidden p-1 shrink-0"
+                                            className="w-10 h-10 rounded-xl border border-gray-200 flex items-center justify-center overflow-hidden p-1 shrink-0"
                                             style={!brandForm.logoUrl ? { backgroundColor: brandForm.primaryColor, borderColor: brandForm.primaryColor } : { backgroundColor: '#ffffff' }}
                                         >
                                             {brandForm.logoUrl ? (
                                                 <img src={brandForm.logoUrl} alt="Logo" className="w-full h-full object-contain bg-white rounded-lg" />
                                             ) : (
-                                                <span className="text-xl font-bold text-white">{brandForm.name.trim()[0] || 'ن'}</span>
+                                                <span className="text-lg font-bold text-white">{brandForm.name.trim()[0] || 'ن'}</span>
                                             )}
                                         </div>
                                         <div>
-                                            <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded">معاينة حية لهوية نظامك وفواتيرك</span>
-                                            <h2 className="text-lg font-bold text-slate-900 mt-1">{brandForm.name || 'اسم منشأتك'}</h2>
-                                            <p className="text-xs text-slate-500">{brandForm.tagline || 'الوصف التعريفي للنشاط'}</p>
+                                            <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded">معاينة حية لهوية نظامك وفواتيرك</span>
+                                            <h2 className="text-base font-bold text-slate-900 leading-tight mt-0.5">{brandForm.name || 'اسم منشأتك'}</h2>
+                                            <p className="text-[11px] text-slate-500">{brandForm.tagline || 'الوصف التعريفي للنشاط'}</p>
                                         </div>
                                     </div>
-                                    <div className="text-xs text-left space-y-1 bg-gray-50 px-3.5 py-2.5 rounded-lg border border-gray-200 text-slate-600">
+                                    <div className="text-xs text-left space-y-0.5 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200 text-slate-600">
                                         <div>العملة الأساسية: <strong dir="ltr" className="font-mono text-slate-900">{brandForm.baseCurrency} ({brandForm.baseCurrencySymbol})</strong></div>
                                         {brandForm.phone && <div dir="ltr" className="font-mono text-slate-700">{brandForm.phone}</div>}
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl space-y-4">
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                                    <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-2.5">
                                         <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">بيانات المنشأة والفواتير</h3>
                                         <div>
                                             <label className="block text-xs font-bold text-slate-700 mb-1">اسم الشركة / المصنع / المحل *</label>
@@ -502,7 +502,7 @@ export default function SettingsPage() {
                                         </div>
                                     </Card>
 
-                                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl space-y-5">
+                                    <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                                         <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">الشعار، الألوان، والعملة</h3>
 
                                         {/* Logo Upload */}
@@ -621,7 +621,7 @@ export default function SettingsPage() {
 
                         {/* TAB 2: FEATURE MODULES */}
                         {activeTab === 'MODULES' && (
-                            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-5">
+                            <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-3.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                                     <div>
                                         <h3 className="text-base font-black text-slate-800">تخصيص وحدات النظام النشطة</h3>
@@ -693,8 +693,8 @@ export default function SettingsPage() {
 
                         {/* TAB 3: BRANCHES MANAGEMENT */}
                         {activeTab === 'BRANCHES' && (
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                                <Card className="p-5 bg-white border border-slate-200 rounded-2xl space-y-4">
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                                <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                                     <div className="flex items-center justify-between border-b pb-2.5">
                                         <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
                                             <Plus size={16} className="text-indigo-600" />
@@ -750,7 +750,7 @@ export default function SettingsPage() {
                                     </form>
                                 </Card>
 
-                                <Card className="lg:col-span-2 p-5 bg-white border border-slate-200 rounded-2xl space-y-3">
+                                <Card noPadding className="lg:col-span-2 p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                                     <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">فروع ومخازن منشأتك ({branches.length})</h3>
                                     <div className="space-y-2.5">
                                         {branches.map(b => (
@@ -802,9 +802,9 @@ export default function SettingsPage() {
 
                         {/* TAB 4: BRANCH PRICING & CATEGORIES */}
                         {activeTab === 'PRICING' && (
-                            <div className="space-y-6">
-                                <form onSubmit={handleSavePricing} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl space-y-4">
+                            <div className="space-y-3">
+                                <form onSubmit={handleSavePricing} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                                         <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">المعايير التشغيلية للفرع النشط</h3>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
@@ -852,7 +852,7 @@ export default function SettingsPage() {
                                         </Button>
                                     </Card>
 
-                                    <Card className="p-5 bg-white border border-slate-200 rounded-2xl space-y-3">
+                                    <Card noPadding className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                                         <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">تسعير التصنيفات (بالدولار للطن)</h3>
                                         <div className="space-y-2 max-h-[300px] overflow-y-auto">
                                             {categories.map(cat => (
@@ -884,9 +884,8 @@ export default function SettingsPage() {
                                 </form>
                             </div>
                         )}
-                    </>
+                    </div>
                 )}
-            </div>
-        </main>
+        </WorkspaceShell>
     )
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -252,10 +252,7 @@ export default function SupplierRfqPage() {
     const lowestQuoteLocal = selectedQuotes.length >= 1 ? Math.min(...selectedQuotes.map((q: any) => q.totalLocal || 0)) : 0
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2.5 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Compact Header */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -557,7 +554,6 @@ export default function SupplierRfqPage() {
                         )}
                     </div>
                 </div>
-            </div>
 
             {/* Modal 1: Create RFQ */}
             {showRfqModal && (
@@ -747,6 +743,6 @@ export default function SupplierRfqPage() {
                     </Card>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }

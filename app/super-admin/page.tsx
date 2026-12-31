@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Navbar from '@/components/Navbar'
+import WorkspaceShell from '@/components/WorkspaceShell'
 import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
@@ -278,26 +278,22 @@ export default function SuperAdminPage() {
 
     if (forbidden) {
         return (
-            <main className="min-h-screen bg-[#f6f8fa] font-sans">
-                <Navbar />
-                <div className="container mx-auto max-w-xl p-8 text-center space-y-4 mt-16">
+            <WorkspaceShell>
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
                     <Shield size={54} className="mx-auto text-rose-500" />
                     <h1 className="text-2xl font-black text-slate-900">منطقة مخصصة لمالك المنصة فقط</h1>
                     <p className="text-sm text-slate-500 font-bold">
                         تتطلب هذه الصفحة صلاحية Super Admin لإدارة الشركات المشتركة والاشتراكات.
                     </p>
                 </div>
-            </main>
+            </WorkspaceShell>
         )
     }
 
     const activeEditPlanEntitled = SAAS_PLANS[editForm.plan].entitledModules
 
     return (
-        <main className="min-h-screen lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#f6f8fa] font-sans">
-            <Navbar />
-
-            <div className="flex-1 min-h-0 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-2.5 gap-2.5 lg:overflow-hidden">
+        <WorkspaceShell maxWidthClass="max-w-[1600px]" bodyClassName="px-3 sm:px-4 py-2 gap-2 lg:overflow-hidden">
                 {/* Compact Header + Tabs Bar */}
                 <div className="shrink-0 bg-white border border-gray-200 border-t-2 border-t-blue-700 rounded-xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
@@ -745,7 +741,6 @@ export default function SuperAdminPage() {
                         </>
                     )}
                 </div>
-            </div>
 
             {/* Create Tenant Modal */}
             {showCreateModal && (
@@ -1048,6 +1043,6 @@ export default function SuperAdminPage() {
                     </Card>
                 </div>
             )}
-        </main>
+        </WorkspaceShell>
     )
 }
