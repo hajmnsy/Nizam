@@ -130,13 +130,13 @@ function normalizeClientRef(val: string): string {
 function createTransferRow(defaultDate: string): DepositTransferRow {
     return {
         id: Date.now() + Math.floor(Math.random() * 10000),
-        bankName: COMPANY_BANKS[0].name,
+        bankName: COMMERCIAL_BANKS[0],
         customBankName: '',
         bankRef: '',
         amount: '',
         date: defaultDate,
         sender: '',
-        recipient: '',
+        recipient: COMPANY_BANKS[0].name,
         destinationType: 'COMPANY',
         supplierId: ''
     }
@@ -951,22 +951,15 @@ export default function CustomersPage() {
                                 {/* Bank, Ref + Check Button, Amount, Date */}
                                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                                     <div className="sm:col-span-5">
-                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">البنك / التطبيق</label>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">عبر البنك / التطبيق</label>
                                         <select
                                             value={row.bankName}
                                             onChange={(e) => updateRow(row.id, 'bankName', e.target.value)}
                                             className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-slate-50 focus:bg-white text-xs font-bold outline-none"
                                         >
-                                            <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                {COMPANY_BANKS.map(b => (
-                                                    <option key={b.key} value={b.name}>{b.name}</option>
-                                                ))}
-                                            </optgroup>
-                                            <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                {COMMERCIAL_BANKS.map(b => (
-                                                    <option key={b} value={b}>{b}</option>
-                                                ))}
-                                            </optgroup>
+                                            {COMMERCIAL_BANKS.map(b => (
+                                                <option key={b} value={b}>{b}</option>
+                                            ))}
                                         </select>
                                     </div>
                                     <div className="sm:col-span-4">

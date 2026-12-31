@@ -81,28 +81,43 @@ export function formatArabicPeriodLabel(periodKey: string): string {
 
 export function resolveBankAccountCode(bankName?: string | null): string {
     const s = String(bankName || '').trim().toLowerCase()
-    if (!s || /بنكك|الخرطوم|السوق|رئيسي|main|khartoum/.test(s)) return '1121'
-    if (/فيصل|فوري|الغابات|ثانوي|faisal|fawry/.test(s)) return '1122'
-    if (/أوكاش|ام درمان|أم درمان|المنطقة|المنطقه|الإشلاق|الاشلاق|فرع|ocash/.test(s)) return '1123'
+    if (!s) return '1121'
+    // 1. Prioritize explicit company/branch account names so e.g. "بنك الغابات — عبر بنك الخرطوم (بنكك)"
+    //    always posts to 1122 (بنك الغابات), NOT 1121 (بنكك/الخرطوم)!
+    if (/السوق|souq/.test(s)) return '1121'
+    if (/الغابات|ghabat/.test(s)) return '1122'
+    if (/المنطقة|المنطقه|الإشلاق|الاشلاق|mantiga/.test(s)) return '1123'
     if (/المدير|إدارة|ادارة|manager/.test(s)) return '1124'
+    if (/الاحتياطي|احتياطي|reserve/.test(s)) return '1129'
+    // 2. Fallback to commercial bank names when no company account prefix is present
+    if (/بنكك|الخرطوم|رئيسي|main|khartoum/.test(s)) return '1121'
+    if (/فيصل|فوري|ثانوي|faisal|fawry/.test(s)) return '1122'
+    if (/أوكاش|ام درمان|أم درمان|فرع|ocash/.test(s)) return '1123'
     return '1129'
 }
 
 export async function resolveTenantBankAccountCode(tenantId: number, bankName?: string | null): Promise<string> {
     const raw = String(bankName || '').trim()
     if (raw) {
-        const exact = await prisma.glAccount.findFirst({
-            where: {
-                tenantId,
-                isActive: true,
-                OR: [{ subType: 'BANK' }, { code: { startsWith: '112' } }],
-                name: { equals: raw, mode: 'insensitive' }
-            },
-            select: { code: true }
-        })
-        if (exact?.code) return exact.code
+        // Support combined labels like "بنك فرع بحري — عبر بنك الخرطوم (بنكك)"
+        const primarySegment = raw.split(/\s*[—|–]\s*/)[0]?.trim() || raw
+        const candidates = primarySegment !== raw ? [primarySegment, raw] : [raw]
+
+        for (const candidate of candidates) {
+            const exact = await prisma.glAccount.findFirst({
+                where: {
+                    tenantId,
+                    isActive: true,
+                    OR: [{ subType: 'BANK' }, { code: { startsWith: '112' } }],
+                    name: { equals: candidate, mode: 'insensitive' }
+                },
+                select: { code: true }
+            })
+            if (exact?.code) return exact.code
+        }
+        return resolveBankAccountCode(primarySegment)
     }
-    return resolveBankAccountCode(bankName)
+    return '1121'
 }
 
 export function resolveExpenseAccountCode(category?: string | null, employeeId?: number | null): string {
@@ -447,7 +462,8 @@ export async function postSaleJournal(saleId: number, options?: { skipPeriodChec
             lines.push({ accountCode: '1160', debit: initSupplier, memo: `تحويل عميل مباشر لمورد — فاتورة #${sale.invoiceNumber || sale.id}`, costCenter: branchLabel, partyType: 'CUSTOMER', partyId: sale.customerId, partyName: sale.customer, branchId: sale.branchId })
         }
         if (initCompanyBank > 0.01) {
-            lines.push({ accountCode: resolveBankAccountCode(sale.bankName), debit: initCompanyBank, memo: `تحويل بنكي (${sale.bankName || 'بنك'}) — فاتورة #${sale.invoiceNumber || sale.id}`, costCenter: branchLabel, partyType: 'CUSTOMER', partyId: sale.customerId, partyName: sale.customer, branchId: sale.branchId })
+            const saleBankAccountCode = await resolveTenantBankAccountCode(tenantId, sale.bankRecipient || sale.bankName)
+            lines.push({ accountCode: saleBankAccountCode, debit: initCompanyBank, memo: `تحويل بنكي (${sale.bankRecipient ? `${sale.bankRecipient} — عبر ` : ''}${sale.bankName || 'بنك'}) — فاتورة #${sale.invoiceNumber || sale.id}`, costCenter: branchLabel, partyType: 'CUSTOMER', partyId: sale.customerId, partyName: sale.customer, branchId: sale.branchId })
         }
         if (initCheque > 0.01) {
             lines.push({ accountCode: '1130', debit: initCheque, memo: `شيك وارد — فاتورة #${sale.invoiceNumber || sale.id}`, costCenter: branchLabel, partyType: 'CUSTOMER', partyId: sale.customerId, partyName: sale.customer, branchId: sale.branchId })
@@ -523,7 +539,7 @@ export async function postSalePaymentJournal(paymentId: number, options?: { skip
             payment.paymentMethod === 'BANK'
                 ? payment.destinationType === 'SUPPLIER'
                     ? '1160'
-                    : resolveBankAccountCode(payment.bankName)
+                    : await resolveTenantBankAccountCode(tenantId, payment.bankName)
                 : payment.paymentMethod === 'CHEQUE'
                 ? '1130'
                 : '1110'
@@ -669,7 +685,14 @@ export async function postCustomerDepositJournal(depositId: number, options?: { 
         const rate = dep.currency === 'SDG' ? 1 : dep.currencyRate || 1
         const amtSDG = round2(dep.currency === 'SDG' ? dep.amount : dep.amount * rate)
         if (amtSDG <= 0.01) return null
-        const debitCode = dep.destinationType === 'SUPPLIER' ? '1160' : dep.paymentMethod === 'BANK' ? resolveBankAccountCode(dep.bankName) : dep.paymentMethod === 'CHEQUE' ? '1130' : '1110'
+        const debitCode =
+            dep.destinationType === 'SUPPLIER'
+                ? '1160'
+                : dep.paymentMethod === 'BANK'
+                ? await resolveTenantBankAccountCode(dep.branch.tenantId, dep.recipientAccount || dep.bankName)
+                : dep.paymentMethod === 'CHEQUE'
+                ? '1130'
+                : '1110'
 
         return await createBalancedJournalEntry({
             tenantId: dep.branch.tenantId,
@@ -739,7 +762,10 @@ export async function postEmployeeLoanJournal(loanId: number, options?: { skipPe
             include: { employee: true, branch: true }
         })
         if (!loan || !loan.branch || (loan.amountSDG || 0) <= 0) return null
-        const creditCode = loan.paymentMethod === 'BANK' ? resolveBankAccountCode(loan.bankName) : '1110'
+        const creditCode =
+            loan.paymentMethod === 'BANK'
+                ? await resolveTenantBankAccountCode(loan.tenantId, loan.bankName)
+                : '1110'
         const amt = round2(loan.amountSDG)
 
         return await createBalancedJournalEntry({

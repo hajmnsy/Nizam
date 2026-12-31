@@ -29,7 +29,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
     const [destinationType, setDestinationType] = useState<'COMPANY' | 'SUPPLIER'>('COMPANY')
     const [supplierId, setSupplierId] = useState<string>('')
     const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
-    const [bankName, setBankName] = useState(COMPANY_BANKS[0].name)
+    const [companyAccount, setCompanyAccount] = useState(COMPANY_BANKS[0].name)
+    const [bankName, setBankName] = useState(COMMERCIAL_BANKS[0])
     const [bankRef, setBankRef] = useState('')
     const [notes, setNotes] = useState('')
 
@@ -56,7 +57,8 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         setPaymentMethod('CASH')
         setDestinationType('COMPANY')
         setSupplierId('')
-        setBankName(COMPANY_BANKS[0].name)
+        setCompanyAccount(COMPANY_BANKS[0].name)
+        setBankName(COMMERCIAL_BANKS[0])
         setBankRef('')
         setNotes('')
         setReceiptCheck(null)
@@ -335,7 +337,12 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                     paymentMethod,
                     destinationType: paymentMethod === 'BANK' ? destinationType : 'COMPANY',
                     supplierId: paymentMethod === 'BANK' && destinationType === 'SUPPLIER' ? parseInt(supplierId, 10) : null,
-                    bankName: paymentMethod === 'BANK' ? bankName : null,
+                    bankName:
+                        paymentMethod === 'BANK'
+                            ? destinationType === 'COMPANY'
+                                ? `${companyAccount} — عبر ${bankName}`
+                                : bankName
+                            : null,
                     bankRef: paymentMethod === 'BANK' ? bankRef.trim() : null,
                     paymentExchangeRate: liveCalc.mode === 'FLOATING_USD' ? liveCalc.effectiveRate : undefined,
                     paymentAedRate: liveCalc.mode === 'FLOATING_AED' ? liveCalc.effectiveRate : undefined,
@@ -813,24 +820,31 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                             </div>
                                         )}
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className={`grid grid-cols-1 ${destinationType === 'COMPANY' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2`}>
+                                            {destinationType === 'COMPANY' && (
+                                                <div>
+                                                    <label className="text-[10px] font-bold text-blue-900 block mb-0.5">لحسابنا المستلم</label>
+                                                    <select
+                                                        value={companyAccount}
+                                                        onChange={e => setCompanyAccount(e.target.value)}
+                                                        className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
+                                                    >
+                                                        {COMPANY_BANKS.map(b => (
+                                                            <option key={b.key} value={b.name}>{b.name}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            )}
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البنك / التطبيق</label>
+                                                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">عبر البنك / التطبيق</label>
                                                 <select
                                                     value={bankName}
                                                     onChange={e => setBankName(e.target.value)}
                                                     className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                                 >
-                                                    <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                        {COMPANY_BANKS.map(b => (
-                                                            <option key={b.key} value={b.name}>{b.name}</option>
-                                                        ))}
-                                                    </optgroup>
-                                                    <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                        {COMMERCIAL_BANKS.map(b => (
-                                                            <option key={b} value={b}>{b}</option>
-                                                        ))}
-                                                    </optgroup>
+                                                    {COMMERCIAL_BANKS.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
                                                 </select>
                                             </div>
                                             <div>

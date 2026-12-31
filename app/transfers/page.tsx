@@ -8,7 +8,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { getUnitWeightKg } from '@/lib/tonnage'
-import { COMPANY_BANKS, COMMERCIAL_BANKS, ALL_BANK_NAMES } from '@/lib/companyBanks'
+import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
 import {
     ArrowLeftRight,
     Plus,
@@ -26,8 +26,6 @@ import {
     ArrowLeft,
     Banknote
 } from 'lucide-react'
-
-const POPULAR_BANKS = ALL_BANK_NAMES
 
 interface TransferFormRow {
     key: number
@@ -64,7 +62,8 @@ export default function StockTransfersPage() {
     const [driverName, setDriverName] = useState('')
     const [transportCost, setTransportCost] = useState('')
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK'>('CASH')
-    const [bankName, setBankName] = useState(POPULAR_BANKS[0])
+    const [accountName, setAccountName] = useState(COMPANY_BANKS[0].name)
+    const [bankName, setBankName] = useState(COMMERCIAL_BANKS[0])
     const [bankRef, setBankRef] = useState('')
     const [recordAsExpense, setRecordAsExpense] = useState(true)
     const [notes, setNotes] = useState('')
@@ -119,7 +118,8 @@ export default function StockTransfersPage() {
             setDriverName('')
             setTransportCost('')
             setPaymentMethod('CASH')
-            setBankName(POPULAR_BANKS[0])
+            setAccountName(COMPANY_BANKS[0].name)
+            setBankName(COMMERCIAL_BANKS[0])
             setBankRef('')
             setRecordAsExpense(true)
             setNotes('تحويل ذكي لتعويض نقص المخزون')
@@ -140,7 +140,8 @@ export default function StockTransfersPage() {
         setDriverName('')
         setTransportCost('')
         setPaymentMethod('CASH')
-        setBankName(POPULAR_BANKS[0])
+        setAccountName(COMPANY_BANKS[0].name)
+        setBankName(COMMERCIAL_BANKS[0])
         setBankRef('')
         setRecordAsExpense(true)
         setNotes('')
@@ -227,7 +228,7 @@ export default function StockTransfersPage() {
                     driverName,
                     transportCost: parseFloat(transportCost || '0') || 0,
                     paymentMethod,
-                    bankName: paymentMethod === 'BANK' ? bankName : null,
+                    bankName: paymentMethod === 'BANK' ? `${accountName} — عبر ${bankName}` : null,
                     bankRef: paymentMethod === 'BANK' ? bankRef.trim() || null : null,
                     recordAsExpense,
                     notes,
@@ -799,24 +800,29 @@ export default function StockTransfersPage() {
                                 </div>
 
                                 {paymentMethod === 'BANK' && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                                         <div>
-                                            <label className="block text-[10px] font-bold text-blue-900 mb-0.5">البنك</label>
+                                            <label className="block text-[10px] font-bold text-blue-900 mb-0.5">خصماً من حسابنا</label>
+                                            <select
+                                                value={accountName}
+                                                onChange={(e) => setAccountName(e.target.value)}
+                                                className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg text-xs font-extrabold text-blue-950 outline-none"
+                                            >
+                                                {COMPANY_BANKS.map(b => (
+                                                    <option key={b.key} value={b.name}>{b.name}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-blue-900 mb-0.5">عبر البنك / التطبيق</label>
                                             <select
                                                 value={bankName}
                                                 onChange={(e) => setBankName(e.target.value)}
                                                 className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg text-xs font-bold outline-none"
                                             >
-                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                    {COMPANY_BANKS.map(b => (
-                                                        <option key={b.key} value={b.name}>{b.name}</option>
-                                                    ))}
-                                                </optgroup>
-                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                    {COMMERCIAL_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
-                                                </optgroup>
+                                                {COMMERCIAL_BANKS.map(b => (
+                                                    <option key={b} value={b}>{b}</option>
+                                                ))}
                                             </select>
                                         </div>
                                         <div>

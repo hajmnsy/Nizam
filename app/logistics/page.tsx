@@ -155,7 +155,8 @@ export default function LogisticsPage() {
         initialPaymentAmount: '',
         initialPaymentCategory: 'FREIGHT' as TruckPaymentCategory,
         initialPaymentMethod: 'CASH' as 'CASH' | 'BANK',
-        initialPaymentBankName: COMPANY_BANKS[0].name,
+        initialPaymentAccountName: COMPANY_BANKS[0].name,
+        initialPaymentBankName: COMMERCIAL_BANKS[0],
         initialPaymentBankRef: '',
         initialPaymentPaidAt: toLocalDateTimeInput(),
         initialPaymentNotes: '',
@@ -169,7 +170,8 @@ export default function LogisticsPage() {
         category: 'FREIGHT' as TruckPaymentCategory,
         amount: '',
         paymentMethod: 'CASH' as 'CASH' | 'BANK',
-        bankName: COMPANY_BANKS[0].name,
+        accountName: COMPANY_BANKS[0].name,
+        bankName: COMMERCIAL_BANKS[0],
         bankRef: '',
         recipientName: '',
         paidAt: toLocalDateTimeInput(),
@@ -278,7 +280,8 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: COMPANY_BANKS[0].name,
+            initialPaymentAccountName: COMPANY_BANKS[0].name,
+            initialPaymentBankName: COMMERCIAL_BANKS[0],
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -308,7 +311,8 @@ export default function LogisticsPage() {
             initialPaymentAmount: '',
             initialPaymentCategory: 'FREIGHT',
             initialPaymentMethod: 'CASH',
-            initialPaymentBankName: COMPANY_BANKS[0].name,
+            initialPaymentAccountName: COMPANY_BANKS[0].name,
+            initialPaymentBankName: COMMERCIAL_BANKS[0],
             initialPaymentBankRef: '',
             initialPaymentPaidAt: toLocalDateTimeInput(),
             initialPaymentNotes: '',
@@ -346,7 +350,7 @@ export default function LogisticsPage() {
                 payload.initialPaymentAmount = parseFloat(tripForm.initialPaymentAmount)
                 payload.initialPaymentCategory = tripForm.initialPaymentCategory
                 payload.initialPaymentMethod = tripForm.initialPaymentMethod
-                payload.initialPaymentBankName = tripForm.initialPaymentBankName
+                payload.initialPaymentBankName = `${tripForm.initialPaymentAccountName} — عبر ${tripForm.initialPaymentBankName}`
                 payload.initialPaymentBankRef = tripForm.initialPaymentBankRef
                 payload.initialPaymentPaidAt = tripForm.initialPaymentPaidAt || undefined
                 payload.initialPaymentNotes = tripForm.initialPaymentNotes
@@ -419,7 +423,8 @@ export default function LogisticsPage() {
             category: defaultCat,
             amount: '',
             paymentMethod: 'CASH',
-            bankName: COMPANY_BANKS[0].name,
+            accountName: COMPANY_BANKS[0].name,
+            bankName: COMMERCIAL_BANKS[0],
             bankRef: '',
             recipientName: trip.driverName,
             paidAt: toLocalDateTimeInput(),
@@ -443,7 +448,7 @@ export default function LogisticsPage() {
                     category: payForm.category,
                     amount: amt,
                     paymentMethod: payForm.paymentMethod,
-                    bankName: payForm.paymentMethod === 'BANK' ? payForm.bankName : null,
+                    bankName: payForm.paymentMethod === 'BANK' ? `${payForm.accountName} — عبر ${payForm.bankName}` : null,
                     bankRef: payForm.paymentMethod === 'BANK' ? payForm.bankRef.trim() : null,
                     recipientName: payForm.recipientName.trim() || paymentTrip.driverName,
                     paidAt: payForm.paidAt || undefined,
@@ -1028,24 +1033,29 @@ export default function LogisticsPage() {
                                         </div>
                                     </div>
                                     {tripForm.initialPaymentMethod === 'BANK' && (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
                                             <div>
-                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">البنك</label>
+                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
+                                                <select
+                                                    value={tripForm.initialPaymentAccountName}
+                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentAccountName: e.target.value }))}
+                                                    className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
+                                                >
+                                                    {COMPANY_BANKS.map(b => (
+                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">عبر البنك / التطبيق</label>
                                                 <select
                                                     value={tripForm.initialPaymentBankName}
                                                     onChange={e => setTripForm(p => ({ ...p, initialPaymentBankName: e.target.value }))}
                                                     className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                                 >
-                                                    <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                        {COMPANY_BANKS.map(b => (
-                                                            <option key={b.key} value={b.name}>{b.name}</option>
-                                                        ))}
-                                                    </optgroup>
-                                                    <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                        {COMMERCIAL_BANKS.map(b => (
-                                                            <option key={b} value={b}>{b}</option>
-                                                        ))}
-                                                    </optgroup>
+                                                    {COMMERCIAL_BANKS.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
                                                 </select>
                                             </div>
                                             <div>
@@ -1212,24 +1222,29 @@ export default function LogisticsPage() {
                                 </div>
 
                                 {payForm.paymentMethod === 'BANK' && (
-                                    <div className="grid grid-cols-2 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
                                         <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البنك</label>
+                                            <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
+                                            <select
+                                                value={payForm.accountName}
+                                                onChange={e => setPayForm(p => ({ ...p, accountName: e.target.value }))}
+                                                className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
+                                            >
+                                                {COMPANY_BANKS.map(b => (
+                                                    <option key={b.key} value={b.name}>{b.name}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">عبر البنك / التطبيق</label>
                                             <select
                                                 value={payForm.bankName}
                                                 onChange={e => setPayForm(p => ({ ...p, bankName: e.target.value }))}
                                                 className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
                                             >
-                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                    {COMPANY_BANKS.map(b => (
-                                                        <option key={b.key} value={b.name}>{b.name}</option>
-                                                    ))}
-                                                </optgroup>
-                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                    {COMMERCIAL_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
-                                                </optgroup>
+                                                {COMMERCIAL_BANKS.map(b => (
+                                                    <option key={b} value={b}>{b}</option>
+                                                ))}
                                             </select>
                                         </div>
                                         <div>

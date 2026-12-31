@@ -8,7 +8,9 @@ import { checkFiscalPeriodLocked, postExpenseJournal, postSupplierDepositJournal
 
 interface TransferLineInput {
     paymentMethod?: string
-    bankName?: string | null
+    accountName?: string | null // Our company/branch account deducted (e.g. بنك السوق, بنك الغابات)
+    transferBank?: string | null // Commercial bank/platform used (e.g. بنك الخرطوم (بنكك), فوري)
+    bankName?: string | null // Legacy fallback or pre-combined string
     bankRef?: string | null
     chequeNumber?: string | null
     chequeBank?: string | null
@@ -38,6 +40,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
             currencyRate = 1,
             inputMode = 'DIRECT_FOREIGN', // 'SDG_TO_FOREIGN' | 'DIRECT_FOREIGN'
             paymentMethod = 'BANK',
+            accountName,
+            transferBank,
             bankName,
             bankRef,
             chequeNumber,
@@ -77,6 +81,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
                 : [
                       {
                           paymentMethod,
+                          accountName,
+                          transferBank,
                           bankName,
                           bankRef,
                           chequeNumber,
@@ -108,10 +114,30 @@ export async function POST(request: Request, { params }: { params: { id: string 
                     lineAmountSDG = Math.round(lineAmountForeign * rate)
                 }
 
+                const cleanAccount = method === 'BANK' && line.accountName ? String(line.accountName).trim() : null
+                const cleanTransferBank =
+                    method === 'BANK'
+                        ? line.transferBank
+                            ? String(line.transferBank).trim()
+                            : !cleanAccount && line.bankName
+                            ? String(line.bankName).trim()
+                            : null
+                        : null
+                const expenseBank = method === 'BANK' ? cleanAccount || cleanTransferBank || (line.bankName ? String(line.bankName).trim() : null) : null
+                const displayBank =
+                    method === 'BANK'
+                        ? cleanAccount && cleanTransferBank && cleanAccount !== cleanTransferBank
+                            ? `${cleanAccount} — عبر ${cleanTransferBank}`
+                            : cleanAccount || cleanTransferBank || (line.bankName ? String(line.bankName).trim() : null)
+                        : null
+
                 return {
                     index: idx + 1,
                     method,
-                    bankName: method === 'BANK' ? (line.bankName ? String(line.bankName).trim() : null) : null,
+                    accountName: cleanAccount,
+                    transferBank: cleanTransferBank,
+                    expenseBank,
+                    bankName: displayBank,
                     bankRef: method === 'BANK' ? (line.bankRef ? String(line.bankRef).trim() : null) : null,
                     chequeNumber: method === 'CHEQUE' ? (line.chequeNumber ? String(line.chequeNumber).trim() : null) : null,
                     chequeBank: method === 'CHEQUE' ? (line.chequeBank ? String(line.chequeBank).trim() : null) : null,
@@ -135,10 +161,15 @@ export async function POST(request: Request, { params }: { params: { id: string 
             for (const line of parsedLines) {
                 const batchTag = totalLines > 1 ? ` [دفعة ${line.index}/${totalLines}]` : ''
                 const refLabel =
-                    line.method === 'BANK' && line.bankRef
-                        ? ` [إشعار ${line.bankName || 'بنك'} #${line.bankRef}]`
-                        : line.method === 'BANK' && line.bankName
-                        ? ` [${line.bankName}]`
+                    line.method === 'BANK'
+                        ? (() => {
+                              const parts: string[] = []
+                              if (line.accountName) parts.push(`خصماً من: ${line.accountName}`)
+                              if (line.transferBank) parts.push(`عبر: ${line.transferBank}`)
+                              else if (!line.accountName && line.bankName) parts.push(line.bankName)
+                              if (line.bankRef) parts.push(`إشعار #${line.bankRef}`)
+                              return parts.length > 0 ? ` [${parts.join(' • ')}]` : ''
+                          })()
                         : line.method === 'CHEQUE' && line.chequeNumber
                         ? ` [شيك ${line.chequeBank || ''} #${line.chequeNumber}]`
                         : ''
@@ -147,7 +178,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
                         ? ` (${line.amountForeign.toLocaleString('en-US')} ${normalizedCurrency} × ${rate.toLocaleString('en-US')})`
                         : ''
 
-                // Create synced Expense under 'سداد موردين' with exact bankName for per-bank GL credit!
+                // Create synced Expense under 'سداد موردين' with exact company accountName for accurate per-bank GL credit!
                 const exp = await tx.expense.create({
                     data: {
                         description: `توريد / إيداع للمورد (${supplier.name})${currLabel}${refLabel}${batchTag}${baseDesc ? ` — ${baseDesc}` : ''}`,
@@ -155,7 +186,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
                         amountUSD: normalizedCurrency === 'USD' ? line.amountForeign : null,
                         exchangeRateUsed: normalizedCurrency !== 'SDG' ? rate : null,
                         paymentMethod: line.method,
-                        bankName: line.bankName,
+                        bankName: line.expenseBank,
                         category: 'سداد موردين',
                         date: depositDate,
                         supplierId,

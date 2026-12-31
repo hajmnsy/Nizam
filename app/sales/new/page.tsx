@@ -410,7 +410,7 @@ export default function NewSale() {
     const [creditPricingMode, setCreditPricingMode] = useState<'FIXED' | 'FLOATING_USD' | 'FLOATING_AED' | 'FLOATING_ITEM_PRICE'>('FIXED')
 
     const [bankTransfers, setBankTransfers] = useState<BankTransferRow[]>([
-        { id: 1, bankName: COMPANY_BANKS[0].name, customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
+        { id: 1, bankName: COMMERCIAL_BANKS[0], customBankName: '', bankRef: '', amount: '', sender: '', recipient: COMPANY_BANKS[0].name, destinationType: 'COMPANY', supplierId: '' }
     ])
     const [receiptChecks, setReceiptChecks] = useState<Record<number, {
         checking?: boolean
@@ -534,7 +534,7 @@ export default function NewSale() {
     const addBankTransfer = () => {
         setBankTransfers(prev => [
             ...prev,
-            { id: Date.now(), bankName: COMPANY_BANKS[0].name, customBankName: '', bankRef: '', amount: '', sender: '', recipient: '', destinationType: 'COMPANY', supplierId: '' }
+            { id: Date.now(), bankName: COMMERCIAL_BANKS[0], customBankName: '', bankRef: '', amount: '', sender: '', recipient: COMPANY_BANKS[0].name, destinationType: 'COMPANY', supplierId: '' }
         ])
     }
 
@@ -711,12 +711,12 @@ export default function NewSale() {
             ...prev,
             {
                 id: Date.now(),
-                bankName: COMPANY_BANKS[0].name,
+                bankName: COMMERCIAL_BANKS[0],
                 customBankName: '',
                 bankRef: '',
                 amount: prefillAmount && prefillAmount > 0 ? String(Math.round(prefillAmount)) : '',
                 sender: '',
-                recipient: ''
+                recipient: COMPANY_BANKS[0].name
             }
         ])
     }
@@ -907,7 +907,7 @@ export default function NewSale() {
             setCustomer('')
             setSelectedCustomerId('')
             setDiscount('')
-            setBankTransfers([{ id: 1, bankName: 'بنك الخرطوم (بنكك)', customBankName: '', bankRef: '', amount: '', sender: '', recipient: '' }])
+            setBankTransfers([{ id: 1, bankName: COMMERCIAL_BANKS[0], customBankName: '', bankRef: '', amount: '', sender: '', recipient: COMPANY_BANKS[0].name, destinationType: 'COMPANY', supplierId: '' }])
             setPaidAmountInput('')
             setBalanceDeductInput('')
             setSplitCash('')
@@ -2503,24 +2503,34 @@ export default function NewSale() {
                                                         </div>
                                                     )}
 
+                                                    {t.destinationType !== 'SUPPLIER' && (
+                                                        <div className="flex flex-wrap items-center gap-2 bg-blue-50/70 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                                                            <label className="text-[10.5px] font-black text-blue-950 shrink-0">
+                                                                لحسابنا المستلم:
+                                                            </label>
+                                                            <select
+                                                                value={t.recipient || COMPANY_BANKS[0].name}
+                                                                onChange={(e) => updateBankTransfer(t.id, 'recipient', e.target.value)}
+                                                                className="flex-1 min-w-[140px] h-8 text-xs font-extrabold px-2 bg-white border border-blue-300 rounded-lg outline-none text-blue-950"
+                                                            >
+                                                                {COMPANY_BANKS.map(b => (
+                                                                    <option key={b.key} value={b.name}>{b.name}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                    )}
+
                                                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                                                         <div className="sm:col-span-5">
-                                                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">البنك / التطبيق #{tIdx + 1}</label>
+                                                            <label className="text-[10px] font-bold text-slate-500 block mb-0.5">عبر البنك / التطبيق #{tIdx + 1}</label>
                                                             <select
                                                                 value={t.bankName}
                                                                 onChange={(e) => updateBankTransfer(t.id, 'bankName', e.target.value)}
                                                                 className="w-full h-9 text-xs font-bold px-2 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-blue-500"
                                                             >
-                                                                <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                                    {COMPANY_BANKS.map(b => (
-                                                                        <option key={b.key} value={b.name}>{b.name}</option>
-                                                                    ))}
-                                                                </optgroup>
-                                                                <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                                    {COMMERCIAL_BANKS.map(b => (
-                                                                        <option key={b} value={b}>{b}</option>
-                                                                    ))}
-                                                                </optgroup>
+                                                                {COMMERCIAL_BANKS.map(b => (
+                                                                    <option key={b} value={b}>{b}</option>
+                                                                ))}
                                                             </select>
                                                         </div>
                                                         <div className="sm:col-span-4">

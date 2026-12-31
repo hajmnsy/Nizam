@@ -62,7 +62,8 @@ interface Supplier {
 interface DepositTransferLine {
     id: string
     paymentMethod: 'BANK' | 'CASH' | 'CHEQUE'
-    bankName: string
+    accountName: string // Our company/branch account deducted (e.g. بنك السوق, بنك الغابات)
+    bankName: string // Commercial bank / app used (e.g. بنك الخرطوم (بنكك), فوري)
     customBankName: string
     bankRef: string
     chequeNumber: string
@@ -70,9 +71,13 @@ interface DepositTransferLine {
     amount: string
 }
 
-const makeTransferLine = (bankName = COMPANY_BANKS[0].name): DepositTransferLine => ({
+const makeTransferLine = (
+    accountName = COMPANY_BANKS[0].name,
+    bankName = COMMERCIAL_BANKS[0]
+): DepositTransferLine => ({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     paymentMethod: 'BANK',
+    accountName,
     bankName,
     customBankName: '',
     bankRef: '',
@@ -315,7 +320,7 @@ export default function SuppliersPage() {
             description: 'إيداع دفعة تحت حساب المشتريات والشحنات',
             date: new Date().toISOString().split('T')[0]
         })
-        setTransferLines([makeTransferLine(companyBanks[0]?.name || COMPANY_BANKS[0].name)])
+        setTransferLines([makeTransferLine(companyBanks[0]?.name || COMPANY_BANKS[0].name, commercialBanks[0] || COMMERCIAL_BANKS[0])])
         setAddingBankLineId(null)
         setNewBankName('')
         setShowDepositModal(true)
@@ -335,10 +340,10 @@ export default function SuppliersPage() {
     }
 
     const addTransferLine = () => {
-        // Cycle cleanly across our company & branch banks when splitting across accounts
+        // Cycle cleanly across our company & branch accounts while keeping بنك الخرطوم (بنكك) ready as default platform
         const pool = companyBanks.length > 0 ? companyBanks : COMPANY_BANKS
-        const nextBank = pool[transferLines.length % pool.length]?.name || COMPANY_BANKS[0].name
-        setTransferLines(prev => [...prev, makeTransferLine(nextBank)])
+        const nextAccount = pool[transferLines.length % pool.length]?.name || COMPANY_BANKS[0].name
+        setTransferLines(prev => [...prev, makeTransferLine(nextAccount, commercialBanks[0] || COMMERCIAL_BANKS[0])])
     }
 
     const handleQuickAddBank = async (lineId: string) => {
@@ -353,7 +358,7 @@ export default function SuppliersPage() {
             })
             const data = await res.json().catch(() => ({}))
             if (!res.ok) {
-                alert(data.error || 'تعذر إضافة البنك الجديد')
+                alert(data.error || 'تعذر إضافة الحساب البنكي الجديد')
                 return
             }
             const created: CompanyBankOption = data.bank || {
@@ -367,11 +372,11 @@ export default function SuppliersPage() {
                     ? prev
                     : [...prev, created]
             )
-            updateTransferLine(lineId, { bankName: created.name, customBankName: '' })
+            updateTransferLine(lineId, { accountName: created.name })
             setAddingBankLineId(null)
             setNewBankName('')
         } catch {
-            alert('حدث خطأ في الاتصال أثناء حفظ البنك')
+            alert('حدث خطأ في الاتصال أثناء حفظ الحساب البنكي')
         } finally {
             setSavingNewBank(false)
         }
@@ -416,10 +421,18 @@ export default function SuppliersPage() {
         const validTransfers = transferLines
             .filter(l => (parseFloat(l.amount) || 0) > 0)
             .map(l => {
-                const resolvedBank = l.bankName === 'أخرى (تحديد يدوي)' ? l.customBankName.trim() : l.bankName
+                const resolvedTransferBank = l.bankName === 'أخرى (تحديد يدوي)' ? l.customBankName.trim() : l.bankName
+                const resolvedAccount = l.accountName?.trim() || companyBanks[0]?.name || COMPANY_BANKS[0].name
                 return {
                     paymentMethod: l.paymentMethod,
-                    bankName: l.paymentMethod === 'BANK' ? resolvedBank : null,
+                    accountName: l.paymentMethod === 'BANK' ? resolvedAccount : null,
+                    transferBank: l.paymentMethod === 'BANK' ? resolvedTransferBank || null : null,
+                    bankName:
+                        l.paymentMethod === 'BANK'
+                            ? resolvedTransferBank
+                                ? `${resolvedAccount} — عبر ${resolvedTransferBank}`
+                                : resolvedAccount
+                            : null,
                     bankRef: l.paymentMethod === 'BANK' ? l.bankRef.trim() || null : null,
                     chequeNumber: l.paymentMethod === 'CHEQUE' ? l.chequeNumber.trim() || null : null,
                     chequeBank: l.paymentMethod === 'CHEQUE' ? l.chequeBank.trim() || null : null,
@@ -764,7 +777,7 @@ export default function SuppliersPage() {
                 {/* Factory Advance Deposit Modal (z-[70] so it always opens ABOVE Statement Modal!) */}
                 {showDepositModal && (
                     <div className="fixed inset-0 z-[70] bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-3 animate-fade-in">
-                        <Card noPadding className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden">
+                        <Card noPadding className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden">
                             {/* Modal Header */}
                             <div className="shrink-0 flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
                                 <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -962,11 +975,11 @@ export default function SuppliersPage() {
                                                         </div>
                                                     </div>
 
-                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                                                        <div className={line.paymentMethod === 'CASH' ? 'sm:col-span-12' : 'sm:col-span-4'}>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                                        <div className={line.paymentMethod === 'CASH' ? 'sm:col-span-12' : line.paymentMethod === 'BANK' ? 'sm:col-span-3' : 'sm:col-span-4'}>
                                                             <label className="block text-[11px] font-bold text-slate-700 mb-1">
                                                                 {depositFormData.currency === 'SDG' || isSdgToForeignMode
-                                                                    ? 'المبلغ بالجنيه السوداني (ج.س) *'
+                                                                    ? 'المبلغ بالجنيه (ج.س) *'
                                                                     : `المبلغ (${depositFormData.currency}) *`}
                                                             </label>
                                                             <Input
@@ -983,9 +996,9 @@ export default function SuppliersPage() {
 
                                                         {line.paymentMethod === 'BANK' && (
                                                             <>
-                                                                <div className="sm:col-span-4">
+                                                                <div className="sm:col-span-3">
                                                                     <div className="flex items-center justify-between gap-1 mb-1">
-                                                                        <label className="text-[11px] font-bold text-slate-700">الحساب / البنك المحوّل منه</label>
+                                                                        <label className="text-[11px] font-bold text-slate-700">خصماً من حسابنا</label>
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => {
@@ -994,32 +1007,37 @@ export default function SuppliersPage() {
                                                                             }}
                                                                             className="text-[10.5px] font-extrabold text-blue-700 hover:text-blue-900 hover:underline"
                                                                         >
-                                                                            {addingBankLineId === line.id ? 'إغلاق' : '+ بنك جديد'}
+                                                                            {addingBankLineId === line.id ? 'إغلاق' : '+ جديد'}
                                                                         </button>
                                                                     </div>
+                                                                    <select
+                                                                        value={line.accountName}
+                                                                        onChange={(e) => updateTransferLine(line.id, { accountName: e.target.value })}
+                                                                        className="w-full h-9 border border-blue-300 rounded-lg px-2 bg-white text-xs font-extrabold text-blue-950 outline-none focus:border-emerald-500"
+                                                                    >
+                                                                        {companyBanks.map(b => (
+                                                                            <option key={b.key} value={b.name}>{b.name}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                                <div className="sm:col-span-3">
+                                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">عبر البنك / التطبيق</label>
                                                                     <select
                                                                         value={line.bankName}
                                                                         onChange={(e) => updateTransferLine(line.id, { bankName: e.target.value })}
                                                                         className="w-full h-9 border border-slate-300 rounded-lg px-2 bg-white text-xs font-bold text-slate-800 outline-none focus:border-emerald-500"
                                                                     >
-                                                                        <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                                            {companyBanks.map(b => (
-                                                                                <option key={b.key} value={b.name}>{b.name}</option>
-                                                                            ))}
-                                                                        </optgroup>
-                                                                        <optgroup label="بنوك تجارية ومحافظ أخرى">
-                                                                            {commercialBanks.map(b => (
-                                                                                <option key={b} value={b}>{b}</option>
-                                                                            ))}
-                                                                        </optgroup>
+                                                                        {commercialBanks.map(b => (
+                                                                            <option key={b} value={b}>{b}</option>
+                                                                        ))}
                                                                     </select>
                                                                 </div>
-                                                                <div className="sm:col-span-4">
+                                                                <div className="sm:col-span-3">
                                                                     <label className="block text-[11px] font-bold text-slate-700 mb-1">رقم الإشعار / المرجع</label>
                                                                     <Input
                                                                         value={line.bankRef}
                                                                         onChange={(e) => updateTransferLine(line.id, { bankRef: e.target.value })}
-                                                                        placeholder="مثال: TRX-9821734"
+                                                                        placeholder="TRX-9821734"
                                                                         className="h-9 text-xs font-bold bg-white font-mono"
                                                                     />
                                                                 </div>
@@ -1028,7 +1046,7 @@ export default function SuppliersPage() {
                                                                         <Input
                                                                             value={newBankName}
                                                                             onChange={(e) => setNewBankName(e.target.value)}
-                                                                            placeholder="اسم حساب الشركة البنكي الجديد (مثال: بنك فرع بحري، بنك الإدارة...)"
+                                                                            placeholder="اسم حساب الشركة البنكي الجديد (مثال: بنك فرع بحري، بنك الخزينة...)"
                                                                             className="h-8 text-xs font-bold bg-white flex-1"
                                                                             onKeyDown={(e) => {
                                                                                 if (e.key === 'Enter') {
