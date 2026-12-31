@@ -62,13 +62,30 @@ export async function GET(request: Request, { params }: { params: { id: string }
             }
         })
 
+        const expenseAmountById = new Map<number, number>()
+        supplier.expenses.forEach(e => {
+            expenseAmountById.set(e.id, Math.round(e.amount || 0))
+        })
+
+        const depositsWithExactSDG = supplier.deposits.map(d => ({
+            ...d,
+            amountSDG:
+                d.currency === 'SDG'
+                    ? Math.round(d.amount || 0)
+                    : d.expenseId && expenseAmountById.has(d.expenseId)
+                    ? expenseAmountById.get(d.expenseId)!
+                    : Math.round((d.amount || 0) * (d.currencyRate || 1))
+        }))
+
         const advanceBalanceByCurrency: Record<string, number> = {}
         Object.keys(depositsByCurrency).forEach(curr => {
-            advanceBalanceByCurrency[curr] = (depositsByCurrency[curr] || 0) - (deductedByCurrency[curr] || 0)
+            advanceBalanceByCurrency[curr] =
+                Math.round(((depositsByCurrency[curr] || 0) - (deductedByCurrency[curr] || 0)) * 100) / 100
         })
 
         return NextResponse.json({
             ...supplier,
+            deposits: depositsWithExactSDG,
             totalPurchases,
             expensePayments,
             directCustomerTransfersSDG,

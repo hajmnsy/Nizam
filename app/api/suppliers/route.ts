@@ -91,7 +91,8 @@ export async function GET(request: Request) {
 
             const advanceBalanceByCurrency: Record<string, number> = {}
             Object.keys(depositsByCurrency).forEach(curr => {
-                advanceBalanceByCurrency[curr] = (depositsByCurrency[curr] || 0) - (deductedByCurrency[curr] || 0)
+                advanceBalanceByCurrency[curr] =
+                    Math.round(((depositsByCurrency[curr] || 0) - (deductedByCurrency[curr] || 0)) * 100) / 100
             })
 
             return {

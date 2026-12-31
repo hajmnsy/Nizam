@@ -1362,7 +1362,10 @@ export default function SuppliersPage() {
                                     {supplierDetails && (
                                         <Button
                                             onClick={() => {
-                                                const headers = ['التاريخ', 'نوع العملية', 'البيان', 'العملة', 'المبلغ', 'طريقة الدفع']
+                                                const headers = ['التاريخ', 'نوع العملية', 'البيان', 'العملة', 'المبلغ', 'المعادل بالجنيه (ج.س)', 'سعر الصرف', 'طريقة الدفع']
+                                                const expMap = new Map<number, number>(
+                                                    (supplierDetails.expenses || []).map((e: any) => [e.id, Math.round(e.amount || 0)])
+                                                )
                                                 const rows = [
                                                     ...(supplierDetails.purchases || []).map((p: any) => [
                                                         new Date(p.createdAt).toLocaleDateString('ar-EG'),
@@ -1370,16 +1373,32 @@ export default function SuppliersPage() {
                                                         `#${p.invoiceNumber || p.id}`,
                                                         p.currency || 'SDG',
                                                         p.total,
+                                                        p.total,
+                                                        p.currencyRate || 1,
                                                         p.paymentMethod
                                                     ]),
-                                                    ...(supplierDetails.deposits || []).map((d: any) => [
-                                                        new Date(d.date || d.createdAt).toLocaleDateString('ar-EG'),
-                                                        d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'حوالة عميل مباشرة' : 'إيداع للمورد',
-                                                        d.description || d.customerName || '-',
-                                                        d.currency || 'SDG',
-                                                        d.amount,
-                                                        d.paymentMethod
-                                                    ])
+                                                    ...(supplierDetails.deposits || []).map((d: any) => {
+                                                        const exactSDG =
+                                                            typeof d.amountSDG === 'number'
+                                                                ? d.amountSDG
+                                                                : d.currency === 'SDG'
+                                                                ? Math.round(d.amount || 0)
+                                                                : d.expenseId && expMap.has(d.expenseId)
+                                                                ? expMap.get(d.expenseId)!
+                                                                : Math.round((d.amount || 0) * (d.currencyRate || 1))
+                                                        return [
+                                                            new Date(d.date || d.createdAt).toLocaleDateString('ar-EG'),
+                                                            d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'حوالة عميل مباشرة' : 'إيداع للمورد',
+                                                            d.description || d.customerName || '-',
+                                                            d.currency || 'SDG',
+                                                            d.amount,
+                                                            exactSDG,
+                                                            d.currency === 'SDG' ? 1 : d.currencyRate || 1,
+                                                            d.paymentMethod === 'BANK'
+                                                                ? `${d.bankName || 'تحويل بنكي'}${d.bankRef ? ` #${d.bankRef}` : ''}`
+                                                                : d.paymentMethod
+                                                        ]
+                                                    })
                                                 ]
                                                 downloadExcelCsv(`كشف-حساب-مورد-${selectedSupplier.name}.csv`, headers, rows)
                                             }}
@@ -1486,28 +1505,41 @@ export default function SuppliersPage() {
                                                                 depositId: null
                                                             }))
                                                     })(),
-                                                    ...(supplierDetails.deposits?.map((d: any) => ({
-                                                        type: d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'CUSTOMER_DIRECT' : 'DEPOSIT',
-                                                        depositId: d.id,
-                                                        date: d.date || d.createdAt,
-                                                        title:
-                                                            d.sourceType === 'CUSTOMER_DIRECT_TRANSFER'
-                                                                ? `حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
-                                                                : `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
-                                                        saleId: d.saleId || null,
-                                                        customerDepositId: d.customerDepositId || null,
-                                                        invoiceNumber: d.sale?.invoiceNumber || null,
-                                                        method: d.paymentMethod === 'BANK'
-                                                            ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` - إشعار #${d.bankRef}` : ''})`
-                                                            : d.paymentMethod === 'CHEQUE'
-                                                            ? `شيك (${d.chequeBank || ''}${d.chequeNumber ? ` - شيك #${d.chequeNumber}` : ''})`
-                                                            : 'نقداً كاش',
-                                                        purchaseVal: 0,
-                                                        paymentVal: d.amount,
-                                                        currencyStr: d.currency === 'USD' ? 'USD ($)' : d.currency === 'AED' ? 'AED (د.إ)' : 'ج.س',
-                                                        sdgEquiv: d.currency !== 'SDG' ? Math.round(d.amount * (d.currencyRate || 1)) : null,
-                                                        rateUsed: d.currency !== 'SDG' ? d.currencyRate : null
-                                                    })) || [])
+                                                    ...(supplierDetails.deposits?.map((d: any) => {
+                                                        const linkedExp = d.expenseId
+                                                            ? (supplierDetails.expenses || []).find((e: any) => e.id === d.expenseId)
+                                                            : null
+                                                        const exactSDG =
+                                                            d.currency === 'SDG'
+                                                                ? null
+                                                                : typeof d.amountSDG === 'number'
+                                                                ? d.amountSDG
+                                                                : linkedExp
+                                                                ? Math.round(linkedExp.amount || 0)
+                                                                : Math.round((d.amount || 0) * (d.currencyRate || 1))
+                                                        return {
+                                                            type: d.sourceType === 'CUSTOMER_DIRECT_TRANSFER' ? 'CUSTOMER_DIRECT' : 'DEPOSIT',
+                                                            depositId: d.id,
+                                                            date: d.date || d.createdAt,
+                                                            title:
+                                                                d.sourceType === 'CUSTOMER_DIRECT_TRANSFER'
+                                                                    ? `حوالة مباشرة من العميل (${d.customerName || d.sale?.customer || 'عميل'}): ${d.description || ''}`
+                                                                    : `إيداع دفعة للمصنع: ${d.description || 'دفعة مقدمة تحت الحساب'}`,
+                                                            saleId: d.saleId || null,
+                                                            customerDepositId: d.customerDepositId || null,
+                                                            invoiceNumber: d.sale?.invoiceNumber || null,
+                                                            method: d.paymentMethod === 'BANK'
+                                                                ? `تحويل بنكي (${d.bankName || 'بنك'}${d.bankRef ? ` - إشعار #${d.bankRef}` : ''})`
+                                                                : d.paymentMethod === 'CHEQUE'
+                                                                ? `شيك (${d.chequeBank || ''}${d.chequeNumber ? ` - شيك #${d.chequeNumber}` : ''})`
+                                                                : 'نقداً كاش',
+                                                            purchaseVal: 0,
+                                                            paymentVal: d.amount,
+                                                            currencyStr: d.currency === 'USD' ? 'USD ($)' : d.currency === 'AED' ? 'AED (د.إ)' : 'ج.س',
+                                                            sdgEquiv: exactSDG,
+                                                            rateUsed: d.currency !== 'SDG' ? d.currencyRate : null
+                                                        }
+                                                    }) || [])
                                                 ]
                                                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
                                                 .map((item: any, idx) => (
