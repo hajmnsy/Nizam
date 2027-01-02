@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { INDUSTRY_PRESETS } from '@/lib/tenant'
+import { ensureChartOfAccounts } from '@/lib/accounting'
+import { formatBranchBankName } from '@/lib/companyBanks'
+import { recordAuditLog } from '@/lib/audit'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,9 +36,6 @@ export async function POST(request: Request) {
         if (writeErr) return writeErr
 
         const { name, code, address, phone } = await request.json()
-        if (!name || !String(name).trim()) {
-            return NextResponse.json({ error: 'اسم الفرع مطلوب' }, { status: 400 })
-        }
 
         // Enforce SaaS Plan branch limit
         const currentCount = await prisma.branch.count({ where: { tenantId: auth.tenantId } })
@@ -49,9 +49,9 @@ export async function POST(request: Request) {
             )
         }
 
-        const cleanName = String(name).trim()
+        const cleanName = name && String(name).trim() ? String(name).trim() : `الفرع ${currentCount + 1}`
         const cleanCode = (
-            code ? String(code).trim() : `BR${currentCount + 1}_${Date.now().toString(36).slice(-3)}`
+            code ? String(code).trim() : `BR${currentCount + 1}`
         )
             .toUpperCase()
             .replace(/[^A-Z0-9_-]/g, '')
@@ -118,6 +118,59 @@ export async function POST(request: Request) {
             })
         }
 
+        // Provision or align the dedicated GL Bank Account for this new branch
+        try {
+            await ensureChartOfAccounts(auth.tenantId)
+            const branchBankName = formatBranchBankName(branch.name)
+            const allTenantBranches = await prisma.branch.findMany({
+                where: { tenantId: auth.tenantId },
+                orderBy: { id: 'asc' },
+                select: { id: true }
+            })
+            const branchIndex = allTenantBranches.findIndex(b => b.id === branch.id)
+            const slotCodes = ['1121', '1122', '1123']
+            if (branchIndex >= 0 && branchIndex < slotCodes.length) {
+                await prisma.glAccount.updateMany({
+                    where: { tenantId: auth.tenantId, code: slotCodes[branchIndex] },
+                    data: { name: branchBankName, bankKey: `BRANCH_${branch.id}` }
+                })
+            } else {
+                const used112 = await prisma.glAccount.findMany({
+                    where: { tenantId: auth.tenantId, code: { startsWith: '112' } },
+                    select: { code: true }
+                })
+                const usedSet = new Set(used112.map(a => a.code))
+                let nextCode = ''
+                for (const c of ['1125', '1126', '1127', '1128']) {
+                    if (!usedSet.has(c)) {
+                        nextCode = c
+                        break
+                    }
+                }
+                if (!nextCode) {
+                    let seq = 11210
+                    while (usedSet.has(String(seq))) seq++
+                    nextCode = String(seq)
+                }
+                await prisma.glAccount.create({
+                    data: {
+                        tenantId: auth.tenantId,
+                        code: nextCode,
+                        name: branchBankName,
+                        nameEn: `Branch ${branchIndex + 1} Bank Account`,
+                        type: 'ASSET',
+                        subType: 'BANK',
+                        normalSide: 'DEBIT',
+                        parentCode: '1120',
+                        bankKey: `BRANCH_${branch.id}`,
+                        description: `الحساب البنكي التلقائي للفرع (${branch.name})`
+                    }
+                })
+            }
+        } catch (glErr) {
+            console.warn('Branch GL bank sync warning:', glErr)
+        }
+
         return NextResponse.json(branch, { status: 201 })
     } catch (error) {
         console.error('Error creating branch:', error)
@@ -143,14 +196,124 @@ export async function PUT(request: Request) {
             return NextResponse.json({ error: 'اسم الفرع مطلوب' }, { status: 400 })
         }
 
-        const updated = await prisma.branch.update({
-            where: { id: branchId },
-            data: {
-                name: String(name).trim(),
-                address: address !== undefined ? address?.trim() || null : undefined,
-                phone: phone !== undefined ? phone?.trim() || null : undefined
+        const newName = String(name).trim()
+        const existingBranch = await prisma.branch.findUnique({ where: { id: branchId } })
+        if (!existingBranch) {
+            return NextResponse.json({ error: 'الفرع غير موجود' }, { status: 404 })
+        }
+
+        // Prevent duplicate branch name within the same tenant
+        if (existingBranch.name !== newName) {
+            const dup = await prisma.branch.findFirst({
+                where: { tenantId: auth.tenantId, name: newName, id: { not: branchId } }
+            })
+            if (dup) {
+                return NextResponse.json({ error: 'يوجد فرع آخر بنفس الاسم داخل منشأتك' }, { status: 400 })
             }
+        }
+
+        const oldName = existingBranch.name
+        const oldBankName = formatBranchBankName(oldName)
+        const newBankName = formatBranchBankName(newName)
+        const allTenantBranches = await prisma.branch.findMany({
+            where: { tenantId: auth.tenantId },
+            orderBy: { id: 'asc' },
+            select: { id: true }
         })
+        const branchIdx = allTenantBranches.findIndex(b => b.id === branchId)
+        const slotCode = ['1121', '1122', '1123'][branchIdx] || null
+
+        const updated = await prisma.$transaction(async tx => {
+            const br = await tx.branch.update({
+                where: { id: branchId },
+                data: {
+                    name: newName,
+                    address: address !== undefined ? address?.trim() || null : undefined,
+                    phone: phone !== undefined ? phone?.trim() || null : undefined
+                }
+            })
+
+            if (oldName !== newName) {
+                // 1. Unify branch GL bank account name across Chart of Accounts
+                const glUpdated = await tx.glAccount.updateMany({
+                    where: {
+                        tenantId: auth.tenantId,
+                        OR: [
+                            { bankKey: `BRANCH_${branchId}` },
+                            ...(slotCode ? [{ code: slotCode }] : []),
+                            { name: oldBankName, subType: 'BANK' }
+                        ]
+                    },
+                    data: { name: newBankName, bankKey: `BRANCH_${branchId}` }
+                })
+
+                // 2. Unify Cost Center name across all posted/reversed JournalLines for this branch
+                await tx.journalLine.updateMany({
+                    where: {
+                        tenantId: auth.tenantId,
+                        branchId,
+                        costCenter: oldName
+                    },
+                    data: { costCenter: newName }
+                })
+
+                // 3. Unify bank account labels across Expenses, Sales, Deposits, and Truck Trips
+                await tx.expense.updateMany({
+                    where: { branchId: { in: auth.tenantBranchIds }, bankName: oldBankName },
+                    data: { bankName: newBankName }
+                })
+                await tx.sale.updateMany({
+                    where: { branchId: { in: auth.tenantBranchIds }, bankRecipient: oldBankName },
+                    data: { bankRecipient: newBankName }
+                })
+                await tx.customerDeposit.updateMany({
+                    where: { branchId: { in: auth.tenantBranchIds }, recipientAccount: oldBankName },
+                    data: { recipientAccount: newBankName }
+                })
+                await tx.truckTrip.updateMany({
+                    where: { destinationBranchId: branchId, destinationName: oldName },
+                    data: { destinationName: newName }
+                })
+
+                // 4. Unify combined SupplierDeposit.bankName labels (e.g. "بنك الفرع 1 — عبر بنك الخرطوم (بنكك)")
+                const matchingDeposits = await tx.supplierDeposit.findMany({
+                    where: {
+                        branchId: { in: auth.tenantBranchIds },
+                        bankName: { startsWith: oldBankName }
+                    },
+                    select: { id: true, bankName: true }
+                })
+                for (const d of matchingDeposits) {
+                    if (!d.bankName) continue
+                    const suffix = d.bankName.slice(oldBankName.length)
+                    if (!suffix || suffix.startsWith(' ') || suffix.startsWith('—') || suffix.startsWith('-')) {
+                        await tx.supplierDeposit.update({
+                            where: { id: d.id },
+                            data: { bankName: `${newBankName}${suffix}` }
+                        })
+                    }
+                }
+
+                // Avoid unused warning while tracking sync
+                void glUpdated
+            }
+
+            return br
+        })
+
+        if (oldName !== newName) {
+            await recordAuditLog({
+                action: 'RENAME_BRANCH',
+                severity: 'INFO',
+                entityType: 'BRANCH',
+                entityId: branchId,
+                summary: `إعادة تسمية الفرع من (${oldName}) إلى (${newName}) وتوحيد الاسم في شجرة الحسابات والبنوك والقيود المحاسبية`,
+                details: { oldName, newName, oldBankName, newBankName },
+                auth,
+                branchId
+            })
+        }
+
         return NextResponse.json(updated)
     } catch (error) {
         console.error('Error updating branch:', error)

@@ -292,7 +292,7 @@ export default function SettingsPage() {
                 setEditingBranch(null)
                 await loadAll()
                 await refreshTenant()
-                setMessage({ type: 'success', text: 'تم تحديث بيانات الفرع بنجاح' })
+                setMessage({ type: 'success', text: 'تم تعديل اسم الفرع وتوحيده تلقائياً في شجرة الحسابات والبنوك والقيود المحاسبية!' })
             } else {
                 setMessage({ type: 'error', text: data.error || 'تعذر تعديل الفرع' })
             }
@@ -711,7 +711,7 @@ export default function SettingsPage() {
                                             <Input
                                                 value={newBranch.name}
                                                 onChange={e => setNewBranch(p => ({ ...p, name: e.target.value }))}
-                                                placeholder="مثال: فرع السوق المركزي"
+                                                placeholder={`مثال: الفرع ${branches.length + 1}`}
                                                 required
                                             />
                                         </div>
@@ -720,7 +720,7 @@ export default function SettingsPage() {
                                             <Input
                                                 value={newBranch.code}
                                                 onChange={e => setNewBranch(p => ({ ...p, code: e.target.value }))}
-                                                placeholder="مثال: SOUQ"
+                                                placeholder={`مثال: BR${branches.length + 1}`}
                                                 dir="ltr"
                                             />
                                         </div>
@@ -751,7 +751,12 @@ export default function SettingsPage() {
                                 </Card>
 
                                 <Card noPadding className="lg:col-span-2 p-4 bg-white border border-slate-200 rounded-xl space-y-3">
-                                    <h3 className="text-sm font-black text-slate-800 border-b pb-2.5">فروع ومخازن منشأتك ({branches.length})</h3>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+                                        <h3 className="text-sm font-black text-slate-800">فروع ومخازن منشأتك ({branches.length} / {tenantInfo?.maxBranches || 1})</h3>
+                                        <span className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-lg">
+                                            تعديل اسم أي فرع يوحّده تلقائياً في البنوك والخزائن وشجرة الحسابات والقيود
+                                        </span>
+                                    </div>
                                     <div className="space-y-2.5">
                                         {branches.map(b => (
                                             <div key={b.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
@@ -775,9 +780,12 @@ export default function SettingsPage() {
                                                 ) : (
                                                     <>
                                                         <div>
-                                                            <div className="font-black text-sm text-slate-900 flex items-center gap-2">
+                                                            <div className="font-black text-sm text-slate-900 flex flex-wrap items-center gap-2">
                                                                 <span>{b.name}</span>
                                                                 <span className="font-mono text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded">{b.code}</span>
+                                                                <span className="text-[10.5px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">
+                                                                    الحساب البنكي: {b.name.startsWith('بنك') ? b.name : `بنك ${b.name}`}
+                                                                </span>
                                                             </div>
                                                             <div className="text-[11px] text-slate-500 font-bold mt-0.5">
                                                                 {b.address || 'بدون عنوان'} {b.phone ? `• ${b.phone}` : ''}
@@ -786,10 +794,11 @@ export default function SettingsPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => setEditingBranch({ id: b.id, name: b.name, address: b.address || '', phone: b.phone || '' })}
-                                                            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-indigo-600"
-                                                            title="تعديل بيانات الفرع"
+                                                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:text-indigo-700 hover:border-indigo-300 text-xs font-bold inline-flex items-center gap-1"
+                                                            title="تعديل اسم وبيانات الفرع وتوحيده في كامل النظام"
                                                         >
-                                                            <Pencil size={14} />
+                                                            <Pencil size={13} />
+                                                            <span>تعديل الاسم</span>
                                                         </button>
                                                     </>
                                                 )}

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import WorkspaceShell from '@/components/WorkspaceShell'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -62,7 +63,7 @@ interface Supplier {
 interface DepositTransferLine {
     id: string
     paymentMethod: 'BANK' | 'CASH' | 'CHEQUE'
-    accountName: string // Our company/branch account deducted (e.g. بنك السوق, بنك الغابات)
+    accountName: string // Our company/branch account deducted (e.g. بنك الفرع 1, بنك الفرع 2)
     bankName: string // Commercial bank / app used (e.g. بنك الخرطوم (بنكك), فوري)
     customBankName: string
     bankRef: string
@@ -87,6 +88,7 @@ const makeTransferLine = (
 })
 
 export default function SuppliersPage() {
+    const { refreshCompanyBanks } = useTenant()
     const [suppliers, setSuppliers] = useState<Supplier[]>([])
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
@@ -373,6 +375,7 @@ export default function SuppliersPage() {
                     : [...prev, created]
             )
             updateTransferLine(lineId, { accountName: created.name })
+            refreshCompanyBanks()
             setAddingBankLineId(null)
             setNewBankName('')
         } catch {

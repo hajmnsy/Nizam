@@ -3,7 +3,7 @@
 import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
-import { COMPANY_BANKS, type CompanyBankOption } from '@/lib/companyBanks'
+import { COMPANY_BANKS } from '@/lib/companyBanks'
 import {
     Trash2, Plus, Receipt, Calendar as CalendarIcon, ChevronRight,
     ChevronLeft, Pencil, Banknote, Landmark, X, Loader2
@@ -42,9 +42,9 @@ function getTodaySudanStr() {
 }
 
 export default function MizanExpensesPage() {
-    const { tenant } = useTenant()
+    const { tenant, companyBanks } = useTenant()
     const cur = tenant?.baseCurrencySymbol || 'ج.س'
-    const defaultBank = COMPANY_BANKS[0].name
+    const defaultBank = companyBanks[0]?.name || COMPANY_BANKS[0].name
 
     const [date, setDate] = useState(getTodaySudanStr())
     const [expenses, setExpenses] = useState<Expense[]>([])
@@ -58,7 +58,16 @@ export default function MizanExpensesPage() {
     const [selectedCategory, setSelectedCategory] = useState<string>('all')
     const [employees, setEmployees] = useState<any[]>([])
     const [suppliers, setSuppliers] = useState<any[]>([])
-    const [companyBanks, setCompanyBanks] = useState<CompanyBankOption[]>(COMPANY_BANKS)
+
+    useEffect(() => {
+        if (companyBanks.length > 0 && !editingExpenseId) {
+            setNewExpense(prev =>
+                companyBanks.some(b => b.name === prev.bankName)
+                    ? prev
+                    : { ...prev, bankName: companyBanks[0].name }
+            )
+        }
+    }, [companyBanks, editingExpenseId])
 
     const changeDateByDays = (days: number) => {
         const base = date ? new Date(date) : new Date()
@@ -95,14 +104,10 @@ export default function MizanExpensesPage() {
     useEffect(() => {
         Promise.all([
             fetch('/api/employees', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
-            fetch('/api/suppliers', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
-            fetch('/api/banks', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
-        ]).then(([empData, supData, bankData]) => {
+            fetch('/api/suppliers', { cache: 'no-store' }).then(r => r.json()).catch(() => [])
+        ]).then(([empData, supData]) => {
             if (Array.isArray(empData)) setEmployees(empData)
             if (Array.isArray(supData)) setSuppliers(supData)
-            if (bankData && Array.isArray(bankData.companyBanks) && bankData.companyBanks.length > 0) {
-                setCompanyBanks(bankData.companyBanks)
-            }
         })
     }, [])
 

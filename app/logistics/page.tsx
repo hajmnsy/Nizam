@@ -1131,7 +1131,7 @@ export default function LogisticsPage() {
                                             type="text"
                                             value={tripForm.destinationName}
                                             onChange={e => setTripForm(p => ({ ...p, destinationName: e.target.value }))}
-                                            placeholder="مثال: فرع الغابات أو عميل..."
+                                            placeholder="مثال: الفرع 1 أو اسم العميل..."
                                             className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg font-bold outline-none focus:border-blue-500"
                                         />
                                     </div>

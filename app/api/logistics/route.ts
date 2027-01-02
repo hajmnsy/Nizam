@@ -275,7 +275,7 @@ export async function POST(request: Request) {
                     method === 'BANK'
                         ? cleanAccount && cleanTransferBank && cleanAccount !== cleanTransferBank
                             ? `${cleanAccount} — عبر ${cleanTransferBank}`
-                            : cleanAccount || cleanTransferBank || (p.bankName ? String(p.bankName).trim() : 'بنك السوق')
+                            : cleanAccount || cleanTransferBank || (p.bankName ? String(p.bankName).trim() : 'بنك الفرع 1')
                         : null
                 const expenseBank = method === 'BANK' ? cleanAccount || displayBank : null
                 const bankRef = method === 'BANK' && p.bankRef ? String(p.bankRef).trim() : null

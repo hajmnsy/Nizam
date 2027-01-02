@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import WorkspaceShell from '@/components/WorkspaceShell'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -85,29 +86,6 @@ interface ReceiptCheckState {
     error?: string
 }
 
-const BANK_RECEIVING_ACCOUNTS = [
-    ...COMPANY_BANKS.map(b => b.name),
-    'حساب المصنع - بنك الخرطوم (بنكك)',
-    'حساب المصنع - بنك فيصل الإسلامي (فوري)',
-    'حساب المصنع - بنك أم درمان الوطني (أوكاش)',
-    'حساب المصنع - بنك النيل',
-    'حساب خارجي (دولار USD / درهم AED)'
-]
-
-const CASH_RECEIVING_ACCOUNTS = [
-    'خزينة فرع السوق',
-    'خزينة فرع الإشلاق',
-    'خزينة فرع الغابات',
-    'خزينة الإدارة المالية بالمصنع'
-]
-
-const CHEQUE_RECEIVING_ACCOUNTS = [
-    'خزينة الشيكات — الحساب الرئيسي',
-    'خزينة الشيكات - فرع السوق',
-    'خزينة الشيكات - فرع الإشلاق',
-    'خزينة الشيكات - فرع الغابات'
-]
-
 function getTodaySudanStr(): string {
     const now = new Date()
     return new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().split('T')[0]
@@ -127,7 +105,7 @@ function normalizeClientRef(val: string): string {
     return alnum.length >= 5 ? alnum.slice(-5) : alnum
 }
 
-function createTransferRow(defaultDate: string): DepositTransferRow {
+function createTransferRow(defaultDate: string, defaultRecipient = COMPANY_BANKS[0].name): DepositTransferRow {
     return {
         id: Date.now() + Math.floor(Math.random() * 10000),
         bankName: COMMERCIAL_BANKS[0],
@@ -136,13 +114,14 @@ function createTransferRow(defaultDate: string): DepositTransferRow {
         amount: '',
         date: defaultDate,
         sender: '',
-        recipient: COMPANY_BANKS[0].name,
+        recipient: defaultRecipient,
         destinationType: 'COMPANY',
         supplierId: ''
     }
 }
 
 export default function CustomersPage() {
+    const { branches: tenantBranches, companyBanks } = useTenant()
     const [customers, setCustomers] = useState<Customer[]>([])
     const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; company?: string | null }>>([])
     const [loading, setLoading] = useState(true)
@@ -698,12 +677,24 @@ export default function CustomersPage() {
     const grandAEDDeposits = customers.reduce((sum, c) => sum + (c.depositsByCurrency?.AED || 0), 0)
 
     const getReceivingAccountSuggestions = (method: string) => {
+        const dynamicBankAccounts = [
+            ...companyBanks.map(b => b.name),
+            'حساب خارجي (دولار USD / درهم AED)'
+        ]
+        const dynamicCashAccounts = [
+            ...(tenantBranches.length > 0 ? tenantBranches.map(b => `خزينة ${b.name}`) : ['خزينة الفرع 1']),
+            'خزينة الإدارة المالية'
+        ]
+        const dynamicChequeAccounts = [
+            'خزينة الشيكات — الحساب الرئيسي',
+            ...(tenantBranches.length > 0 ? tenantBranches.map(b => `خزينة الشيكات — ${b.name}`) : ['خزينة الشيكات — الفرع 1'])
+        ]
         const base =
             method === 'BANK'
-                ? BANK_RECEIVING_ACCOUNTS
+                ? dynamicBankAccounts
                 : method === 'CHEQUE'
-                ? CHEQUE_RECEIVING_ACCOUNTS
-                : CASH_RECEIVING_ACCOUNTS
+                ? dynamicChequeAccounts
+                : dynamicCashAccounts
         return Array.from(new Set([...base, ...recentRecipientAccounts]))
     }
 
@@ -1879,7 +1870,7 @@ export default function CustomersPage() {
                                             list="deposit-cash-accounts"
                                             value={depositData.recipientAccount}
                                             onChange={(e) => setDepositData(prev => ({ ...prev, recipientAccount: e.target.value }))}
-                                            placeholder="مثال: خزينة فرع السوق / الإدارة المالية..."
+                                            placeholder="مثال: خزينة الفرع 1 / الإدارة المالية..."
                                             className="w-full h-10 border border-slate-300 rounded-xl px-3 bg-white text-xs font-bold outline-none focus:border-indigo-500"
                                         />
                                         <datalist id="deposit-cash-accounts">

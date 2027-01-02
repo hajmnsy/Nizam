@@ -40,7 +40,7 @@ function getTodaySudanStr(): string {
 }
 
 export default function StockTransfersPage() {
-    const { tenant } = useTenant()
+    const { tenant, companyBanks } = useTenant()
     const [loading, setLoading] = useState(true)
     const [transfers, setTransfers] = useState<any[]>([])
     const [branches, setBranches] = useState<any[]>([])
@@ -140,7 +140,7 @@ export default function StockTransfersPage() {
         setDriverName('')
         setTransportCost('')
         setPaymentMethod('CASH')
-        setAccountName(COMPANY_BANKS[0].name)
+        setAccountName(companyBanks[0]?.name || COMPANY_BANKS[0].name)
         setBankName(COMMERCIAL_BANKS[0])
         setBankRef('')
         setRecordAsExpense(true)
@@ -808,7 +808,7 @@ export default function StockTransfersPage() {
                                                 onChange={(e) => setAccountName(e.target.value)}
                                                 className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg text-xs font-extrabold text-blue-950 outline-none"
                                             >
-                                                {COMPANY_BANKS.map(b => (
+                                                {companyBanks.map(b => (
                                                     <option key={b.key} value={b.name}>{b.name}</option>
                                                 ))}
                                             </select>
@@ -853,7 +853,7 @@ export default function StockTransfersPage() {
                                 <Input
                                     value={notes}
                                     onChange={(e) => setNotes(e.target.value)}
-                                    placeholder="مثال: تعزيز مخزون فرع الغابات لتغطية المبيعات..."
+                                    placeholder="مثال: تعزيز مخزون الفرع 2 لتغطية المبيعات..."
                                     className="h-10 text-xs font-bold"
                                 />
                             </div>

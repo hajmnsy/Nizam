@@ -8,7 +8,7 @@ import { checkFiscalPeriodLocked, postExpenseJournal, postSupplierDepositJournal
 
 interface TransferLineInput {
     paymentMethod?: string
-    accountName?: string | null // Our company/branch account deducted (e.g. بنك السوق, بنك الغابات)
+    accountName?: string | null // Our company/branch account deducted (e.g. بنك الفرع 1, بنك الفرع 2)
     transferBank?: string | null // Commercial bank/platform used (e.g. بنك الخرطوم (بنكك), فوري)
     bankName?: string | null // Legacy fallback or pre-combined string
     bankRef?: string | null

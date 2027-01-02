@@ -40,6 +40,7 @@ const ACTION_LABELS: Record<string, string> = {
     SHIFT_CLOSE_DELETE: 'حذف سجل تقفيل وردية',
     CREATE_PURCHASE: 'فاتورة مشتريات',
     CREATE_USER: 'إضافة مستخدم (RBAC)',
+    RENAME_BRANCH: 'إعادة تسمية فرع وتوحيد القيود',
     UPDATE_USER: 'تعديل صلاحيات مستخدم (RBAC)',
     DELETE_USER: 'حذف مستخدم',
     CHEQUE_CREATE: 'تسجيل شيك',

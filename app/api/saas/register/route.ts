@@ -122,7 +122,7 @@ export async function POST(request: Request) {
         const rawBranches: string[] = Array.isArray(body.branchNames)
             ? body.branchNames.map((b: any) => String(b || '').trim()).filter(Boolean).slice(0, 3)
             : []
-        const finalBranchNames = rawBranches.length > 0 ? rawBranches : ['الفرع الرئيسي']
+        const finalBranchNames = rawBranches.length > 0 ? rawBranches : ['الفرع 1']
 
         const hashedPassword = await hashPasswordSecure(password)
         const trialPlan = SAAS_PLANS.TRIAL
@@ -236,6 +236,16 @@ export async function POST(request: Request) {
             const tenantId = result.tenant.id
             const branchId = result.firstBranch.id
             await ensureChartOfAccounts(tenantId)
+            // Sync GL bank account names (1121..1123) to match the new tenant's actual branch names
+            const slotCodes = ['1121', '1122', '1123']
+            for (let i = 0; i < Math.min(result.createdBranches.length, slotCodes.length); i++) {
+                const br = result.createdBranches[i]
+                const bLabel = br.name.startsWith('بنك') ? br.name : `بنك ${br.name}`
+                await prisma.glAccount.updateMany({
+                    where: { tenantId, code: slotCodes[i] },
+                    data: { name: bLabel, bankKey: `BRANCH_${br.id}` }
+                })
+            }
             const currentPeriodKey = toPeriodKey(new Date())
             await prisma.fiscalPeriod.upsert({
                 where: { tenantId_periodKey: { tenantId, periodKey: currentPeriodKey } },

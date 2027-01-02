@@ -4,9 +4,15 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { ensureChartOfAccounts } from '@/lib/accounting'
-import { COMMERCIAL_BANKS, COMPANY_BANKS, CompanyBankOption } from '@/lib/companyBanks'
+import {
+    buildCompanyBanksFromBranches,
+    COMMERCIAL_BANKS,
+    CompanyBankOption,
+    formatBranchBankName
+} from '@/lib/companyBanks'
 
-const DEFAULT_GENERIC_GL_CODES = new Set(['1121', '1122', '1123', '1124', '1129'])
+const CORE_SLOTS = ['1121', '1122', '1123', '1124', '1129']
+const CORE_SLOTS_SET = new Set(CORE_SLOTS)
 
 export async function GET() {
     try {
@@ -32,42 +38,35 @@ export async function GET() {
             })
         ])
 
-        const companyBanks: CompanyBankOption[] = []
-        const seen = new Set<string>()
-        const pushUnique = (opt: CompanyBankOption) => {
-            const norm = opt.name.trim().toLowerCase()
-            if (!norm || seen.has(norm)) return
-            seen.add(norm)
-            companyBanks.push(opt)
+        // Keep core GL bank account names cleanly synced with this tenant's actual branches (1121..1123)
+        const branchSlotCodes = ['1121', '1122', '1123']
+        for (let i = 0; i < Math.min(branches.length, branchSlotCodes.length); i++) {
+            const targetCode = branchSlotCodes[i]
+            const expectedName = formatBranchBankName(branches[i].name)
+            const glRow = glBanks.find(g => g.code === targetCode)
+            if (glRow && glRow.name !== expectedName) {
+                await prisma.glAccount
+                    .update({
+                        where: { id: glRow.id },
+                        data: { name: expectedName, bankKey: `BRANCH_${branches[i].id}` }
+                    })
+                    .catch(() => {})
+                glRow.name = expectedName
+                glRow.bankKey = `BRANCH_${branches[i].id}`
+            }
         }
 
-        // 1. Always show core company banks first (بنك السوق، بنك الغابات، بنك المنطقة، بنك المدير، البنك الاحتياطي)
-        for (const b of COMPANY_BANKS) {
-            pushUnique(b)
-        }
-
-        // 2. Include any custom bank accounts created by this tenant in GlAccount (e.g., 1125, 1126...)
-        for (const acc of glBanks) {
-            if (DEFAULT_GENERIC_GL_CODES.has(acc.code)) continue
-            pushUnique({
+        // Custom tenant bank accounts (1125+, excluding default 5 core slots)
+        const customBanks: CompanyBankOption[] = glBanks
+            .filter(acc => !CORE_SLOTS_SET.has(acc.code))
+            .map(acc => ({
                 key: acc.bankKey || `GL_${acc.code}`,
                 name: acc.name,
                 glCode: acc.code,
-                isCustom: true
-            })
-        }
+                isCustom: !acc.bankKey?.startsWith('BRANCH_')
+            }))
 
-        // 3. Also suggest branch bank names for non-standard branch names if not already covered
-        for (const br of branches) {
-            const n = br.name.trim()
-            if (/السوق|الغابات|المنطقة|المنطقه|الإشلاق|الاشلاق|رئيسي/.test(n)) continue
-            const candidate = n.startsWith('بنك') ? n : `بنك ${n.replace(/^فرع\s+/, '')}`
-            pushUnique({
-                key: `BRANCH_${br.id}`,
-                name: candidate,
-                glCode: '1123'
-            })
-        }
+        const companyBanks = buildCompanyBanksFromBranches(branches, customBanks)
 
         return NextResponse.json({
             companyBanks,

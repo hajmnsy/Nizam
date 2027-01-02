@@ -1,6 +1,7 @@
 'use client'
 
 import Navbar from '@/components/Navbar'
+import { useTenant } from '@/components/TenantProvider'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -54,6 +55,7 @@ interface BankTransferRow {
 export default function EditSale() {
     const router = useRouter()
     const params = useParams()
+    const { companyBanks } = useTenant()
     const saleId = params.id as string
 
     const [products, setProducts] = useState<Product[]>([])
@@ -917,7 +919,7 @@ export default function EditSale() {
                                                                 className="w-full text-xs font-bold p-1 bg-slate-50 border border-slate-300 rounded outline-none"
                                                             >
                                                                 <optgroup label="حساباتنا البنكية (الشركة والفروع)">
-                                                                    {COMPANY_BANKS.map(b => (
+                                                                    {companyBanks.map(b => (
                                                                         <option key={b.key} value={b.name}>{b.name}</option>
                                                                     ))}
                                                                 </optgroup>

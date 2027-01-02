@@ -69,8 +69,8 @@ export default function RegisterTenantPage() {
     const [logoUrl, setLogoUrl] = useState<string>('')
     const [address, setAddress] = useState('')
 
-    // Step 2: Branches (1-3 in Trial)
-    const [branchNames, setBranchNames] = useState<string[]>(['الفرع الرئيسي'])
+    // Step 2: Branches (1-3 in Trial — defaults to الفرع 1, الفرع 2, الفرع 3)
+    const [branchNames, setBranchNames] = useState<string[]>(['الفرع 1'])
 
     // Step 3: Admin Account
     const [ownerName, setOwnerName] = useState('')
@@ -381,7 +381,7 @@ export default function RegisterTenantPage() {
                                             onChange={e =>
                                                 setBranchNames(prev => prev.map((v, i) => (i === idx ? e.target.value : v)))
                                             }
-                                            placeholder={idx === 0 ? 'مثال: الفرع الرئيسي — السوق' : `اسم الفرع / المخزن رقم ${idx + 1}`}
+                                            placeholder={`الفرع ${idx + 1} (يمكنك تخصيص الاسم)`}
                                             className="flex-1 h-10 px-3 rounded-lg bg-white border border-gray-200 text-slate-900 font-medium text-xs outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
                                         />
                                         {branchNames.length > 1 && (
@@ -399,7 +399,7 @@ export default function RegisterTenantPage() {
                                 {branchNames.length < 3 && (
                                     <button
                                         type="button"
-                                        onClick={() => setBranchNames(prev => [...prev, `فرع رقم ${prev.length + 1}`])}
+                                        onClick={() => setBranchNames(prev => [...prev, `الفرع ${prev.length + 1}`])}
                                         className="px-3.5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200/80 text-slate-800 text-xs font-semibold flex items-center gap-1.5"
                                     >
                                         <Plus size={14} />

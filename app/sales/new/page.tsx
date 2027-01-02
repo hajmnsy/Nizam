@@ -74,7 +74,7 @@ interface BankTransferRow {
 
 export default function NewSale() {
     const router = useRouter()
-    const { tenant } = useTenant()
+    const { tenant, companyBanks } = useTenant()
     const [products, setProducts] = useState<Product[]>([])
     const [allBranchProducts, setAllBranchProducts] = useState<Product[]>([])
     const [categories, setCategories] = useState<Category[]>([])
@@ -284,7 +284,7 @@ export default function NewSale() {
         })
     }, [products, activeCategory, searchTerm])
 
-    // Helper to look up stock for a product across all 3 branches (السوق، الإشلاق، الغابات)
+    // Helper to look up stock for a product across all tenant branches
     const getProductBranchStocks = (product: { sku?: string | null; name: string }) => {
         if (!allBranchProducts.length) return []
         return branches.map(b => {
@@ -531,10 +531,23 @@ export default function NewSale() {
         })
     }, [bankTransfers, receiptChecks, paymentMethod, splitBank, totalBankTransfers])
 
+    useEffect(() => {
+        const defaultAcc = companyBanks[0]?.name
+        if (!defaultAcc) return
+        setBankTransfers(prev =>
+            prev.map(t =>
+                !t.recipient || t.recipient === COMPANY_BANKS[0].name
+                    ? { ...t, recipient: defaultAcc }
+                    : t
+            )
+        )
+    }, [companyBanks])
+
     const addBankTransfer = () => {
+        const defaultAcc = companyBanks[0]?.name || COMPANY_BANKS[0].name
         setBankTransfers(prev => [
             ...prev,
-            { id: Date.now(), bankName: COMMERCIAL_BANKS[0], customBankName: '', bankRef: '', amount: '', sender: '', recipient: COMPANY_BANKS[0].name, destinationType: 'COMPANY', supplierId: '' }
+            { id: Date.now(), bankName: COMMERCIAL_BANKS[0], customBankName: '', bankRef: '', amount: '', sender: '', recipient: defaultAcc, destinationType: 'COMPANY', supplierId: '' }
         ])
     }
 
@@ -2509,11 +2522,11 @@ export default function NewSale() {
                                                                 لحسابنا المستلم:
                                                             </label>
                                                             <select
-                                                                value={t.recipient || COMPANY_BANKS[0].name}
+                                                                value={t.recipient || companyBanks[0]?.name || COMPANY_BANKS[0].name}
                                                                 onChange={(e) => updateBankTransfer(t.id, 'recipient', e.target.value)}
                                                                 className="flex-1 min-w-[140px] h-8 text-xs font-extrabold px-2 bg-white border border-blue-300 rounded-lg outline-none text-blue-950"
                                                             >
-                                                                {COMPANY_BANKS.map(b => (
+                                                                {companyBanks.map(b => (
                                                                     <option key={b.key} value={b.name}>{b.name}</option>
                                                                 ))}
                                                             </select>

@@ -119,8 +119,9 @@ const fmt = (n: number) => Math.round(n || 0).toLocaleString('en-US')
 const fmtUSD = (n: number) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
 export default function MizanSapHcmWorkbenchPage() {
-    const { tenant } = useTenant()
+    const { tenant, companyBanks } = useTenant()
     const cur = tenant?.baseCurrencySymbol || 'ج.س'
+    const defaultBankName = companyBanks[0]?.name || COMPANY_BANKS[0].name
 
     const [activeTab, setActiveTab] = useState<HrTab>('PAYROLL')
     const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKeyLocal())
@@ -174,12 +175,12 @@ export default function MizanSapHcmWorkbenchPage() {
         isOpen: false, employee: null as EmployeePayroll | null,
         disbursementType: 'SALARY' as 'SALARY' | 'BONUS', amount: '',
         inputCurrency: 'SDG' as 'SDG' | 'USD', paymentMethod: 'CASH' as 'CASH' | 'BANK',
-        bankName: COMPANY_BANKS[0].name, settleLoansForMonth: false, description: 'سلفة'
+        bankName: defaultBankName, settleLoansForMonth: false, description: 'سلفة'
     })
     const [submittingAdvance, setSubmittingAdvance] = useState(false)
 
     const [bulkModal, setBulkModal] = useState({
-        isOpen: false, paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, deductScheduledLoans: true
+        isOpen: false, paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: defaultBankName, deductScheduledLoans: true
     })
     const [submittingBulk, setSubmittingBulk] = useState(false)
 
@@ -191,14 +192,14 @@ export default function MizanSapHcmWorkbenchPage() {
     const [loanModal, setLoanModal] = useState({
         isOpen: false, employeeId: '', principalAmount: '', currency: 'SDG' as 'SDG' | 'USD',
         installmentsCount: '4', startMonth: getCurrentMonthKeyLocal(),
-        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, reason: ''
+        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: defaultBankName, reason: ''
     })
     const [savingLoan, setSavingLoan] = useState(false)
 
     const [repayModal, setRepayModal] = useState({
         isOpen: false, loan: null as any, amount: '',
         source: 'CASH_REPAYMENT' as 'CASH_REPAYMENT' | 'PAYROLL_DEDUCTION',
-        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: COMPANY_BANKS[0].name, notes: ''
+        paymentMethod: 'CASH' as 'CASH' | 'BANK', bankName: defaultBankName, notes: ''
     })
     const [savingRepay, setSavingRepay] = useState(false)
 
@@ -433,7 +434,7 @@ export default function MizanSapHcmWorkbenchPage() {
         setAdvanceModal({
             isOpen: true, employee: emp, disbursementType,
             amount: disbursementType === 'SALARY' && prefillRemaining && emp.remainingSDG > 0 ? String(emp.remainingSDG) : '',
-            inputCurrency: 'SDG', paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name,
+            inputCurrency: 'SDG', paymentMethod: 'CASH', bankName: defaultBankName,
             settleLoansForMonth: prefillRemaining && emp.pendingLoanInstallmentSDG > 0,
             description: disbursementType === 'BONUS'
                 ? `أوفرتايم / حافز (${selectedMonth}) — ${emp.name}`
@@ -668,7 +669,7 @@ export default function MizanSapHcmWorkbenchPage() {
                             </Button>
                         )}
                         {activeTab === 'LOANS' && (
-                            <Button size="sm" onClick={() => setLoanModal({ isOpen: true, employeeId: employees[0] ? String(employees[0].id) : '', principalAmount: '', currency: 'SDG', installmentsCount: '4', startMonth: selectedMonth, paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name, reason: '' })}
+                            <Button size="sm" onClick={() => setLoanModal({ isOpen: true, employeeId: employees[0] ? String(employees[0].id) : '', principalAmount: '', currency: 'SDG', installmentsCount: '4', startMonth: selectedMonth, paymentMethod: 'CASH', bankName: defaultBankName, reason: '' })}
                                 className="h-7 px-2.5 bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-extrabold flex items-center gap-1">
                                 <Plus size={13} /><span>صرف قرض مجدول</span>
                             </Button>
@@ -963,7 +964,7 @@ export default function MizanSapHcmWorkbenchPage() {
                                             <td className="py-1.5 px-2 text-center">
                                                 {ln.status !== 'PAID' ? (
                                                     <div className="flex items-center justify-center gap-1">
-                                                        <button type="button" onClick={() => setRepayModal({ isOpen: true, loan: ln, amount: String(Math.min(ln.remainingAmount, ln.monthlyInstallment || ln.remainingAmount)), source: 'CASH_REPAYMENT', paymentMethod: 'CASH', bankName: COMPANY_BANKS[0].name, notes: '' })} className="h-6 px-2 rounded bg-emerald-600 text-white text-[10.5px] font-bold">سداد قسط</button>
+                                                        <button type="button" onClick={() => setRepayModal({ isOpen: true, loan: ln, amount: String(Math.min(ln.remainingAmount, ln.monthlyInstallment || ln.remainingAmount)), source: 'CASH_REPAYMENT', paymentMethod: 'CASH', bankName: defaultBankName, notes: '' })} className="h-6 px-2 rounded bg-emerald-600 text-white text-[10.5px] font-bold">سداد قسط</button>
                                                         <button type="button" onClick={() => handleToggleLoanPause(ln)} className="h-6 px-2 rounded bg-slate-100 text-slate-800 border border-slate-300 text-[10.5px] font-bold flex items-center gap-0.5">{ln.status === 'PAUSED' ? <Play size={10} /> : <Pause size={10} />}</button>
                                                     </div>
                                                 ) : <span className="text-[10px] text-emerald-700 font-bold">مكتمل ✓</span>}
@@ -1108,7 +1109,7 @@ export default function MizanSapHcmWorkbenchPage() {
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <select value={advanceModal.paymentMethod} onChange={e => setAdvanceModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (1110)</option><option value="BANK">تحويل بنكي</option></select>
-                                {advanceModal.paymentMethod === 'BANK' && <select value={advanceModal.bankName} onChange={e => setAdvanceModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                                {advanceModal.paymentMethod === 'BANK' && <select value={advanceModal.bankName} onChange={e => setAdvanceModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{companyBanks.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
                             </div>
                             {advanceModal.disbursementType === 'SALARY' && advanceModal.employee.pendingLoanInstallmentSDG > 0 && (
                                 <label className="flex items-center gap-2 p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-950 font-bold"><input type="checkbox" checked={advanceModal.settleLoansForMonth} onChange={e => setAdvanceModal(p => ({ ...p, settleLoansForMonth: e.target.checked }))} /><span>استقطاع قسط القرض ({fmt(advanceModal.employee.pendingLoanInstallmentSDG)} {cur})</span></label>
@@ -1132,7 +1133,7 @@ export default function MizanSapHcmWorkbenchPage() {
                             <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold">سيتم صرف المتبقي لعدد ({summary.pendingCount}) موظفين بإجمالي <span className="font-mono font-black">{fmt(summary.totalRemainingSDG)} {cur}</span> وترحيل قيود اليومية تلقائياً.</div>
                             <div className="grid grid-cols-2 gap-2">
                                 <select value={bulkModal.paymentMethod} onChange={e => setBulkModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (الخزينة)</option><option value="BANK">تحويل بنكي</option></select>
-                                {bulkModal.paymentMethod === 'BANK' && <select value={bulkModal.bankName} onChange={e => setBulkModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                                {bulkModal.paymentMethod === 'BANK' && <select value={bulkModal.bankName} onChange={e => setBulkModal(p => ({ ...p, bankName: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{companyBanks.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
                             </div>
                             <label className="flex items-center gap-2 font-bold text-indigo-900"><input type="checkbox" checked={bulkModal.deductScheduledLoans} onChange={e => setBulkModal(p => ({ ...p, deductScheduledLoans: e.target.checked }))} /><span>استقطاع أقساط القروض المستحقة تلقائياً</span></label>
                         </div>
@@ -1183,7 +1184,7 @@ export default function MizanSapHcmWorkbenchPage() {
                                 <input type="month" value={loanModal.startMonth} onChange={e => setLoanModal(p => ({ ...p, startMonth: e.target.value }))} className="h-8 px-2 rounded-md border border-slate-300 font-mono font-bold" />
                                 <select value={loanModal.paymentMethod} onChange={e => setLoanModal(p => ({ ...p, paymentMethod: e.target.value as any }))} className="h-8 px-2 rounded-md border border-slate-300 bg-white font-bold"><option value="CASH">نقداً (1110)</option><option value="BANK">بنك</option></select>
                             </div>
-                            {loanModal.paymentMethod === 'BANK' && <select value={loanModal.bankName} onChange={e => setLoanModal(p => ({ ...p, bankName: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{COMPANY_BANKS.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
+                            {loanModal.paymentMethod === 'BANK' && <select value={loanModal.bankName} onChange={e => setLoanModal(p => ({ ...p, bankName: e.target.value }))} className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-bold">{companyBanks.map(b => <option key={b.key} value={b.name}>{b.name}</option>)}</select>}
                             <input type="text" value={loanModal.reason} onChange={e => setLoanModal(p => ({ ...p, reason: e.target.value }))} placeholder="السبب..." className="w-full h-8 px-2.5 rounded-md border border-slate-300" />
                         </div>
                         <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-1.5">

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import type { LiveCreditValuation } from '@/lib/creditPricing'
 import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
+import { useTenant } from '@/components/TenantProvider'
 
 interface CreditPaymentModalProps {
     isOpen: boolean
@@ -17,6 +18,7 @@ interface CreditPaymentModalProps {
 }
 
 export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess }: CreditPaymentModalProps) {
+    const { companyBanks } = useTenant()
     const [loading, setLoading] = useState(false)
     const [submitting, setSubmitting] = useState(false)
     const [sale, setSale] = useState<any>(null)
@@ -57,7 +59,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
         setPaymentMethod('CASH')
         setDestinationType('COMPANY')
         setSupplierId('')
-        setCompanyAccount(COMPANY_BANKS[0].name)
+        setCompanyAccount(companyBanks[0]?.name || COMPANY_BANKS[0].name)
         setBankName(COMMERCIAL_BANKS[0])
         setBankRef('')
         setNotes('')
@@ -829,7 +831,7 @@ export default function CreditPaymentModal({ isOpen, saleId, onClose, onSuccess 
                                                         onChange={e => setCompanyAccount(e.target.value)}
                                                         className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
                                                     >
-                                                        {COMPANY_BANKS.map(b => (
+                                                        {companyBanks.map(b => (
                                                             <option key={b.key} value={b.name}>{b.name}</option>
                                                         ))}
                                                     </select>

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AlertTriangle, Crown, Shield, ArrowRight } from 'lucide-react'
 import type { TenantPublic } from '@/lib/tenant'
+import { buildCompanyBanksFromBranches, type CompanyBankOption } from '@/lib/companyBanks'
 import AppSidebar from './AppSidebar'
 
 export interface AuthUserClient {
@@ -28,7 +29,9 @@ interface TenantContextValue {
     user: AuthUserClient | null
     tenant: TenantPublic | null
     branches: Array<{ id: number; name: string; code: string }>
+    companyBanks: CompanyBankOption[]
     refreshTenant: () => Promise<void>
+    refreshCompanyBanks: () => Promise<void>
     mobileNavOpen: boolean
     setMobileNavOpen: React.Dispatch<React.SetStateAction<boolean>>
 }
@@ -39,7 +42,9 @@ const TenantContext = createContext<TenantContextValue>({
     user: null,
     tenant: null,
     branches: [],
+    companyBanks: buildCompanyBanksFromBranches([]),
     refreshTenant: async () => {},
+    refreshCompanyBanks: async () => {},
     mobileNavOpen: false,
     setMobileNavOpen: () => {}
 })
@@ -55,6 +60,7 @@ export default function TenantProvider({ children }: { children: React.ReactNode
     const [user, setUser] = useState<AuthUserClient | null>(null)
     const [tenant, setTenant] = useState<TenantPublic | null>(null)
     const [branches, setBranches] = useState<Array<{ id: number; name: string; code: string }>>([])
+    const [companyBanks, setCompanyBanks] = useState<CompanyBankOption[]>(() => buildCompanyBanksFromBranches([]))
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
@@ -75,6 +81,17 @@ export default function TenantProvider({ children }: { children: React.ReactNode
         })
     }
 
+    const refreshCompanyBanks = useCallback(async () => {
+        try {
+            const res = await fetch('/api/banks', { cache: 'no-store' })
+            if (!res.ok) return
+            const data = await res.json()
+            if (data && Array.isArray(data.companyBanks) && data.companyBanks.length > 0) {
+                setCompanyBanks(data.companyBanks)
+            }
+        } catch {}
+    }, [])
+
     const refreshTenant = useCallback(async () => {
         try {
             const res = await fetch('/api/auth/me', { cache: 'no-store' })
@@ -82,17 +99,30 @@ export default function TenantProvider({ children }: { children: React.ReactNode
                 setUser(null)
                 setTenant(null)
                 setBranches([])
+                setCompanyBanks(buildCompanyBanksFromBranches([]))
                 return
             }
             const data = await res.json()
             if (data && !data.error) {
+                const brList = Array.isArray(data.branches) ? data.branches : []
                 setUser(data)
                 setTenant(data.tenant || null)
-                setBranches(Array.isArray(data.branches) ? data.branches : [])
+                setBranches(brList)
+                setCompanyBanks(buildCompanyBanksFromBranches(brList))
+                // Hydrate any custom tenant banks from /api/banks in background
+                fetch('/api/banks', { cache: 'no-store' })
+                    .then(r => (r.ok ? r.json() : null))
+                    .then(bd => {
+                        if (bd && Array.isArray(bd.companyBanks) && bd.companyBanks.length > 0) {
+                            setCompanyBanks(bd.companyBanks)
+                        }
+                    })
+                    .catch(() => {})
             } else {
                 setUser(null)
                 setTenant(null)
                 setBranches([])
+                setCompanyBanks(buildCompanyBanksFromBranches([]))
             }
         } catch {
             setUser(null)
@@ -156,7 +186,9 @@ export default function TenantProvider({ children }: { children: React.ReactNode
                 user,
                 tenant,
                 branches,
+                companyBanks,
                 refreshTenant,
+                refreshCompanyBanks,
                 mobileNavOpen,
                 setMobileNavOpen
             }}

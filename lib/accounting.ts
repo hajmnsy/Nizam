@@ -16,11 +16,11 @@ export interface GlAccountSeed {
 export const DEFAULT_CHART_OF_ACCOUNTS: GlAccountSeed[] = [
     // 1000 — الأصول (Assets)
     { code: '1110', name: 'الصندوق والخزينة النقدية', nameEn: 'Cash on Hand', type: 'ASSET', subType: 'CASH', normalSide: 'DEBIT', parentCode: '1100', description: 'النقد المتوفر في خزائن الفروع' },
-    { code: '1121', name: 'الحساب البنكي الرئيسي (بنكك / الخرطوم)', nameEn: 'Primary Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_MAIN', description: 'الحساب البنكي الرئيسي للشركة' },
-    { code: '1122', name: 'الحساب البنكي الثانوي (فيصل / فوري)', nameEn: 'Secondary Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_2', description: 'الحساب البنكي الثاني للشركة' },
-    { code: '1123', name: 'الحساب البنكي للفرع / أوكاش', nameEn: 'Branch Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_3', description: 'الحساب البنكي المخصص للفروع' },
-    { code: '1124', name: 'الحساب البنكي للإدارة', nameEn: 'Management Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_MANAGER', description: 'الحساب البنكي للإدارة العليا' },
-    { code: '1129', name: 'حسابات بنكية أخرى', nameEn: 'Other Bank Accounts', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', description: 'تحويلات بنكية أخرى' },
+    { code: '1121', name: 'بنك الفرع 1', nameEn: 'Branch 1 Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_MAIN', description: 'الحساب البنكي للفرع الأول / الرئيسي' },
+    { code: '1122', name: 'بنك الفرع 2', nameEn: 'Branch 2 Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_2', description: 'الحساب البنكي للفرع الثاني' },
+    { code: '1123', name: 'بنك الفرع 3', nameEn: 'Branch 3 Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_3', description: 'الحساب البنكي للفرع الثالث' },
+    { code: '1124', name: 'بنك المدير', nameEn: 'Management Bank Account', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_MANAGER', description: 'الحساب البنكي للإدارة العليا' },
+    { code: '1129', name: 'البنك الاحتياطي', nameEn: 'Reserve & Other Bank Accounts', type: 'ASSET', subType: 'BANK', normalSide: 'DEBIT', parentCode: '1120', bankKey: 'BANK_RESERVE', description: 'الحساب البنكي الاحتياطي وتحويلات بنكية أخرى' },
     { code: '1130', name: 'أوراق قبض وشيكات تحت التحصيل', nameEn: 'Cheques Receivable', type: 'ASSET', subType: 'RECEIVABLE', normalSide: 'DEBIT', parentCode: '1100', description: 'الشيكات الواردة من العملاء قبل التحصيل' },
     { code: '1140', name: 'ذمم العملاء المدينة', nameEn: 'Accounts Receivable', type: 'ASSET', subType: 'RECEIVABLE', normalSide: 'DEBIT', parentCode: '1100', description: 'المبالغ الآجلة المستحقة على العملاء' },
     { code: '1150', name: 'المخزون والبضاعة', nameEn: 'Merchandise Inventory', type: 'ASSET', subType: 'INVENTORY', normalSide: 'DEBIT', parentCode: '1100', description: 'رصيد البضاعة والمخزون بالمستودعات' },
@@ -82,24 +82,23 @@ export function formatArabicPeriodLabel(periodKey: string): string {
 export function resolveBankAccountCode(bankName?: string | null): string {
     const s = String(bankName || '').trim().toLowerCase()
     if (!s) return '1121'
-    // 1. Prioritize explicit company/branch account names so e.g. "بنك الغابات — عبر بنك الخرطوم (بنكك)"
-    //    always posts to 1122 (بنك الغابات), NOT 1121 (بنكك/الخرطوم)!
-    if (/السوق|souq/.test(s)) return '1121'
-    if (/الغابات|ghabat/.test(s)) return '1122'
-    if (/المنطقة|المنطقه|الإشلاق|الاشلاق|mantiga/.test(s)) return '1123'
+    // 1. Prioritize explicit company/branch account names (generic multi-tenant & custom)
     if (/المدير|إدارة|ادارة|manager/.test(s)) return '1124'
     if (/الاحتياطي|احتياطي|reserve/.test(s)) return '1129'
-    // 2. Fallback to commercial bank names when no company account prefix is present
-    if (/بنكك|الخرطوم|رئيسي|main|khartoum/.test(s)) return '1121'
-    if (/فيصل|فوري|ثانوي|faisal|fawry/.test(s)) return '1122'
-    if (/أوكاش|ام درمان|أم درمان|فرع|ocash/.test(s)) return '1123'
+    if (/الفرع\s*1|فرع\s*1|رئيسي|main|branch\s*1/.test(s)) return '1121'
+    if (/الفرع\s*2|فرع\s*2|ثاني|branch\s*2/.test(s)) return '1122'
+    if (/الفرع\s*3|فرع\s*3|ثالث|branch\s*3/.test(s)) return '1123'
+    // 2. Fallback to commercial bank names when no explicit company account prefix is present
+    if (/بنكك|الخرطوم|khartoum/.test(s)) return '1121'
+    if (/فيصل|فوري|faisal|fawry/.test(s)) return '1122'
+    if (/أوكاش|ام درمان|أم درمان|ocash/.test(s)) return '1123'
     return '1129'
 }
 
 export async function resolveTenantBankAccountCode(tenantId: number, bankName?: string | null): Promise<string> {
     const raw = String(bankName || '').trim()
     if (raw) {
-        // Support combined labels like "بنك فرع بحري — عبر بنك الخرطوم (بنكك)"
+        // Support combined labels like "بنك الفرع 2 — عبر بنك الخرطوم (بنكك)"
         const primarySegment = raw.split(/\s*[—|–]\s*/)[0]?.trim() || raw
         const candidates = primarySegment !== raw ? [primarySegment, raw] : [raw]
 
@@ -115,6 +114,31 @@ export async function resolveTenantBankAccountCode(tenantId: number, bankName?: 
             })
             if (exact?.code) return exact.code
         }
+
+        // Match against this tenant's real Branch list (in creation order: Branch 1 -> 1121, Branch 2 -> 1122, Branch 3 -> 1123, Branch 4+ -> BRANCH_<id>)
+        const branches = await prisma.branch.findMany({
+            where: { tenantId },
+            orderBy: { id: 'asc' },
+            select: { id: true, name: true }
+        })
+        const normPrimary = primarySegment.toLowerCase()
+        const matchedIdx = branches.findIndex(br => {
+            const bName = br.name.trim().toLowerCase()
+            const withPrefix = bName.startsWith('بنك') ? bName : `بنك ${bName}`
+            return normPrimary === bName || normPrimary === withPrefix
+        })
+        if (matchedIdx >= 0) {
+            const matchedBranch = branches[matchedIdx]
+            const branchGl = await prisma.glAccount.findFirst({
+                where: { tenantId, bankKey: `BRANCH_${matchedBranch.id}`, isActive: true },
+                select: { code: true }
+            })
+            if (branchGl?.code) return branchGl.code
+            if (matchedIdx === 0) return '1121'
+            if (matchedIdx === 1) return '1122'
+            if (matchedIdx === 2) return '1123'
+        }
+
         return resolveBankAccountCode(primarySegment)
     }
     return '1121'
