@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, getCategoryMeta, normalizeTripStatus } from '@/lib/logistics'
+import { postExpenseJournal } from '@/lib/accounting'
 
 function parseDateTimeInput(val?: string | null): Date | null {
     if (!val || !String(val).trim()) return null
@@ -229,12 +230,13 @@ export async function POST(request: Request) {
               ]
             : []
 
-        const created = await prisma.$transaction(async tx => {
+        const { tripResult: created, createdExpenseIds } = await prisma.$transaction(async tx => {
             const agg = await tx.truckTrip.aggregate({
                 where: { branchId: { in: auth!.tenantBranchIds } },
                 _max: { tripNumber: true }
             })
             const tripNumber = (agg._max.tripNumber || 0) + 1
+            const expenseIds: number[] = []
 
             const trip = await tx.truckTrip.create({
                 data: {
@@ -267,7 +269,15 @@ export async function POST(request: Request) {
                 const cat = String(p.category || 'FREIGHT')
                 const catMeta = getCategoryMeta(cat)
                 const method = p.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
-                const bankName = method === 'BANK' ? (p.bankName ? String(p.bankName).trim() : 'بنك الخرطوم (بنكك)') : null
+                const cleanAccount = method === 'BANK' && p.accountName ? String(p.accountName).trim() : null
+                const cleanTransferBank = method === 'BANK' && p.transferBank ? String(p.transferBank).trim() : null
+                const displayBank =
+                    method === 'BANK'
+                        ? cleanAccount && cleanTransferBank && cleanAccount !== cleanTransferBank
+                            ? `${cleanAccount} — عبر ${cleanTransferBank}`
+                            : cleanAccount || cleanTransferBank || (p.bankName ? String(p.bankName).trim() : 'بنك السوق')
+                        : null
+                const expenseBank = method === 'BANK' ? cleanAccount || displayBank : null
                 const bankRef = method === 'BANK' && p.bankRef ? String(p.bankRef).trim() : null
                 const recordAsExpense = p.recordAsExpense !== false
                 const paidAt = parseDateTimeInput(p.paidAt) || new Date()
@@ -277,9 +287,10 @@ export async function POST(request: Request) {
                     const expenseCategory = cat === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'
                     const exp = await tx.expense.create({
                         data: {
-                            description: `عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${p.notes ? ` (${p.notes})` : ''}`,
+                            description: `عربة #${tripNumber} (${plateNumber}) — السائق ${driverName}: ${catMeta.shortLabel}${displayBank ? ` [${displayBank}]` : ''}${bankRef ? ` [إشعار #${bankRef}]` : ''}${p.notes ? ` (${p.notes})` : ''}`,
                             amount: amt,
                             paymentMethod: method,
+                            bankName: expenseBank,
                             category: expenseCategory,
                             date: paidAt,
                             createdById: auth?.userId ?? null,
@@ -287,6 +298,7 @@ export async function POST(request: Request) {
                         }
                     })
                     expenseId = exp.id
+                    expenseIds.push(exp.id)
                 }
 
                 await tx.truckPayment.create({
@@ -297,7 +309,7 @@ export async function POST(request: Request) {
                         currency: p.currency || 'SDG',
                         currencyRate: parseFloat(p.currencyRate || '1') || 1,
                         paymentMethod: method,
-                        bankName,
+                        bankName: displayBank,
                         bankRef,
                         recipientName: p.recipientName ? String(p.recipientName).trim() : driverName,
                         notes: p.notes ? String(p.notes).trim() : null,
@@ -323,7 +335,7 @@ export async function POST(request: Request) {
                 })
             }
 
-            return tx.truckTrip.findUnique({
+            const tripResult = await tx.truckTrip.findUnique({
                 where: { id: trip.id },
                 include: {
                     destinationBranch: { select: { id: true, name: true, code: true } },
@@ -343,7 +355,13 @@ export async function POST(request: Request) {
                     payments: { orderBy: { paidAt: 'asc' } }
                 }
             })
+
+            return { tripResult, createdExpenseIds: expenseIds }
         })
+
+        for (const expId of createdExpenseIds) {
+            await postExpenseJournal(expId)
+        }
 
         await recordAuditLog({
             action: 'CREATE_TRUCK_TRIP',

@@ -6,6 +6,7 @@ import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { resolveBranchId } from '@/lib/branch'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, getCategoryMeta } from '@/lib/logistics'
+import { postExpenseJournal, reverseJournalEntry } from '@/lib/accounting'
 
 function parseDateTimeInput(val?: string | null): Date {
     if (!val || !String(val).trim()) return new Date()
@@ -43,99 +44,171 @@ export async function POST(
         }
 
         const json = await request.json()
-        const amount = parseFloat(json.amount)
-        if (isNaN(amount) || amount <= 0) {
-            return NextResponse.json({ error: 'يرجى إدخال مبلغ صحيح أكبر من صفر' }, { status: 400 })
-        }
+        const rawItems: any[] =
+            Array.isArray(json.payments) && json.payments.length > 0
+                ? json.payments
+                : [json]
 
-        const category = String(json.category || 'FREIGHT')
-        const catMeta = getCategoryMeta(category)
-        const currency = json.currency === 'USD' ? 'USD' : json.currency === 'AED' ? 'AED' : 'SDG'
-        const currencyRate = currency === 'SDG' ? 1 : parseFloat(json.currencyRate || '1') || 1
-        const amountSDG = Math.round(amount * currencyRate)
-        const paymentMethod = json.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
-        const bankName = paymentMethod === 'BANK' ? (json.bankName?.trim() || null) : null
-        const bankRef = paymentMethod === 'BANK' ? (json.bankRef?.trim() || null) : null
-        const recipientName = json.recipientName?.trim() || trip.driverName
-        const notes = json.notes?.trim() || null
-        const paidAt = parseDateTimeInput(json.paidAt)
-        const recordAsExpense = json.recordAsExpense !== false
+        const parsedItems = rawItems
+            .map(item => {
+                const amount = parseFloat(item.amount)
+                if (isNaN(amount) || amount <= 0) return null
+                const category = String(item.category || 'FREIGHT')
+                const catMeta = getCategoryMeta(category)
+                const currency = item.currency === 'USD' ? 'USD' : item.currency === 'AED' ? 'AED' : 'SDG'
+                const currencyRate = currency === 'SDG' ? 1 : parseFloat(item.currencyRate || '1') || 1
+                const amountSDG = Math.round(amount * currencyRate)
+                const paymentMethod = item.paymentMethod === 'BANK' ? 'BANK' : 'CASH'
+                const cleanAccount = paymentMethod === 'BANK' && item.accountName ? String(item.accountName).trim() : null
+                const cleanTransferBank = paymentMethod === 'BANK' && item.transferBank ? String(item.transferBank).trim() : null
+                const displayBank =
+                    paymentMethod === 'BANK'
+                        ? cleanAccount && cleanTransferBank && cleanAccount !== cleanTransferBank
+                            ? `${cleanAccount} — عبر ${cleanTransferBank}`
+                            : cleanAccount || cleanTransferBank || (item.bankName?.trim() || null)
+                        : null
+                const expenseBank = paymentMethod === 'BANK' ? cleanAccount || displayBank : null
+                const bankRef = paymentMethod === 'BANK' ? (item.bankRef?.trim() || null) : null
+                const recipientName = item.recipientName?.trim() || json.recipientName?.trim() || trip.driverName
+                const notes = item.notes?.trim() || null
+                const paidAt = parseDateTimeInput(item.paidAt || json.paidAt)
+                const recordAsExpense =
+                    item.recordAsExpense !== undefined
+                        ? item.recordAsExpense !== false
+                        : json.recordAsExpense !== false
 
-        const updatedTrip = await prisma.$transaction(async tx => {
-            let expenseId: number | null = null
-            if (recordAsExpense) {
-                const expenseCategory = category === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'
-                const exp = await tx.expense.create({
-                    data: {
-                        description: `عربة #${trip.tripNumber} (${trip.plateNumber}) — ${recipientName}: ${catMeta.shortLabel}${bankRef ? ` [إشعار #${bankRef}]` : ''}${notes ? ` (${notes})` : ''}`,
-                        amount: amountSDG,
-                        amountUSD: currency === 'USD' ? amount : null,
-                        exchangeRateUsed: currency !== 'SDG' ? currencyRate : null,
-                        paymentMethod,
-                        category: expenseCategory,
-                        date: paidAt,
-                        createdById: auth?.userId ?? null,
-                        branchId: activeBranchId
-                    }
-                })
-                expenseId = exp.id
-            }
-
-            await tx.truckPayment.create({
-                data: {
-                    tripId,
+                return {
                     category,
-                    amount: Math.round(amount * 100) / 100,
+                    catMeta,
+                    amount,
                     currency,
                     currencyRate,
+                    amountSDG,
                     paymentMethod,
-                    bankName,
+                    displayBank,
+                    expenseBank,
                     bankRef,
                     recipientName,
                     notes,
                     paidAt,
-                    recordAsExpense,
-                    expenseId,
-                    paidByUserId: auth?.userId ?? null,
-                    paidByUserName: auth?.displayName ?? null,
-                    branchId: activeBranchId
+                    recordAsExpense
                 }
             })
+            .filter((x): x is NonNullable<typeof x> => x !== null)
+
+        if (parsedItems.length === 0) {
+            return NextResponse.json({ error: 'يرجى إدخال مبلغ صحيح أكبر من صفر لبند واحد على الأقل' }, { status: 400 })
+        }
+
+        const tripInclude = {
+            destinationBranch: { select: { id: true, name: true, code: true } },
+            branch: { select: { id: true, name: true, code: true } },
+            purchase: {
+                select: {
+                    id: true,
+                    invoiceNumber: true,
+                    supplier: true,
+                    supplierId: true,
+                    total: true,
+                    currency: true,
+                    receiptStatus: true,
+                    createdAt: true
+                }
+            },
+            payments: { orderBy: { paidAt: 'asc' as const } }
+        }
+
+        const { updatedTrip, createdExpenseIds } = await prisma.$transaction(async tx => {
+            const expenseIds: number[] = []
+
+            for (const item of parsedItems) {
+                let expenseId: number | null = null
+                if (item.recordAsExpense) {
+                    const expenseCategory = item.category === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'
+                    const exp = await tx.expense.create({
+                        data: {
+                            description: `عربة #${trip.tripNumber} (${trip.plateNumber}) — ${item.recipientName}: ${item.catMeta.shortLabel}${item.displayBank ? ` [${item.displayBank}]` : ''}${item.bankRef ? ` [إشعار #${item.bankRef}]` : ''}${item.notes ? ` (${item.notes})` : ''}`,
+                            amount: item.amountSDG,
+                            amountUSD: item.currency === 'USD' ? item.amount : null,
+                            exchangeRateUsed: item.currency !== 'SDG' ? item.currencyRate : null,
+                            paymentMethod: item.paymentMethod,
+                            bankName: item.expenseBank,
+                            category: expenseCategory,
+                            date: item.paidAt,
+                            createdById: auth?.userId ?? null,
+                            branchId: activeBranchId
+                        }
+                    })
+                    expenseId = exp.id
+                    expenseIds.push(exp.id)
+                }
+
+                await tx.truckPayment.create({
+                    data: {
+                        tripId,
+                        category: item.category,
+                        amount: Math.round(item.amount * 100) / 100,
+                        currency: item.currency,
+                        currencyRate: item.currencyRate,
+                        paymentMethod: item.paymentMethod,
+                        bankName: item.displayBank,
+                        bankRef: item.bankRef,
+                        recipientName: item.recipientName,
+                        notes: item.notes,
+                        paidAt: item.paidAt,
+                        recordAsExpense: item.recordAsExpense,
+                        expenseId,
+                        paidByUserId: auth?.userId ?? null,
+                        paidByUserName: auth?.displayName ?? null,
+                        branchId: activeBranchId
+                    }
+                })
+            }
 
             const refreshed = await tx.truckTrip.findUnique({
                 where: { id: tripId },
-                include: {
-                    destinationBranch: { select: { id: true, name: true, code: true } },
-                    branch: { select: { id: true, name: true, code: true } },
-                    payments: { orderBy: { paidAt: 'asc' } }
-                }
+                include: tripInclude
             })
 
             if (refreshed && refreshed.status === 'UNLOADED') {
                 const fin = computeTripFinancials(refreshed)
                 if (fin.agreedFreightSDG > 0 && fin.remainingFreightSDG === 0) {
-                    return tx.truckTrip.update({
+                    const settled = await tx.truckTrip.update({
                         where: { id: tripId },
                         data: { status: 'SETTLED' },
-                        include: {
-                            destinationBranch: { select: { id: true, name: true, code: true } },
-                            branch: { select: { id: true, name: true, code: true } },
-                            payments: { orderBy: { paidAt: 'asc' } }
-                        }
+                        include: tripInclude
                     })
+                    return { updatedTrip: settled, createdExpenseIds: expenseIds }
                 }
             }
 
-            return refreshed
+            return { updatedTrip: refreshed, createdExpenseIds: expenseIds }
         })
+
+        for (const expId of createdExpenseIds) {
+            await postExpenseJournal(expId)
+        }
+
+        const totalBatchSDG = parsedItems.reduce((s, i) => s + i.amountSDG, 0)
+        const labelsStr = parsedItems.map(i => `${i.catMeta.shortLabel} (${i.amountSDG.toLocaleString()})`).join(' + ')
 
         await recordAuditLog({
             action: 'TRUCK_DRIVER_PAYMENT',
             severity: 'INFO',
             entityType: 'TRUCK_TRIP',
             entityId: tripId,
-            summary: `صرف (${catMeta.shortLabel}) بمبلغ ${amountSDG.toLocaleString()} ج.س لسائق العربة #${trip.tripNumber} (${trip.plateNumber} — ${recipientName}) بواسطة (${auth?.displayName || 'الموظف'})`,
-            details: { category, amount, currency, amountSDG, paymentMethod, recordAsExpense },
+            summary: `صرف ${parsedItems.length > 1 ? `${parsedItems.length} بنود (${labelsStr})` : `(${parsedItems[0].catMeta.shortLabel})`} بإجمالي ${totalBatchSDG.toLocaleString()} ج.س لسائق العربة #${trip.tripNumber} (${trip.plateNumber}) بواسطة (${auth?.displayName || 'الموظف'})`,
+            details: {
+                count: parsedItems.length,
+                totalBatchSDG,
+                items: parsedItems.map(i => ({
+                    category: i.category,
+                    amountSDG: i.amountSDG,
+                    paymentMethod: i.paymentMethod,
+                    bankName: i.displayBank,
+                    recordAsExpense: i.recordAsExpense
+                }))
+            },
             auth,
             branchId: activeBranchId
         })
@@ -143,6 +216,7 @@ export async function POST(
         return NextResponse.json(
             {
                 ...updatedTrip,
+                addedCount: parsedItems.length,
                 financials: computeTripFinancials(updatedTrip || {})
             },
             { status: 201 }
@@ -180,6 +254,26 @@ export async function DELETE(
             return NextResponse.json({ error: 'الدفعة غير موجودة' }, { status: 404 })
         }
 
+        if (existingPayment.expenseId) {
+            const origEntry = await prisma.journalEntry.findFirst({
+                where: {
+                    tenantId: auth!.tenantId,
+                    sourceType: 'EXPENSE',
+                    sourceId: existingPayment.expenseId,
+                    status: 'POSTED'
+                },
+                select: { id: true }
+            })
+            if (origEntry) {
+                await reverseJournalEntry(
+                    auth!.tenantId,
+                    origEntry.id,
+                    auth,
+                    `عكس قيد مصروف عربة محذوف (#${paymentId})`
+                )
+            }
+        }
+
         const refreshed = await prisma.$transaction(async tx => {
             if (existingPayment.expenseId) {
                 await tx.expense.deleteMany({ where: { id: existingPayment.expenseId } })
@@ -191,6 +285,18 @@ export async function DELETE(
                 include: {
                     destinationBranch: { select: { id: true, name: true, code: true } },
                     branch: { select: { id: true, name: true, code: true } },
+                    purchase: {
+                        select: {
+                            id: true,
+                            invoiceNumber: true,
+                            supplier: true,
+                            supplierId: true,
+                            total: true,
+                            currency: true,
+                            receiptStatus: true,
+                            createdAt: true
+                        }
+                    },
                     payments: { orderBy: { paidAt: 'asc' } }
                 }
             })
@@ -204,6 +310,18 @@ export async function DELETE(
                         include: {
                             destinationBranch: { select: { id: true, name: true, code: true } },
                             branch: { select: { id: true, name: true, code: true } },
+                            purchase: {
+                                select: {
+                                    id: true,
+                                    invoiceNumber: true,
+                                    supplier: true,
+                                    supplierId: true,
+                                    total: true,
+                                    currency: true,
+                                    receiptStatus: true,
+                                    createdAt: true
+                                }
+                            },
                             payments: { orderBy: { paidAt: 'asc' } }
                         }
                     })

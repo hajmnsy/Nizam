@@ -39,9 +39,57 @@ import {
     type TruckPaymentCategory,
     type TruckTripStatus
 } from '@/lib/logistics'
-import { COMPANY_BANKS, COMMERCIAL_BANKS } from '@/lib/companyBanks'
+import { COMPANY_BANKS, COMMERCIAL_BANKS, type CompanyBankOption } from '@/lib/companyBanks'
 
 const TRUCK_TYPES = ['تريلة (شاحنة كبيرة)', 'دفار', 'قلاب', 'لوري', 'بوكس / دبل كابينة', 'أخرى']
+
+interface TruckExpenseDraft {
+    id: string
+    category: TruckPaymentCategory
+    amount: string
+    paymentMethod: 'CASH' | 'BANK'
+    accountName: string
+    bankName: string
+    bankRef: string
+    notes: string
+    paidAt: string
+}
+
+const EXPENSE_CATEGORY_ROTATION: TruckPaymentCategory[] = [
+    'FREIGHT',
+    'FUEL',
+    'WEIGHBRIDGE',
+    'ENTRY_PERMIT',
+    'UNLOADING',
+    'ALLOWANCE',
+    'TOLLS',
+    'OTHER'
+]
+
+function makeExpenseDraft(
+    category: TruckPaymentCategory = 'FREIGHT',
+    defaultAccount = COMPANY_BANKS[0].name
+): TruckExpenseDraft {
+    return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        category,
+        amount: '',
+        paymentMethod: 'CASH',
+        accountName: defaultAccount,
+        bankName: COMMERCIAL_BANKS[0],
+        bankRef: '',
+        notes: '',
+        paidAt: toLocalDateTimeInput()
+    }
+}
+
+function pickNextExpenseCategory(existing: TruckExpenseDraft[]): TruckPaymentCategory {
+    const used = new Set(existing.map(r => r.category))
+    for (const cat of EXPENSE_CATEGORY_ROTATION) {
+        if (!used.has(cat)) return cat
+    }
+    return 'OTHER'
+}
 
 interface TruckPayment {
     id: number
@@ -152,6 +200,7 @@ export default function LogisticsPage() {
     const [summary, setSummary] = useState<any>(null)
     const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([])
     const [purchasesList, setPurchasesList] = useState<PurchaseOption[]>([])
+    const [companyBanks, setCompanyBanks] = useState<CompanyBankOption[]>(COMPANY_BANKS)
     const [loading, setLoading] = useState(true)
 
     // Filters
@@ -181,33 +230,16 @@ export default function LogisticsPage() {
         unloadedAt: '',
         status: 'IN_TRANSIT' as TruckTripStatus,
         notes: '',
-        // Optional initial payment upon departure
-        initialPaymentAmount: '',
-        initialPaymentCategory: 'FREIGHT' as TruckPaymentCategory,
-        initialPaymentMethod: 'CASH' as 'CASH' | 'BANK',
-        initialPaymentAccountName: COMPANY_BANKS[0].name,
-        initialPaymentBankName: COMMERCIAL_BANKS[0],
-        initialPaymentBankRef: '',
-        initialPaymentPaidAt: toLocalDateTimeInput(),
-        initialPaymentNotes: '',
         recordAsExpense: true
     })
+    const [initialExpenseRows, setInitialExpenseRows] = useState<TruckExpenseDraft[]>([makeExpenseDraft('FREIGHT')])
 
-    // Driver Payment Modal
+    // Driver Payment Modal (supports adding multiple truck expenses in a single session)
     const [paymentTrip, setPaymentTrip] = useState<TruckTrip | null>(null)
     const [savingPayment, setSavingPayment] = useState(false)
-    const [payForm, setPayForm] = useState({
-        category: 'FREIGHT' as TruckPaymentCategory,
-        amount: '',
-        paymentMethod: 'CASH' as 'CASH' | 'BANK',
-        accountName: COMPANY_BANKS[0].name,
-        bankName: COMMERCIAL_BANKS[0],
-        bankRef: '',
-        recipientName: '',
-        paidAt: toLocalDateTimeInput(),
-        notes: '',
-        recordAsExpense: true
-    })
+    const [payRows, setPayRows] = useState<TruckExpenseDraft[]>([makeExpenseDraft('FREIGHT')])
+    const [payRecipientName, setPayRecipientName] = useState('')
+    const [payRecordAsExpense, setPayRecordAsExpense] = useState(true)
 
     // Statement & Print Modal
     const [statementTrip, setStatementTrip] = useState<TruckTrip | null>(null)
@@ -235,10 +267,11 @@ export default function LogisticsPage() {
         setLoading(true)
         try {
             const qs = buildQueryString()
-            const [res, brRes, purRes] = await Promise.all([
+            const [res, brRes, purRes, banksRes] = await Promise.all([
                 fetch(`/api/logistics${qs ? `?${qs}` : ''}`, { cache: 'no-store' }),
                 branches.length === 0 ? fetch('/api/branches', { cache: 'no-store' }) : Promise.resolve(null),
-                fetch('/api/purchases?allBranches=true', { cache: 'no-store' }).catch(() => null)
+                fetch('/api/purchases?allBranches=true', { cache: 'no-store' }).catch(() => null),
+                fetch('/api/banks', { cache: 'no-store' }).catch(() => null)
             ])
             const json = await res.json()
             if (res.ok && json.trips) {
@@ -256,6 +289,12 @@ export default function LogisticsPage() {
             if (purRes && purRes.ok) {
                 const purJson = await purRes.json()
                 if (Array.isArray(purJson)) setPurchasesList(purJson)
+            }
+            if (banksRes && banksRes.ok) {
+                const banksJson = await banksRes.json()
+                if (banksJson && Array.isArray(banksJson.companyBanks) && banksJson.companyBanks.length > 0) {
+                    setCompanyBanks(banksJson.companyBanks)
+                }
             }
         } catch (err) {
             console.error(err)
@@ -349,16 +388,9 @@ export default function LogisticsPage() {
             unloadedAt: '',
             status: 'IN_TRANSIT',
             notes: '',
-            initialPaymentAmount: '',
-            initialPaymentCategory: 'FREIGHT',
-            initialPaymentMethod: 'CASH',
-            initialPaymentAccountName: COMPANY_BANKS[0].name,
-            initialPaymentBankName: COMMERCIAL_BANKS[0],
-            initialPaymentBankRef: '',
-            initialPaymentPaidAt: toLocalDateTimeInput(),
-            initialPaymentNotes: '',
             recordAsExpense: true
         })
+        setInitialExpenseRows([makeExpenseDraft('FREIGHT', companyBanks[0]?.name || COMPANY_BANKS[0].name)])
         setShowTripModal(true)
         window.history.replaceState({}, '', '/logistics')
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,16 +442,9 @@ export default function LogisticsPage() {
             unloadedAt: '',
             status: 'IN_TRANSIT',
             notes: '',
-            initialPaymentAmount: '',
-            initialPaymentCategory: 'FREIGHT',
-            initialPaymentMethod: 'CASH',
-            initialPaymentAccountName: COMPANY_BANKS[0].name,
-            initialPaymentBankName: COMMERCIAL_BANKS[0],
-            initialPaymentBankRef: '',
-            initialPaymentPaidAt: toLocalDateTimeInput(),
-            initialPaymentNotes: '',
             recordAsExpense: true
         })
+        setInitialExpenseRows([makeExpenseDraft('FREIGHT', companyBanks[0]?.name || COMPANY_BANKS[0].name)])
         setShowTripModal(true)
     }
 
@@ -442,17 +467,23 @@ export default function LogisticsPage() {
             unloadedAt: trip.unloadedAt ? toLocalDateTimeInput(trip.unloadedAt) : '',
             status: trip.status,
             notes: trip.notes || '',
-            initialPaymentAmount: '',
-            initialPaymentCategory: 'FREIGHT',
-            initialPaymentMethod: 'CASH',
-            initialPaymentAccountName: COMPANY_BANKS[0].name,
-            initialPaymentBankName: COMMERCIAL_BANKS[0],
-            initialPaymentBankRef: '',
-            initialPaymentPaidAt: toLocalDateTimeInput(),
-            initialPaymentNotes: '',
             recordAsExpense: true
         })
+        setInitialExpenseRows([makeExpenseDraft('FREIGHT', companyBanks[0]?.name || COMPANY_BANKS[0].name)])
         setShowTripModal(true)
+    }
+
+    const addInitialExpenseRow = (cat?: TruckPaymentCategory) => {
+        const nextCat = cat || pickNextExpenseCategory(initialExpenseRows)
+        setInitialExpenseRows(prev => [...prev, makeExpenseDraft(nextCat, companyBanks[0]?.name || COMPANY_BANKS[0].name)])
+    }
+
+    const updateInitialExpenseRow = (id: string, patch: Partial<TruckExpenseDraft>) => {
+        setInitialExpenseRows(prev => prev.map(r => (r.id === id ? { ...r, ...patch } : r)))
+    }
+
+    const removeInitialExpenseRow = (id: string) => {
+        setInitialExpenseRows(prev => (prev.length <= 1 ? prev : prev.filter(r => r.id !== id)))
     }
 
     const handleSaveTrip = async (e: React.FormEvent) => {
@@ -481,15 +512,24 @@ export default function LogisticsPage() {
                 notes: tripForm.notes.trim() || null
             }
 
-            if (!editingTrip && parseFloat(tripForm.initialPaymentAmount || '0') > 0) {
-                payload.initialPaymentAmount = parseFloat(tripForm.initialPaymentAmount)
-                payload.initialPaymentCategory = tripForm.initialPaymentCategory
-                payload.initialPaymentMethod = tripForm.initialPaymentMethod
-                payload.initialPaymentBankName = `${tripForm.initialPaymentAccountName} — عبر ${tripForm.initialPaymentBankName}`
-                payload.initialPaymentBankRef = tripForm.initialPaymentBankRef
-                payload.initialPaymentPaidAt = tripForm.initialPaymentPaidAt || undefined
-                payload.initialPaymentNotes = tripForm.initialPaymentNotes
-                payload.recordAsExpense = tripForm.recordAsExpense
+            if (!editingTrip) {
+                const validInit = initialExpenseRows
+                    .filter(r => (parseFloat(r.amount) || 0) > 0)
+                    .map(r => ({
+                        category: r.category,
+                        amount: parseFloat(r.amount),
+                        paymentMethod: r.paymentMethod,
+                        accountName: r.paymentMethod === 'BANK' ? r.accountName : null,
+                        transferBank: r.paymentMethod === 'BANK' ? r.bankName : null,
+                        bankName: r.paymentMethod === 'BANK' ? `${r.accountName} — عبر ${r.bankName}` : null,
+                        bankRef: r.paymentMethod === 'BANK' ? r.bankRef.trim() || null : null,
+                        paidAt: r.paidAt || undefined,
+                        notes: r.notes.trim() || 'دفعة عند التحرك من المصنع',
+                        recordAsExpense: tripForm.recordAsExpense
+                    }))
+                if (validInit.length > 0) {
+                    payload.initialPayments = validInit
+                }
             }
 
             const url = editingTrip ? `/api/logistics/${editingTrip.id}` : '/api/logistics'
@@ -554,25 +594,44 @@ export default function LogisticsPage() {
 
     const openPaymentModal = (trip: TruckTrip, defaultCat: TruckPaymentCategory = 'FREIGHT') => {
         setPaymentTrip(trip)
-        setPayForm({
-            category: defaultCat,
-            amount: '',
-            paymentMethod: 'CASH',
-            accountName: COMPANY_BANKS[0].name,
-            bankName: COMMERCIAL_BANKS[0],
-            bankRef: '',
-            recipientName: trip.driverName,
-            paidAt: toLocalDateTimeInput(),
-            notes: '',
-            recordAsExpense: true
-        })
+        setPayRecipientName(trip.driverName)
+        setPayRecordAsExpense(true)
+        setPayRows([makeExpenseDraft(defaultCat, companyBanks[0]?.name || COMPANY_BANKS[0].name)])
+    }
+
+    const addPayRow = (cat?: TruckPaymentCategory) => {
+        const nextCat = cat || pickNextExpenseCategory(payRows)
+        setPayRows(prev => [...prev, makeExpenseDraft(nextCat, companyBanks[0]?.name || COMPANY_BANKS[0].name)])
+    }
+
+    const updatePayRow = (id: string, patch: Partial<TruckExpenseDraft>) => {
+        setPayRows(prev => prev.map(r => (r.id === id ? { ...r, ...patch } : r)))
+    }
+
+    const removePayRow = (id: string) => {
+        setPayRows(prev => (prev.length <= 1 ? prev : prev.filter(r => r.id !== id)))
     }
 
     const handleSavePayment = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!paymentTrip) return
-        const amt = parseFloat(payForm.amount)
-        if (isNaN(amt) || amt <= 0) return alert('يرجى إدخال مبلغ صحيح')
+        const validRows = payRows
+            .filter(r => (parseFloat(r.amount) || 0) > 0)
+            .map(r => ({
+                category: r.category,
+                amount: parseFloat(r.amount),
+                paymentMethod: r.paymentMethod,
+                accountName: r.paymentMethod === 'BANK' ? r.accountName : null,
+                transferBank: r.paymentMethod === 'BANK' ? r.bankName : null,
+                bankName: r.paymentMethod === 'BANK' ? `${r.accountName} — عبر ${r.bankName}` : null,
+                bankRef: r.paymentMethod === 'BANK' ? r.bankRef.trim() || null : null,
+                recipientName: payRecipientName.trim() || paymentTrip.driverName,
+                paidAt: r.paidAt || undefined,
+                notes: r.notes.trim() || null,
+                recordAsExpense: payRecordAsExpense
+            }))
+
+        if (validRows.length === 0) return alert('يرجى إدخال مبلغ صحيح أكبر من صفر لبند واحد على الأقل')
 
         setSavingPayment(true)
         try {
@@ -580,15 +639,9 @@ export default function LogisticsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    category: payForm.category,
-                    amount: amt,
-                    paymentMethod: payForm.paymentMethod,
-                    bankName: payForm.paymentMethod === 'BANK' ? `${payForm.accountName} — عبر ${payForm.bankName}` : null,
-                    bankRef: payForm.paymentMethod === 'BANK' ? payForm.bankRef.trim() : null,
-                    recipientName: payForm.recipientName.trim() || paymentTrip.driverName,
-                    paidAt: payForm.paidAt || undefined,
-                    notes: payForm.notes.trim() || null,
-                    recordAsExpense: payForm.recordAsExpense
+                    payments: validRows,
+                    recipientName: payRecipientName.trim() || paymentTrip.driverName,
+                    recordAsExpense: payRecordAsExpense
                 })
             })
             const data = await res.json()
@@ -597,7 +650,7 @@ export default function LogisticsPage() {
                 if (statementTrip?.id === data.id) setStatementTrip(data)
                 await loadData()
             } else {
-                alert(data.error || 'فشل تسجيل الدفعة')
+                alert(data.error || 'فشل تسجيل المصروفات')
             }
         } catch {
             alert('تعذر الاتصال بالخادم')
@@ -1170,107 +1223,177 @@ export default function LogisticsPage() {
                                 </div>
                             </div>
 
-                            {/* Optional Initial Payment to Driver on Departure (Creation only) */}
-                            {!editingTrip && (
-                                <div className="bg-emerald-50/70 border border-emerald-300 p-3.5 rounded-xl space-y-2.5">
-                                    <div className="font-black text-emerald-950 flex items-center justify-between">
-                                        <span>دفعة أولى استلمها السائق عند التحرك (اختياري):</span>
-                                        <span className="text-[10px] font-bold text-emerald-700">يمكنك إضافة المزيد من الدفعات لاحقاً</span>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البند</label>
-                                            <select
-                                                value={tripForm.initialPaymentCategory}
-                                                onChange={e => setTripForm(p => ({ ...p, initialPaymentCategory: e.target.value as TruckPaymentCategory }))}
-                                                className="w-full h-9 px-2 bg-white border border-emerald-300 rounded-lg font-bold outline-none"
+                            {/* Optional Initial Multi-Expense Payments on Departure (Creation only) */}
+                            {!editingTrip && (() => {
+                                const initValid = initialExpenseRows.filter(r => (parseFloat(r.amount) || 0) > 0)
+                                const initTotalSDG = Math.round(initValid.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0))
+                                const initAllowanceSDG = Math.round(initValid.filter(r => r.category === 'ALLOWANCE').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0))
+                                const initDeductedSDG = initTotalSDG - initAllowanceSDG
+                                const agreedNum = Math.round(parseFloat(tripForm.agreedFreightCost || '0') || 0)
+                                const projectedRem = agreedNum > 0 ? Math.max(0, agreedNum - initDeductedSDG) : 0
+
+                                return (
+                                    <div className="bg-emerald-50/70 border border-emerald-300 p-3.5 rounded-xl space-y-2.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <span className="font-black text-emerald-950 block">
+                                                    دفعات ومصروفات السائق عند التحرك ({initialExpenseRows.length}) — اختياري
+                                                </span>
+                                                <span className="text-[10px] font-bold text-emerald-800">
+                                                    يمكنك تسجيل أكثر من بند معاً (نولون + وقود + ميزان + إذن دخول + نثرية...) في نفس الجلسة
+                                                </span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => addInitialExpenseRow()}
+                                                className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow-2xs"
                                             >
-                                                {TRUCK_PAYMENT_CATEGORIES.map(c => (
-                                                    <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
-                                                ))}
-                                            </select>
+                                                <Plus size={13} />
+                                                <span>إضافة منصرف آخر</span>
+                                            </button>
                                         </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">المبلغ (ج.س)</label>
+
+                                        <div className="space-y-2">
+                                            {initialExpenseRows.map((row, idx) => (
+                                                <div key={row.id} className="bg-white border border-emerald-200 rounded-xl p-2.5 space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
+                                                            بند #{idx + 1}
+                                                        </span>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${row.category === 'ALLOWANCE' ? 'bg-amber-100 text-amber-900' : 'bg-blue-50 text-blue-800'}`}>
+                                                                {row.category === 'ALLOWANCE' ? 'خارج النولون (نثريات)' : 'يُخصم من النولون'}
+                                                            </span>
+                                                            {initialExpenseRows.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeInitialExpenseRow(row.id)}
+                                                                    className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                                                                    title="حذف البند"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                                        <div className="sm:col-span-4">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">البند</label>
+                                                            <select
+                                                                value={row.category}
+                                                                onChange={e => updateInitialExpenseRow(row.id, { category: e.target.value as TruckPaymentCategory })}
+                                                                className="w-full h-9 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-lg font-bold outline-none"
+                                                            >
+                                                                {TRUCK_PAYMENT_CATEGORIES.map(c => (
+                                                                    <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div className="sm:col-span-3">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">المبلغ (ج.س)</label>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={row.amount}
+                                                                onChange={e => updateInitialExpenseRow(row.id, { amount: e.target.value })}
+                                                                placeholder="0"
+                                                                className="w-full h-9 px-2.5 bg-white border border-emerald-300 rounded-lg font-mono font-black text-emerald-800 outline-none"
+                                                            />
+                                                        </div>
+                                                        <div className="sm:col-span-2">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">الوسيلة</label>
+                                                            <select
+                                                                value={row.paymentMethod}
+                                                                onChange={e => updateInitialExpenseRow(row.id, { paymentMethod: e.target.value as 'CASH' | 'BANK' })}
+                                                                className="w-full h-9 px-1.5 bg-slate-50 focus:bg-white border border-slate-300 rounded-lg font-bold outline-none"
+                                                            >
+                                                                <option value="CASH">كاش</option>
+                                                                <option value="BANK">بنكك</option>
+                                                            </select>
+                                                        </div>
+                                                        <div className="sm:col-span-3">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">ملاحظة (اختياري)</label>
+                                                            <input
+                                                                type="text"
+                                                                value={row.notes}
+                                                                onChange={e => updateInitialExpenseRow(row.id, { notes: e.target.value })}
+                                                                placeholder="بيان مختصر..."
+                                                                className="w-full h-9 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-lg font-bold outline-none"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {row.paymentMethod === 'BANK' && (
+                                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2 rounded-lg">
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
+                                                                <select
+                                                                    value={row.accountName}
+                                                                    onChange={e => updateInitialExpenseRow(row.id, { accountName: e.target.value })}
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
+                                                                >
+                                                                    {companyBanks.map(b => (
+                                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">عبر البنك / التطبيق</label>
+                                                                <select
+                                                                    value={row.bankName}
+                                                                    onChange={e => updateInitialExpenseRow(row.id, { bankName: e.target.value })}
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
+                                                                >
+                                                                    {COMMERCIAL_BANKS.map(b => (
+                                                                        <option key={b} value={b}>{b}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">رقم الإشعار</label>
+                                                                <input
+                                                                    type="text"
+                                                                    value={row.bankRef}
+                                                                    onChange={e => updateInitialExpenseRow(row.id, { bankRef: e.target.value })}
+                                                                    placeholder="04821"
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-200 rounded-lg font-mono font-black outline-none"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {initTotalSDG > 0 && (
+                                            <div className="bg-white border border-emerald-300 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-black">
+                                                <span className="text-slate-800">
+                                                    إجمالي الصرف ({initValid.length} {initValid.length > 1 ? 'بنود' : 'بند'}): <span className="font-mono text-emerald-700">{initTotalSDG.toLocaleString()} ج.س</span>
+                                                </span>
+                                                <span className="text-blue-900">
+                                                    مخصوم من النولون: <span className="font-mono">{initDeductedSDG.toLocaleString()}</span>
+                                                </span>
+                                                {agreedNum > 0 && (
+                                                    <span className="text-rose-700">
+                                                        المتبقي للسائق: <span className="font-mono">{projectedRem.toLocaleString()} ج.س</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-900 cursor-pointer">
                                             <input
-                                                type="number"
-                                                min="0"
-                                                value={tripForm.initialPaymentAmount}
-                                                onChange={e => setTripForm(p => ({ ...p, initialPaymentAmount: e.target.value }))}
-                                                placeholder="0"
-                                                className="w-full h-9 px-2.5 bg-white border border-emerald-300 rounded-lg font-mono font-black outline-none"
+                                                type="checkbox"
+                                                checked={tripForm.recordAsExpense}
+                                                onChange={e => setTripForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
+                                                className="rounded text-emerald-600"
                                             />
-                                        </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">الوسيلة</label>
-                                            <select
-                                                value={tripForm.initialPaymentMethod}
-                                                onChange={e => setTripForm(p => ({ ...p, initialPaymentMethod: e.target.value as 'CASH' | 'BANK' }))}
-                                                className="w-full h-9 px-2 bg-white border border-emerald-300 rounded-lg font-bold outline-none"
-                                            >
-                                                <option value="CASH">كاش (خزينة)</option>
-                                                <option value="BANK">تحويل بنكي (بنكك)</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">تاريخ ووقت صرف الدفعة (للمنصرفات)</label>
-                                            <input
-                                                type="datetime-local"
-                                                value={tripForm.initialPaymentPaidAt}
-                                                onChange={e => setTripForm(p => ({ ...p, initialPaymentPaidAt: e.target.value }))}
-                                                className="w-full h-9 px-2 bg-white border border-emerald-300 rounded-lg font-mono font-bold outline-none"
-                                            />
-                                        </div>
+                                            <span>قيد جميع البنود تلقائياً في منصرفات الفرع ودفتر الأستاذ (عتالة وترحيل / النثريات)</span>
+                                        </label>
                                     </div>
-                                    {tripForm.initialPaymentMethod === 'BANK' && (
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
-                                            <div>
-                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
-                                                <select
-                                                    value={tripForm.initialPaymentAccountName}
-                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentAccountName: e.target.value }))}
-                                                    className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
-                                                >
-                                                    {COMPANY_BANKS.map(b => (
-                                                        <option key={b.key} value={b.name}>{b.name}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">عبر البنك / التطبيق</label>
-                                                <select
-                                                    value={tripForm.initialPaymentBankName}
-                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentBankName: e.target.value }))}
-                                                    className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
-                                                >
-                                                    {COMMERCIAL_BANKS.map(b => (
-                                                        <option key={b} value={b}>{b}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">رقم إشعار بنكك / المرجع</label>
-                                                <input
-                                                    type="text"
-                                                    value={tripForm.initialPaymentBankRef}
-                                                    onChange={e => setTripForm(p => ({ ...p, initialPaymentBankRef: e.target.value }))}
-                                                    placeholder="مثال: 04821"
-                                                    className="w-full h-9 px-2.5 bg-white border border-blue-200 rounded-lg font-mono font-black outline-none"
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-                                    <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-900 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={tripForm.recordAsExpense}
-                                            onChange={e => setTripForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
-                                            className="rounded text-emerald-600"
-                                        />
-                                        <span>قيد المبلغ تلقائياً في منصرفات الفرع (بند: {tripForm.initialPaymentCategory === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'})</span>
-                                    </label>
-                                </div>
-                            )}
+                                )
+                            })()}
 
                             <div>
                                 <label className="font-bold text-slate-600 block mb-1">ملاحظات إضافية:</label>
@@ -1300,214 +1423,310 @@ export default function LogisticsPage() {
                 </div>
             )}
 
-            {/* 2. DRIVER PAYMENT MODAL (Freight / Weighbridge / Fuel / Tolls / Unloading / Entry Permit / Allowance / Other) */}
-            {paymentTrip && (
-                <div
-                    className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[70] flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
-                    onClick={() => { if (!savingPayment) setPaymentTrip(null) }}
-                >
+            {/* 2. DRIVER MULTI-EXPENSE PAYMENT MODAL (Batch 1..N expenses in ONE session!) */}
+            {paymentTrip && (() => {
+                const validPayRows = payRows.filter(r => (parseFloat(r.amount) || 0) > 0)
+                const totalSessionSDG = Math.round(validPayRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0))
+                const sessionAllowanceSDG = Math.round(
+                    validPayRows.filter(r => r.category === 'ALLOWANCE').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0)
+                )
+                const sessionDeductedSDG = totalSessionSDG - sessionAllowanceSDG
+                const remainingAfterSessionSDG = Math.max(0, paymentTrip.financials.remainingFreightSDG - sessionDeductedSDG)
+
+                return (
                     <div
-                        className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200"
-                        onClick={e => e.stopPropagation()}
+                        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[70] flex items-center justify-center p-2 sm:p-4 print:hidden animate-fade-in"
+                        onClick={() => { if (!savingPayment) setPaymentTrip(null) }}
                     >
-                        <div className="bg-emerald-900 text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-emerald-400">
-                            <div>
-                                <h3 className="font-black text-sm sm:text-base">
-                                    صرف دفعة / مصروف للسائق — رحلة #{paymentTrip.tripNumber} ({paymentTrip.plateNumber})
-                                </h3>
-                                <p className="text-[11px] text-emerald-200 font-bold">
-                                    السائق: {paymentTrip.driverName} • متبقي الترحيل: {paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س
-                                </p>
-                            </div>
-                            <button onClick={() => setPaymentTrip(null)} className="text-emerald-200 hover:text-white p-1">
-                                <X size={18} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSavePayment} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
-                            {/* Category Picker Grid */}
-                            <div>
-                                <label className="font-black text-slate-800 block mb-2">نوع المبلغ المستلم من قِبل السائق *:</label>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                    {TRUCK_PAYMENT_CATEGORIES.map(cat => (
-                                        <button
-                                            key={cat.key}
-                                            type="button"
-                                            onClick={() => setPayForm(p => ({ ...p, category: cat.key }))}
-                                            className={`p-2 rounded-xl border text-center transition-all ${
-                                                payForm.category === cat.key
-                                                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                                            }`}
-                                        >
-                                            <div className="text-base">{cat.emoji}</div>
-                                            <div className="font-black text-[11px] mt-0.5">{cat.shortLabel}</div>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Amount + Quick Fill Remaining Freight */}
-                            <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="font-black text-slate-800">المبلغ بالجنيه السوداني (ج.س) *:</label>
-                                    {payForm.category !== 'ALLOWANCE' && paymentTrip.financials.remainingFreightSDG > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setPayForm(p => ({ ...p, amount: String(paymentTrip.financials.remainingFreightSDG) }))}
-                                            className="text-[11px] font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-lg"
-                                        >
-                                            ملء المتبقي للسائق ({paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س)
-                                        </button>
-                                    )}
-                                </div>
-                                {payForm.category === 'ALLOWANCE' ? (
-                                    <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 mb-1.5">
-                                        ℹ️ النثرية تُحسب كمصروف إضافي خارج التكلفة المتفق عليها ولا تُخصم من متبقي السائق، وتُقيّد في المنصرفات تحت بند «النثريات».
+                        <div
+                            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            <div className="bg-emerald-900 text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-emerald-400 shrink-0">
+                                <div>
+                                    <h3 className="font-black text-sm sm:text-base">
+                                        صرف دفعات ومصروفات للسائق — رحلة #{paymentTrip.tripNumber} ({paymentTrip.plateNumber})
+                                    </h3>
+                                    <p className="text-[11px] text-emerald-200 font-bold">
+                                        السائق: {paymentTrip.driverName} • النولون: {paymentTrip.financials.agreedFreightSDG.toLocaleString()} • المتبقي الحالي: {paymentTrip.financials.remainingFreightSDG.toLocaleString()} ج.س
                                     </p>
-                                ) : (
-                                    <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 mb-1.5">
-                                        ℹ️ هذا البند يدخل ضمن التكلفة المتفق عليها ويُخصم تلقائياً من المتبقي للسائق.
-                                    </p>
-                                )}
-                                <input
-                                    type="number"
-                                    min="1"
-                                    required
-                                    autoFocus
-                                    value={payForm.amount}
-                                    onChange={e => setPayForm(p => ({ ...p, amount: e.target.value }))}
-                                    placeholder="أدخل المبلغ..."
-                                    className="w-full h-12 px-4 border-2 border-emerald-300 focus:border-emerald-600 rounded-xl font-mono font-black text-xl outline-none"
-                                />
+                                </div>
+                                <button onClick={() => setPaymentTrip(null)} className="text-emerald-200 hover:text-white p-1">
+                                    <X size={18} />
+                                </button>
                             </div>
 
-                            {/* Cash vs Bank */}
-                            <div className="space-y-2">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setPayForm(p => ({ ...p, paymentMethod: 'CASH' }))}
-                                        className={`h-10 rounded-xl font-black border flex items-center justify-center gap-1.5 ${
-                                            payForm.paymentMethod === 'CASH'
-                                                ? 'bg-emerald-600 text-white border-emerald-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        <Banknote size={16} />
-                                        <span>نقداً (كاش)</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPayForm(p => ({ ...p, paymentMethod: 'BANK' }))}
-                                        className={`h-10 rounded-xl font-black border flex items-center justify-center gap-1.5 ${
-                                            payForm.paymentMethod === 'BANK'
-                                                ? 'bg-blue-600 text-white border-blue-700'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                                        }`}
-                                    >
-                                        <Building2 size={16} />
-                                        <span>تحويل بنكي (بنكك)</span>
-                                    </button>
-                                </div>
+                            <form onSubmit={handleSavePayment} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+                                <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3">
+                                    {/* Quick-add bar for multiple expenses in one session */}
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="text-[11px] font-black text-slate-700 ml-1">إضافة سريعة:</span>
+                                            {([
+                                                { key: 'FREIGHT', label: '+ نولون' },
+                                                { key: 'FUEL', label: '+ وقود' },
+                                                { key: 'WEIGHBRIDGE', label: '+ ميزان' },
+                                                { key: 'ENTRY_PERMIT', label: '+ إذن دخول' },
+                                                { key: 'UNLOADING', label: '+ عتالة' },
+                                                { key: 'ALLOWANCE', label: '+ نثرية' }
+                                            ] as Array<{ key: TruckPaymentCategory; label: string }>).map(chip => (
+                                                <button
+                                                    key={chip.key}
+                                                    type="button"
+                                                    onClick={() => addPayRow(chip.key)}
+                                                    className="px-2 py-1 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-slate-800 border border-slate-300 text-[10.5px] font-extrabold transition-colors"
+                                                >
+                                                    {chip.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => addPayRow()}
+                                            className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                                        >
+                                            <Plus size={13} />
+                                            <span>إضافة منصرف آخر</span>
+                                        </button>
+                                    </div>
 
-                                {payForm.paymentMethod === 'BANK' && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
-                                        <div>
-                                            <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
-                                            <select
-                                                value={payForm.accountName}
-                                                onChange={e => setPayForm(p => ({ ...p, accountName: e.target.value }))}
-                                                className="w-full h-9 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
-                                            >
-                                                {COMPANY_BANKS.map(b => (
-                                                    <option key={b.key} value={b.name}>{b.name}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">عبر البنك / التطبيق</label>
-                                            <select
-                                                value={payForm.bankName}
-                                                onChange={e => setPayForm(p => ({ ...p, bankName: e.target.value }))}
-                                                className="w-full h-9 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
-                                            >
-                                                {COMMERCIAL_BANKS.map(b => (
-                                                    <option key={b} value={b}>{b}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">رقم الإشعار</label>
+                                    {/* Multi-Expense Rows */}
+                                    <div className="space-y-2.5">
+                                        {payRows.map((row, idx) => {
+                                            const otherDeducted = Math.round(
+                                                payRows
+                                                    .filter(r => r.id !== row.id && r.category !== 'ALLOWANCE')
+                                                    .reduce((s, r) => s + (parseFloat(r.amount) || 0), 0)
+                                            )
+                                            const remForThisRow = Math.max(0, paymentTrip.financials.remainingFreightSDG - otherDeducted)
+
+                                            return (
+                                                <div
+                                                    key={row.id}
+                                                    className="bg-emerald-50/40 border border-emerald-200 rounded-xl p-3 space-y-2"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="px-2 py-0.5 rounded-md bg-emerald-800 text-white font-mono text-[10.5px] font-bold">
+                                                                منصرف #{idx + 1}
+                                                            </span>
+                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${row.category === 'ALLOWANCE' ? 'bg-amber-100 text-amber-900 border border-amber-200' : 'bg-blue-50 text-blue-900 border border-blue-200'}`}>
+                                                                {row.category === 'ALLOWANCE' ? 'خارج النولون (بند النثريات)' : 'يُخصم من متبقي السائق'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5">
+                                                            {row.category !== 'ALLOWANCE' && remForThisRow > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => updatePayRow(row.id, { amount: String(remForThisRow) })}
+                                                                    className="text-[10.5px] font-black text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-md"
+                                                                >
+                                                                    تصفية المتبقي ({remForThisRow.toLocaleString()})
+                                                                </button>
+                                                            )}
+                                                            {payRows.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removePayRow(row.id)}
+                                                                    className="p-1 text-rose-600 hover:bg-rose-100 rounded-md"
+                                                                    title="حذف هذا البند"
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                                        <div className="sm:col-span-4">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">نوع المصروف *</label>
+                                                            <select
+                                                                value={row.category}
+                                                                onChange={e => updatePayRow(row.id, { category: e.target.value as TruckPaymentCategory })}
+                                                                className="w-full h-9 px-2 bg-white border border-slate-300 rounded-lg font-bold outline-none focus:border-emerald-600"
+                                                            >
+                                                                {TRUCK_PAYMENT_CATEGORIES.map(c => (
+                                                                    <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div className="sm:col-span-4">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">المبلغ (ج.س) *</label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                required
+                                                                autoFocus={idx === 0}
+                                                                value={row.amount}
+                                                                onChange={e => updatePayRow(row.id, { amount: e.target.value })}
+                                                                placeholder="0"
+                                                                className="w-full h-9 px-3 bg-white border-2 border-emerald-300 focus:border-emerald-600 rounded-lg font-mono font-black text-sm text-emerald-800 outline-none"
+                                                            />
+                                                        </div>
+                                                        <div className="sm:col-span-4">
+                                                            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">وسيلة الصرف</label>
+                                                            <div className="grid grid-cols-2 gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => updatePayRow(row.id, { paymentMethod: 'CASH' })}
+                                                                    className={`h-9 rounded-lg font-black border flex items-center justify-center gap-1 ${
+                                                                        row.paymentMethod === 'CASH'
+                                                                            ? 'bg-emerald-600 text-white border-emerald-700'
+                                                                            : 'bg-white text-slate-700 border-slate-300'
+                                                                    }`}
+                                                                >
+                                                                    <Banknote size={13} />
+                                                                    <span>كاش</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => updatePayRow(row.id, { paymentMethod: 'BANK' })}
+                                                                    className={`h-9 rounded-lg font-black border flex items-center justify-center gap-1 ${
+                                                                        row.paymentMethod === 'BANK'
+                                                                            ? 'bg-blue-600 text-white border-blue-700'
+                                                                            : 'bg-white text-slate-700 border-slate-300'
+                                                                    }`}
+                                                                >
+                                                                    <Building2 size={13} />
+                                                                    <span>بنك</span>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {row.paymentMethod === 'BANK' && (
+                                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-50 border border-blue-200 p-2 rounded-lg">
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-blue-900 block mb-0.5">خصماً من حسابنا</label>
+                                                                <select
+                                                                    value={row.accountName}
+                                                                    onChange={e => updatePayRow(row.id, { accountName: e.target.value })}
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-300 rounded-lg font-extrabold text-blue-950 outline-none"
+                                                                >
+                                                                    {companyBanks.map(b => (
+                                                                        <option key={b.key} value={b.name}>{b.name}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">عبر البنك / التطبيق</label>
+                                                                <select
+                                                                    value={row.bankName}
+                                                                    onChange={e => updatePayRow(row.id, { bankName: e.target.value })}
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-200 rounded-lg font-bold outline-none"
+                                                                >
+                                                                    {COMMERCIAL_BANKS.map(b => (
+                                                                        <option key={b} value={b}>{b}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">رقم الإشعار</label>
+                                                                <input
+                                                                    type="text"
+                                                                    value={row.bankRef}
+                                                                    onChange={e => updatePayRow(row.id, { bankRef: e.target.value })}
+                                                                    placeholder="آخر 5 أرقام"
+                                                                    className="w-full h-8 px-2 bg-white border border-blue-200 rounded-lg font-mono font-black outline-none"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                                        <div className="sm:col-span-7">
+                                                            <input
+                                                                type="text"
+                                                                value={row.notes}
+                                                                onChange={e => updatePayRow(row.id, { notes: e.target.value })}
+                                                                placeholder="ملاحظة / بيان مختصر لهذا البند (اختياري)..."
+                                                                className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg font-bold outline-none focus:border-emerald-500"
+                                                            />
+                                                        </div>
+                                                        <div className="sm:col-span-5">
+                                                            <input
+                                                                type="datetime-local"
+                                                                value={row.paidAt}
+                                                                onChange={e => updatePayRow(row.id, { paidAt: e.target.value })}
+                                                                className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg font-mono font-bold outline-none"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+
+                                    {/* Shared Recipient + Live Summary + Auto-Expense Checkbox */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end pt-1">
+                                        <div className="sm:col-span-5">
+                                            <label className="font-bold text-slate-700 block mb-1">اسم المستلم (السائق / المساعد)</label>
                                             <input
                                                 type="text"
-                                                value={payForm.bankRef}
-                                                onChange={e => setPayForm(p => ({ ...p, bankRef: e.target.value }))}
-                                                placeholder="آخر 5 أرقام"
-                                                className="w-full h-9 px-2.5 bg-white border border-blue-200 rounded-lg font-mono font-black outline-none"
+                                                value={payRecipientName}
+                                                onChange={e => setPayRecipientName(e.target.value)}
+                                                className="w-full h-9 px-3 bg-slate-50 border border-slate-300 rounded-lg font-bold outline-none"
                                             />
                                         </div>
+                                        <div className="sm:col-span-7">
+                                            <label className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 h-9 rounded-lg font-bold text-amber-950 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={payRecordAsExpense}
+                                                    onChange={e => setPayRecordAsExpense(e.target.checked)}
+                                                />
+                                                <span className="truncate">قيد جميع البنود تلقائياً في المنصرفات ودفتر الأستاذ</span>
+                                            </label>
+                                        </div>
                                     </div>
-                                )}
-                            </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">اسم المستلم (السائق / المساعد)</label>
-                                    <input
-                                        type="text"
-                                        value={payForm.recipientName}
-                                        onChange={e => setPayForm(p => ({ ...p, recipientName: e.target.value }))}
-                                        className="w-full h-9 px-3 bg-slate-50 border border-slate-300 rounded-lg font-bold outline-none"
-                                    />
+                                    {/* Live Running Totals Bar */}
+                                    <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <span className="text-[10.5px] font-bold text-emerald-900 block">
+                                                إجمالي الجلسة ({validPayRows.length} {validPayRows.length > 1 ? 'بنود' : 'بند'})
+                                            </span>
+                                            <span className="text-base font-black font-mono text-slate-900">
+                                                {totalSessionSDG.toLocaleString()} <span className="text-[11px] font-sans font-bold text-slate-600">ج.س</span>
+                                            </span>
+                                        </div>
+                                        <div className="text-center">
+                                            <span className="text-[10.5px] font-bold text-blue-900 block">مخصوم من النولون</span>
+                                            <span className="text-sm font-black font-mono text-blue-800">{sessionDeductedSDG.toLocaleString()} ج.س</span>
+                                            {sessionAllowanceSDG > 0 && (
+                                                <span className="block text-[10px] font-bold text-amber-800">+ نثرية: {sessionAllowanceSDG.toLocaleString()}</span>
+                                            )}
+                                        </div>
+                                        <div className="text-left">
+                                            <span className="text-[10.5px] font-bold text-slate-600 block">المتبقي للسائق بعد الحفظ</span>
+                                            <span className={`text-base font-black font-mono ${remainingAfterSessionSDG === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                                {remainingAfterSessionSDG === 0 ? '0 (خالص)' : `${remainingAfterSessionSDG.toLocaleString()} ج.س`}
+                                            </span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">تاريخ ووقت الصرف</label>
-                                    <input
-                                        type="datetime-local"
-                                        value={payForm.paidAt}
-                                        onChange={e => setPayForm(p => ({ ...p, paidAt: e.target.value }))}
-                                        className="w-full h-9 px-2.5 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold outline-none"
-                                    />
+
+                                <div className="shrink-0 px-5 py-3 border-t border-slate-200 bg-slate-50/80 flex justify-end gap-2">
+                                    <Button type="button" variant="outline" onClick={() => setPaymentTrip(null)} className="px-4 h-9 font-bold">
+                                        إلغاء
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={savingPayment || validPayRows.length === 0}
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 h-9 font-black"
+                                    >
+                                        {savingPayment
+                                            ? 'جاري التسجيل...'
+                                            : validPayRows.length > 1
+                                            ? `اعتماد صرف (${validPayRows.length} بنود) — ${totalSessionSDG.toLocaleString()} ج.س`
+                                            : 'اعتماد صرف الدفعة للسائق'}
+                                    </Button>
                                 </div>
-                            </div>
-
-                            <div>
-                                <label className="font-bold text-slate-700 block mb-1">ملاحظة / بيان الصرف</label>
-                                <input
-                                    type="text"
-                                    value={payForm.notes}
-                                    onChange={e => setPayForm(p => ({ ...p, notes: e.target.value }))}
-                                    placeholder="مثال: دفعة أولى ترحيل، تذكرة ميزان عطبرة، تعبئة جازولين..."
-                                    className="w-full h-9 px-3 bg-slate-50 border border-slate-300 rounded-lg font-bold outline-none"
-                                />
-                            </div>
-
-                            <label className="flex items-center gap-2 bg-amber-50 border border-amber-200 p-2.5 rounded-xl font-bold text-amber-950 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={payForm.recordAsExpense}
-                                    onChange={e => setPayForm(p => ({ ...p, recordAsExpense: e.target.checked }))}
-                                />
-                                <span>تسجيل هذه الدفعة تلقائياً في مصروفات الفرع والخزنة (بند: {payForm.category === 'ALLOWANCE' ? 'النثريات' : 'عتالة وترحيل'})</span>
-                            </label>
-
-                            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
-                                <Button type="button" variant="outline" onClick={() => setPaymentTrip(null)} className="px-4 h-10 font-bold">
-                                    إلغاء
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    disabled={savingPayment}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 h-10 font-black"
-                                >
-                                    {savingPayment ? 'جاري التسجيل...' : 'اعتماد صرف الدفعة للسائق'}
-                                </Button>
-                            </div>
-                        </form>
+                            </form>
+                        </div>
                     </div>
-                </div>
-            )}
+                )
+            })()}
 
             {/* 3. TRIP STATEMENT & PRINTABLE A4 VOUCHER MODAL */}
             {statementTrip && (

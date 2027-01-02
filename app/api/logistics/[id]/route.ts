@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials, normalizeTripStatus } from '@/lib/logistics'
+import { reverseJournalEntry } from '@/lib/accounting'
 
 function parseDateTimeInput(val?: string | null): Date | null {
     if (!val || !String(val).trim()) return null
@@ -216,6 +217,26 @@ export async function DELETE(
         const linkedExpenseIds = existing.payments
             .map(p => p.expenseId)
             .filter((eid): eid is number => typeof eid === 'number' && eid > 0)
+
+        if (linkedExpenseIds.length > 0) {
+            const origEntries = await prisma.journalEntry.findMany({
+                where: {
+                    tenantId: auth!.tenantId,
+                    sourceType: 'EXPENSE',
+                    sourceId: { in: linkedExpenseIds },
+                    status: 'POSTED'
+                },
+                select: { id: true }
+            })
+            for (const entry of origEntries) {
+                await reverseJournalEntry(
+                    auth!.tenantId,
+                    entry.id,
+                    auth,
+                    `عكس قيد مصروف عربة محذوفة (#${existing.tripNumber})`
+                )
+            }
+        }
 
         await prisma.$transaction(async tx => {
             if (linkedExpenseIds.length > 0) {
