@@ -43,29 +43,29 @@ const STARTER_PRODUCTS_BY_INDUSTRY: Record<
     }>
 > = {
     STEEL_FACTORY: [
-        { sku: 'STL-12', name: 'سيخ تسليح 12 مم — 12 متر', type: 'حديد تسليح', weightPerUnit: 0.01066, unitCostUSD: 8.2, sellingPriceUSD: 10.5, quantity: 250, minStock: 50 },
-        { sku: 'PIP-44', name: 'ماسورة مربعة 4×4 سم — سماكة 1.5 مم', type: 'مواسير', weightPerUnit: 0.011, unitCostUSD: 9.5, sellingPriceUSD: 12.2, quantity: 180, minStock: 40 },
-        { sku: 'ZNC-35', name: 'لوح زنك أمريكي 0.35 مم — 6 متر', type: 'صاج وألواح', weightPerUnit: 0.0085, unitCostUSD: 11.0, sellingPriceUSD: 14.0, quantity: 140, minStock: 30 }
+        { sku: 'STL-12', name: 'سيخ تسليح 12 مم — 12 متر', type: 'حديد تسليح', weightPerUnit: 10.66, unitCostUSD: 8.2, sellingPriceUSD: 9.43, quantity: 250, minStock: 50 },
+        { sku: 'PIP-44', name: 'ماسورة مربعة 4×4 سم — سماكة 1.5 مم', type: 'مواسير', weightPerUnit: 11, unitCostUSD: 9.5, sellingPriceUSD: 10.93, quantity: 180, minStock: 40 },
+        { sku: 'ZNC-35', name: 'لوح زنك أمريكي 0.35 مم — 6 متر', type: 'صاج وألواح', weightPerUnit: 8.5, unitCostUSD: 11.0, sellingPriceUSD: 12.65, quantity: 140, minStock: 30 }
     ],
     BUILDING_MATERIALS: [
-        { sku: 'CEM-50', name: 'أسمنت بورتلاندي مقاوم — 50 كجم', type: 'أسمنت', weightPerUnit: 0.05, unitCostUSD: 6.2, sellingPriceUSD: 7.8, quantity: 300, minStock: 60 },
-        { sku: 'CER-60', name: 'سيراميك أرضيات 60×60 سم — كرتون', type: 'سيراميك', weightPerUnit: 0.024, unitCostUSD: 12.0, sellingPriceUSD: 15.5, quantity: 160, minStock: 35 },
-        { sku: 'BRK-1K', name: 'طوب حراري ممتاز — وحدة 100 طوبة', type: 'طوب', weightPerUnit: 0.2, unitCostUSD: 18.0, sellingPriceUSD: 23.0, quantity: 90, minStock: 20 }
+        { sku: 'CEM-50', name: 'أسمنت بورتلاندي مقاوم — 50 كجم', type: 'أسمنت', weightPerUnit: 50, unitCostUSD: 6.2, sellingPriceUSD: 7.13, quantity: 300, minStock: 60 },
+        { sku: 'CER-60', name: 'سيراميك أرضيات 60×60 سم — كرتون', type: 'سيراميك', weightPerUnit: 24, unitCostUSD: 12.0, sellingPriceUSD: 13.8, quantity: 160, minStock: 35 },
+        { sku: 'BRK-1K', name: 'طوب حراري ممتاز — وحدة 100 طوبة', type: 'طوب', weightPerUnit: 200, unitCostUSD: 18.0, sellingPriceUSD: 20.7, quantity: 90, minStock: 20 }
     ],
     CROPS_CEMENT: [
-        { sku: 'SES-01', name: 'سمسم أبيض القضارف — قنطار', type: 'محاصيل', weightPerUnit: 0.045, unitCostUSD: 52.0, sellingPriceUSD: 64.0, quantity: 120, minStock: 25 },
-        { sku: 'PNT-50', name: 'فول سوداني مقشور — جوال 50 كجم', type: 'محاصيل', weightPerUnit: 0.05, unitCostUSD: 44.0, sellingPriceUSD: 55.0, quantity: 150, minStock: 30 },
-        { sku: 'SRG-100', name: 'ذرة رفيعة (فتريتة) — جوال 100 كجم', type: 'غلال', weightPerUnit: 0.1, unitCostUSD: 32.0, sellingPriceUSD: 40.0, quantity: 200, minStock: 40 }
+        { sku: 'SES-01', name: 'سمسم أبيض القضارف — قنطار', type: 'محاصيل', weightPerUnit: 45, unitCostUSD: 52.0, sellingPriceUSD: 59.8, quantity: 120, minStock: 25 },
+        { sku: 'PNT-50', name: 'فول سوداني مقشور — جوال 50 كجم', type: 'محاصيل', weightPerUnit: 50, unitCostUSD: 44.0, sellingPriceUSD: 50.6, quantity: 150, minStock: 30 },
+        { sku: 'SRG-100', name: 'ذرة رفيعة (فتريتة) — جوال 100 كجم', type: 'غلال', weightPerUnit: 100, unitCostUSD: 32.0, sellingPriceUSD: 36.8, quantity: 200, minStock: 40 }
     ],
     WHOLESALE: [
-        { sku: 'SUG-50', name: 'سكر أبيض فاخر — جوال 50 كجم', type: 'غذائية', weightPerUnit: 0.05, unitCostUSD: 34.0, sellingPriceUSD: 41.0, quantity: 220, minStock: 45 },
-        { sku: 'OIL-18', name: 'زيت طعام نقي — جركانة 18 لتر', type: 'زيوت', weightPerUnit: 0.018, unitCostUSD: 22.0, sellingPriceUSD: 27.5, quantity: 170, minStock: 35 },
-        { sku: 'FLR-25', name: 'دقيق قمح ممتاز — جوال 25 كجم', type: 'مخبوزات', weightPerUnit: 0.025, unitCostUSD: 16.0, sellingPriceUSD: 20.0, quantity: 240, minStock: 50 }
+        { sku: 'SUG-50', name: 'سكر أبيض فاخر — جوال 50 كجم', type: 'غذائية', weightPerUnit: 50, unitCostUSD: 34.0, sellingPriceUSD: 39.1, quantity: 220, minStock: 45 },
+        { sku: 'OIL-18', name: 'زيت طعام نقي — جركانة 18 لتر', type: 'زيوت', weightPerUnit: 18, unitCostUSD: 22.0, sellingPriceUSD: 25.3, quantity: 170, minStock: 35 },
+        { sku: 'FLR-25', name: 'دقيق قمح ممتاز — جوال 25 كجم', type: 'مخبوزات', weightPerUnit: 25, unitCostUSD: 16.0, sellingPriceUSD: 18.4, quantity: 240, minStock: 50 }
     ],
     GENERAL: [
-        { sku: 'PRD-01', name: 'صنف رئيسي ممتاز — عبوة قياسية', type: 'رئيسي', weightPerUnit: 0.01, unitCostUSD: 15.0, sellingPriceUSD: 20.0, quantity: 150, minStock: 25 },
-        { sku: 'PRD-02', name: 'صنف تجاري متوسط — عبوة توفير', type: 'تجاري', weightPerUnit: 0.01, unitCostUSD: 9.0, sellingPriceUSD: 12.5, quantity: 200, minStock: 30 },
-        { sku: 'PRD-03', name: 'ملحقات وتجهيزات مساندة', type: 'ملحقات', weightPerUnit: 0.005, unitCostUSD: 5.0, sellingPriceUSD: 7.5, quantity: 120, minStock: 20 }
+        { sku: 'PRD-01', name: 'صنف رئيسي ممتاز — عبوة قياسية', type: 'رئيسي', weightPerUnit: 10, unitCostUSD: 15.0, sellingPriceUSD: 17.25, quantity: 150, minStock: 25 },
+        { sku: 'PRD-02', name: 'صنف تجاري متوسط — عبوة توفير', type: 'تجاري', weightPerUnit: 10, unitCostUSD: 9.0, sellingPriceUSD: 10.35, quantity: 200, minStock: 30 },
+        { sku: 'PRD-03', name: 'ملحقات وتجهيزات مساندة', type: 'ملحقات', weightPerUnit: 5, unitCostUSD: 5.0, sellingPriceUSD: 5.75, quantity: 120, minStock: 20 }
     ]
 }
 
@@ -270,8 +270,7 @@ export async function POST(request: Request) {
                     for (let i = 0; i < starterTemplates.length; i++) {
                         const tpl = starterTemplates[i]
                         const catId = cats[i % cats.length]?.id || primaryCatId
-                        const priceLocal = Math.round(tpl.sellingPriceUSD * fxDefaults.usd * 100) / 100
-                        const purchasePricePerTonUSD = tpl.weightPerUnit > 0 ? Math.round(tpl.unitCostUSD / tpl.weightPerUnit) : tpl.unitCostUSD
+                        const priceLocal = Math.round(tpl.unitCostUSD * fxDefaults.usd * 1.15)
                         const prod = await prisma.product.create({
                             data: {
                                 sku: tpl.sku,
@@ -281,7 +280,7 @@ export async function POST(request: Request) {
                                 quantity: tpl.quantity,
                                 minStock: tpl.minStock,
                                 price: priceLocal,
-                                purchasePriceUSD: purchasePricePerTonUSD,
+                                purchasePriceUSD: tpl.unitCostUSD,
                                 transportCostUSD: 0,
                                 categoryId: catId,
                                 branchId

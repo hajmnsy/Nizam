@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
+import { repriceTenantProductsFromFxAndMargin } from '@/lib/pricingSync'
 
 export const dynamic = 'force-dynamic'
 
@@ -120,7 +121,19 @@ export async function POST(request: Request) {
             create: createData,
         })
 
-        return NextResponse.json(setting)
+        // Keep targetNetProfitMargin synced across tenant branches & automatically reprice non-scrap products
+        let repricedCount = 0
+        if (targetNetProfitMargin !== undefined) {
+            const marginVal = Math.max(0, parseFloat(targetNetProfitMargin as string) || 0)
+            await prisma.setting.updateMany({
+                where: { branchId: { in: auth!.tenantBranchIds } },
+                data: { targetNetProfitMargin: marginVal }
+            })
+            const rep = await repriceTenantProductsFromFxAndMargin(prisma, auth!.tenantBranchIds, undefined, marginVal)
+            repricedCount = rep.updatedCount
+        }
+
+        return NextResponse.json({ ...setting, repricedCount })
     } catch (error: any) {
         console.error('Error updating settings:', error)
         console.error('Error Details:', error?.message || error)

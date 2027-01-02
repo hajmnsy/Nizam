@@ -138,13 +138,28 @@ export async function POST(request: Request) {
             }
 
             // Optionally update pricing metadata ONLY (NEVER increment Product.quantity here — GoodsReceipt owns stock!)
+            const branchRateSetting = await tx.setting.findFirst({
+                where: { branchId: { in: auth!.tenantBranchIds }, exchangeRate: { gt: 0 } },
+                select: { exchangeRate: true }
+            })
+            const activeUsdRate =
+                currency === 'USD' && currencyRate > 0
+                    ? currencyRate
+                    : Number(branchRateSetting?.exchangeRate || 0)
+
             for (const item of json.items) {
                 const updateData: any = {}
                 if (item.sellingPrice && parseFloat(item.sellingPrice) > 0) {
-                    updateData.price = parseFloat(item.sellingPrice)
+                    updateData.price = Math.round(parseFloat(item.sellingPrice))
                 }
-                if (currency === 'USD' && item.purchasePriceCurrency && parseFloat(item.purchasePriceCurrency) > 0) {
-                    updateData.purchasePriceUSD = parseFloat(item.purchasePriceCurrency)
+                const itemCurrPrice = parseFloat(item.purchasePriceCurrency) || 0
+                const itemSdgPrice = parseFloat(item.price) || 0
+                if (currency === 'USD' && itemCurrPrice > 0) {
+                    updateData.purchasePriceUSD = Math.round(itemCurrPrice * 10000) / 10000
+                } else if (itemSdgPrice > 0 && activeUsdRate > 0) {
+                    updateData.purchasePriceUSD = Math.round((itemSdgPrice / activeUsdRate) * 10000) / 10000
+                } else if (currency === 'AED' && itemCurrPrice > 0) {
+                    updateData.purchasePriceUSD = Math.round((itemCurrPrice / 3.6725) * 10000) / 10000
                 }
                 if (Object.keys(updateData).length > 0) {
                     await tx.product.update({

@@ -6,6 +6,7 @@ import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { recordAuditLog } from '@/lib/audit'
 import { getSudanDateStr } from '@/lib/bankReceipt'
+import { repriceTenantProductsFromFxAndMargin } from '@/lib/pricingSync'
 
 export async function GET() {
     try {
@@ -113,12 +114,18 @@ export async function POST(request: Request) {
             }
         }
 
+        let repricedCount = 0
+        if (currency === 'USD' && !json.skipReprice) {
+            const repriceRes = await repriceTenantProductsFromFxAndMargin(prisma, auth.tenantBranchIds, rate)
+            repricedCount = repriceRes.updatedCount
+        }
+
         await recordAuditLog({
             action: 'UPDATE_EXCHANGE_RATE',
             severity: 'INFO',
             entityType: 'EXCHANGE_RATE',
             entityId: currency,
-            summary: `تحديث سعر صرف (${currency}) إلى ${rate.toLocaleString()} ج.س`,
+            summary: `تحديث سعر صرف (${currency}) إلى ${rate.toLocaleString()} ج.س${repricedCount > 0 ? ` — مع تحديث أسعار ${repricedCount} صنف تلقائياً` : ''}`,
             auth,
             branchId
         })
@@ -126,6 +133,7 @@ export async function POST(request: Request) {
         return NextResponse.json({
             rate: updatedSetting.exchangeRate,
             aedRate: updatedSetting.aedExchangeRate,
+            repricedCount,
             success: true
         })
     } catch (error) {

@@ -4,10 +4,11 @@ import WorkspaceShell from '@/components/WorkspaceShell'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
-import { ArrowLeft, Edit, Plus, Trash2, Search, Save, X, Loader2, Settings, DollarSign, Package, Printer } from 'lucide-react'
+import { ArrowLeft, Edit, Plus, Trash2, Search, Save, X, Loader2, Settings, DollarSign, Package, Printer, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState, useRef } from 'react'
 import { getDamageSeverityMeta } from '@/lib/scrapStock'
+import { computeDynamicPricing } from '@/lib/costing'
 
 interface Category {
     id: number
@@ -20,6 +21,9 @@ interface Product {
     name: string
     type: string | null
     thickness: number | null
+    width?: number | null
+    length?: number | null
+    weightPerUnit?: number | null
     quantity: number
     availableQuantity?: number
     pendingQuantity?: number
@@ -41,7 +45,10 @@ export default function Inventory() {
     const [editingId, setEditingId] = useState<number | null>(null)
     const [editForm, setEditForm] = useState({ quantity: 0, price: 0, purchasePriceUSD: 0, transportCostUSD: 0 })
     const [saving, setSaving] = useState(false)
+    const [repricing, setRepricing] = useState(false)
+    const [repriceNotice, setRepriceNotice] = useState<string | null>(null)
     const [exchangeRate, setExchangeRate] = useState<number>(0)
+    const [targetMarginPct, setTargetMarginPct] = useState<number>(15)
     const [sellingPricePerTonUSD, setSellingPricePerTonUSD] = useState<number>(0)
     const [inventoryTab, setInventoryTab] = useState<'MAIN' | 'SCRAP' | 'ALL'>('MAIN')
 
@@ -76,9 +83,13 @@ export default function Inventory() {
                 Promise.all([
                     fetch('/api/products', { cache: 'no-store' }).then(res => res.json()),
                     fetch('/api/categories', { cache: 'no-store' }).then(res => res.json()),
-                    fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json())
-                ]).then(([productsData, categoriesData, exchangeRateData]) => {
+                    fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json()),
+                    fetch('/api/settings', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
+                ]).then(([productsData, categoriesData, exchangeRateData, settingsData]) => {
                     setProducts(Array.isArray(productsData) ? productsData : []);
+                    if (settingsData && settingsData.targetNetProfitMargin !== undefined && settingsData.targetNetProfitMargin !== null) {
+                        setTargetMarginPct(Math.max(0, Number(settingsData.targetNetProfitMargin)))
+                    }
                     if (Array.isArray(categoriesData)) {
                         const hiddenCategories = ['قطاعات', 'مسطحات', 'مواسير', 'سيخ']
                         let visibleCategories = categoriesData.filter((cat: Category) => !hiddenCategories.includes(cat.name))
@@ -152,14 +163,60 @@ export default function Inventory() {
 
     const saveExchangeRate = async (newRate: number) => {
         if (newRate <= 0) return;
+        setRepricing(true);
         try {
-            await fetch('/api/exchange-rate', {
+            const res = await fetch('/api/exchange-rate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ rate: newRate })
             });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                fetchProducts();
+                if (data.repricedCount > 0) {
+                    setRepriceNotice(`تم تحديث سعر الصرف إلى ${newRate.toLocaleString()} ج.س وإعادة تسعير ${data.repricedCount} صنف تلقائياً (الربح ${targetMarginPct}%).`);
+                    setTimeout(() => setRepriceNotice(null), 4500);
+                }
+            }
         } catch (err) {
             console.error("Failed to save exchange rate", err);
+        } finally {
+            setRepricing(false);
+        }
+    }
+
+    const handleRepriceAll = async (marginOverride?: number) => {
+        if (exchangeRate <= 0) {
+            alert('يرجى تحديد سعر صرف الدولار أولاً');
+            return;
+        }
+        const effectiveMargin = marginOverride !== undefined ? marginOverride : targetMarginPct;
+        setRepricing(true);
+        try {
+            const res = await fetch('/api/products/reprice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    exchangeRate,
+                    targetNetProfitMargin: effectiveMargin
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                fetchProducts();
+                setRepriceNotice(
+                    data.updatedCount > 0
+                        ? `تم تحديث أسعار ${data.updatedCount} صنف وفق صرف ${exchangeRate.toLocaleString()} ج.س وهامش ربح ${effectiveMargin}% (مع الإبقاء على تقييم الإسكراب).`
+                        : `جميع الأصناف محدّثة بالفعل وفق صرف ${exchangeRate.toLocaleString()} ج.س وهامش ربح ${effectiveMargin}%.`
+                );
+                setTimeout(() => setRepriceNotice(null), 4500);
+            } else {
+                alert(data.error || 'تعذر تحديث الأسعار');
+            }
+        } catch (err) {
+            console.error('Failed to reprice products', err);
+        } finally {
+            setRepricing(false);
         }
     }
 
@@ -319,78 +376,108 @@ export default function Inventory() {
                 </div>
             </div>
 
-            {/* Compact Valuation & Ton Pricing Strip */}
+            {/* Compact Valuation & Dynamic Pricing Strip */}
             {!loading && (
-                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center print:hidden">
-                    <div className="lg:col-span-3 flex flex-col">
-                        <span className="text-[10.5px] font-bold text-slate-500">
-                            {inventoryTab === 'MAIN' ? 'قيمة المخزون الرئيسي (ج.س)' : inventoryTab === 'SCRAP' ? 'قيمة الاسكراب (ج.س)' : 'إجمالي قيمة المخزون (ج.س)'}
-                        </span>
-                        <div className="text-base font-black text-slate-900 font-mono">
-                            {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })}{' '}
-                            <span className="text-[10px] text-slate-500 font-sans font-bold">ج.س</span>
-                        </div>
-                    </div>
-
-                    <div className="lg:col-span-2 flex flex-col lg:border-r lg:border-slate-200 lg:pr-3">
-                        <span className="text-[10.5px] font-bold text-emerald-700">القيمة بالدولار</span>
-                        <div className="text-base font-black text-emerald-700 font-mono">
-                            ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
-                    </div>
-
-                    <div className="lg:col-span-2 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-3">
-                        <span className="text-[11px] font-bold text-slate-600 shrink-0">صرف $:</span>
-                        <div className="flex items-center gap-1 bg-slate-50 px-2 h-8 rounded-lg border border-slate-200 flex-1 min-w-[78px]">
-                            <DollarSign size={12} className="text-emerald-600 shrink-0" />
-                            <input
-                                type="number"
-                                placeholder="السعر"
-                                value={exchangeRate || ''}
-                                onChange={(e) => setExchangeRate(Number(e.target.value))}
-                                onBlur={(e) => saveExchangeRate(Number(e.target.value))}
-                                className="bg-transparent border-none outline-none font-mono font-bold text-emerald-700 w-full text-xs text-center"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="lg:col-span-5 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-3">
-                        <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-1 min-w-0">
-                            <select
-                                className="bg-white border border-slate-200 rounded px-2 h-7 outline-none text-[11px] font-bold text-slate-700 cursor-pointer flex-1 min-w-[140px] truncate"
-                                value={selectedCategoryId || ''}
-                                onChange={(e) => setSelectedCategoryId(Number(e.target.value))}
-                            >
-                                {categories.map(c => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </select>
-                            {selectedCategoryId && (
-                                <button type="button" onClick={handleDeleteCategory} className="text-rose-500 hover:bg-rose-50 p-1 rounded shrink-0" title="حذف التصنيف">
-                                    <Trash2 size={12} />
-                                </button>
-                            )}
-                            <div className="flex items-center bg-white border border-slate-200 px-1.5 h-7 rounded w-20 shrink-0">
-                                <DollarSign size={11} className="text-blue-600 shrink-0" />
-                                <input
-                                    type="number"
-                                    placeholder="طن $"
-                                    value={sellingPricePerTonUSD === 0 ? '' : sellingPricePerTonUSD}
-                                    onChange={(e) => setSellingPricePerTonUSD(Number(e.target.value))}
-                                    onBlur={(e) => saveSellingPricePerTon(Number(e.target.value))}
-                                    className="bg-transparent border-none outline-none font-mono font-bold text-blue-700 w-full text-center text-[11px]"
-                                />
+                <section className="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs flex flex-col gap-1.5 print:hidden">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
+                        <div className="lg:col-span-2 flex flex-col">
+                            <span className="text-[10px] font-bold text-slate-500">
+                                {inventoryTab === 'MAIN' ? 'قيمة المخزون الرئيسي (ج.س)' : inventoryTab === 'SCRAP' ? 'قيمة الاسكراب (ج.س)' : 'إجمالي قيمة المخزون (ج.س)'}
+                            </span>
+                            <div className="text-sm font-black text-slate-900 font-mono">
+                                {(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0) * exchangeRate), 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })}{' '}
+                                <span className="text-[10px] text-slate-500 font-sans font-bold">ج.س</span>
                             </div>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setIsAddCategoryOpen(true)}
-                            className="h-8 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold shrink-0 whitespace-nowrap"
-                            title="تصنيف جديد"
-                        >
-                            + تصنيف
-                        </button>
+
+                        <div className="lg:col-span-2 flex flex-col lg:border-r lg:border-slate-200 lg:pr-2.5">
+                            <span className="text-[10px] font-bold text-emerald-700">القيمة بالدولار</span>
+                            <div className="text-sm font-black text-emerald-700 font-mono">
+                                ${(filteredProducts.reduce((sum, p) => sum + (p.quantity * (p.purchasePriceUSD || 0)), 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-4 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-2.5">
+                            <span className="text-[11px] font-bold text-slate-600 shrink-0">صرف $:</span>
+                            <div className="flex items-center gap-0.5 bg-slate-50 px-1.5 h-8 rounded-lg border border-slate-200 w-24 shrink-0">
+                                <DollarSign size={12} className="text-emerald-600 shrink-0" />
+                                <input
+                                    type="number"
+                                    placeholder="السعر"
+                                    value={exchangeRate || ''}
+                                    onChange={(e) => setExchangeRate(Number(e.target.value))}
+                                    onBlur={(e) => saveExchangeRate(Number(e.target.value))}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') saveExchangeRate(exchangeRate) }}
+                                    className="bg-transparent border-none outline-none font-mono font-bold text-emerald-700 w-full text-xs text-center"
+                                />
+                            </div>
+                            <span className="text-[11px] font-bold text-slate-600 shrink-0">الربح %:</span>
+                            <div className="flex items-center bg-slate-50 px-1.5 h-8 rounded-lg border border-slate-200 w-16 shrink-0">
+                                <input
+                                    type="number"
+                                    min={0}
+                                    step={0.5}
+                                    value={targetMarginPct}
+                                    onChange={(e) => setTargetMarginPct(Math.max(0, Number(e.target.value)))}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') handleRepriceAll(targetMarginPct) }}
+                                    className="bg-transparent border-none outline-none font-mono font-bold text-indigo-700 w-full text-xs text-center"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                disabled={repricing}
+                                onClick={() => handleRepriceAll(targetMarginPct)}
+                                className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-black shrink-0 inline-flex items-center gap-1 whitespace-nowrap"
+                                title="إعادة حساب أسعار البيع تلقائياً = (الشراء $ + الترحيل) × الصرف × (1 + نسبة الربح%)"
+                            >
+                                <RefreshCw size={12} className={repricing ? 'animate-spin' : ''} />
+                                <span>تحديث الأسعار</span>
+                            </button>
+                        </div>
+
+                        <div className="lg:col-span-4 flex items-center gap-1.5 lg:border-r lg:border-slate-200 lg:pr-2.5">
+                            <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-1 min-w-0">
+                                <select
+                                    className="bg-white border border-slate-200 rounded px-2 h-7 outline-none text-[11px] font-bold text-slate-700 cursor-pointer flex-1 min-w-[110px] truncate"
+                                    value={selectedCategoryId || ''}
+                                    onChange={(e) => setSelectedCategoryId(Number(e.target.value))}
+                                >
+                                    {categories.map(c => (
+                                        <option key={c.id} value={c.id}>{c.name}</option>
+                                    ))}
+                                </select>
+                                {selectedCategoryId && (
+                                    <button type="button" onClick={handleDeleteCategory} className="text-rose-500 hover:bg-rose-50 p-1 rounded shrink-0" title="حذف التصنيف">
+                                        <Trash2 size={12} />
+                                    </button>
+                                )}
+                                <div className="flex items-center bg-white border border-slate-200 px-1 h-7 rounded w-16 shrink-0">
+                                    <DollarSign size={10} className="text-blue-600 shrink-0" />
+                                    <input
+                                        type="number"
+                                        placeholder="طن $"
+                                        value={sellingPricePerTonUSD === 0 ? '' : sellingPricePerTonUSD}
+                                        onChange={(e) => setSellingPricePerTonUSD(Number(e.target.value))}
+                                        onBlur={(e) => saveSellingPricePerTon(Number(e.target.value))}
+                                        className="bg-transparent border-none outline-none font-mono font-bold text-blue-700 w-full text-center text-[11px]"
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsAddCategoryOpen(true)}
+                                className="h-8 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold shrink-0 whitespace-nowrap"
+                                title="تصنيف جديد"
+                            >
+                                + تصنيف
+                            </button>
+                        </div>
                     </div>
+                    {repriceNotice && (
+                        <div className="text-[11px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+                            ✓ {repriceNotice}
+                        </div>
+                    )}
                 </section>
             )}
 
@@ -472,7 +559,17 @@ export default function Inventory() {
                                                     step="any"
                                                     className="w-20 p-1 border border-emerald-300 rounded text-center bg-emerald-50 text-emerald-700 font-bold"
                                                     value={editForm.purchasePriceUSD}
-                                                    onChange={e => setEditForm({ ...editForm, purchasePriceUSD: Number(e.target.value) })}
+                                                    onChange={e => {
+                                                        const nextUSD = Number(e.target.value);
+                                                        const dyn = !isScrapProduct(product) && exchangeRate > 0 && nextUSD > 0
+                                                            ? computeDynamicPricing({ ...product, purchasePriceUSD: nextUSD, transportCostUSD: editForm.transportCostUSD }, exchangeRate, targetMarginPct)
+                                                            : null;
+                                                        setEditForm({
+                                                            ...editForm,
+                                                            purchasePriceUSD: nextUSD,
+                                                            price: dyn && dyn.suggestedSellingPriceSDG > 0 ? dyn.suggestedSellingPriceSDG : editForm.price
+                                                        });
+                                                    }}
                                                 />
                                             ) : (
                                                 <span>${product.purchasePriceUSD || 0}</span>
@@ -488,7 +585,17 @@ export default function Inventory() {
                                                     step="any"
                                                     className="w-16 p-1 border border-amber-300 rounded text-center bg-amber-50 text-amber-700 font-bold"
                                                     value={editForm.transportCostUSD}
-                                                    onChange={e => setEditForm({ ...editForm, transportCostUSD: Number(e.target.value) })}
+                                                    onChange={e => {
+                                                        const nextTr = Number(e.target.value);
+                                                        const dyn = !isScrapProduct(product) && exchangeRate > 0 && editForm.purchasePriceUSD > 0
+                                                            ? computeDynamicPricing({ ...product, purchasePriceUSD: editForm.purchasePriceUSD, transportCostUSD: nextTr }, exchangeRate, targetMarginPct)
+                                                            : null;
+                                                        setEditForm({
+                                                            ...editForm,
+                                                            transportCostUSD: nextTr,
+                                                            price: dyn && dyn.suggestedSellingPriceSDG > 0 ? dyn.suggestedSellingPriceSDG : editForm.price
+                                                        });
+                                                    }}
                                                 />
                                             ) : (
                                                 <span className="text-amber-700 font-bold">${product.transportCostUSD ?? 0}</span>
@@ -498,13 +605,27 @@ export default function Inventory() {
                                             {editingId === product.id ? (
                                                 <input
                                                     type="number"
-                                                    className="w-20 p-1 border rounded text-center"
+                                                    className="w-24 p-1 border rounded text-center"
                                                     value={editForm.price}
                                                     onChange={e => setEditForm({ ...editForm, price: Number(e.target.value) })}
                                                 />
-                                            ) : (
-                                                <span className="text-slate-800 font-bold">{product.price.toLocaleString()}</span>
-                                            )}
+                                            ) : (() => {
+                                                const scrap = isScrapProduct(product);
+                                                const dyn = !scrap && exchangeRate > 0 && (product.purchasePriceUSD || 0) > 0
+                                                    ? computeDynamicPricing(product, exchangeRate, targetMarginPct)
+                                                    : null;
+                                                const aligned = dyn && Math.abs(product.price - dyn.suggestedSellingPriceSDG) <= 500;
+                                                return (
+                                                    <div>
+                                                        <div className="text-slate-900 font-black">{product.price.toLocaleString()}</div>
+                                                        {dyn && dyn.suggestedSellingPriceSDG > 0 && (
+                                                            <div className={`text-[9.5px] font-sans font-bold print:hidden ${aligned ? 'text-emerald-700' : 'text-indigo-700'}`}>
+                                                                {aligned ? `تلقائي (${targetMarginPct}%)` : `محسوب: ${dyn.suggestedSellingPriceSDG.toLocaleString()}`}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                         </td>
                                         <td className="py-2 px-2.5 print:p-2">
                                             {product.quantity === 0 ? (

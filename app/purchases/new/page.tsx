@@ -70,6 +70,7 @@ export default function NewPurchase() {
     const [depositDeducted] = useState<string>('')
 
     const [updateSellingPrices, setUpdateSellingPrices] = useState(true)
+    const [targetMarginPct, setTargetMarginPct] = useState<number>(15)
 
     const [items, setItems] = useState<PurchaseItem[]>([
         { productId: '', quantity: 1, price: 0, purchasePriceCurrency: 0, sellingPrice: 0 }
@@ -77,18 +78,28 @@ export default function NewPurchase() {
 
     useEffect(() => {
         Promise.all([
-            fetch('/api/products').then(res => res.json()),
-            fetch('/api/suppliers').then(res => res.json()),
-            fetch('/api/exchange-rate').then(res => res.json())
-        ]).then(([productsData, suppliersData, rateData]) => {
+            fetch('/api/products', { cache: 'no-store' }).then(res => res.json()),
+            fetch('/api/suppliers', { cache: 'no-store' }).then(res => res.json()),
+            fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json()),
+            fetch('/api/settings', { cache: 'no-store' }).then(res => res.json()).catch(() => null)
+        ]).then(([productsData, suppliersData, rateData, settingsData]) => {
             if (Array.isArray(productsData)) setProducts(productsData)
             if (Array.isArray(suppliersData)) setSuppliersList(suppliersData)
             if (rateData && rateData.rate > 0) {
                 setCurrencyRate(rateData.rate.toString())
             }
+            if (settingsData && settingsData.targetNetProfitMargin !== undefined && settingsData.targetNetProfitMargin !== null) {
+                setTargetMarginPct(Math.max(0, Number(settingsData.targetNetProfitMargin)))
+            }
             setLoading(false)
         }).catch(console.error)
     }, [])
+
+    const calcSuggestedSaleFromCost = (costSDG: number) => {
+        if (!costSDG || costSDG <= 0) return 0
+        const raw = costSDG * (1 + targetMarginPct / 100)
+        return raw >= 5000 ? Math.round(raw / 500) * 500 : Math.round(raw)
+    }
 
     const rateVal = parseFloat(currencyRate) || 1
 
@@ -112,15 +123,18 @@ export default function NewPurchase() {
                 const initialPriceCurr = currency === 'USD' ? (product.purchasePriceUSD || 0) : 0
                 current.purchasePriceCurrency = initialPriceCurr
                 current.price = currency === 'SDG' ? (product.price || 0) : Math.round(initialPriceCurr * rateVal)
-                current.sellingPrice = product.price || Math.round(current.price * 1.15)
+                current.sellingPrice =
+                    current.price > 0
+                        ? calcSuggestedSaleFromCost(current.price)
+                        : (product.price || 0)
             }
         }
 
         if (field === 'purchasePriceCurrency') {
             const priceCurr = parseFloat(value) || 0
             current.price = currency === 'SDG' ? priceCurr : Math.round(priceCurr * rateVal)
-            if (!current.sellingPrice || current.sellingPrice <= current.price) {
-                current.sellingPrice = Math.round(current.price * 1.12)
+            if (current.price > 0) {
+                current.sellingPrice = calcSuggestedSaleFromCost(current.price)
             }
         }
 
@@ -128,6 +142,9 @@ export default function NewPurchase() {
             const pSDG = parseFloat(value) || 0
             if (currency !== 'SDG' && rateVal > 0) {
                 current.purchasePriceCurrency = parseFloat((pSDG / rateVal).toFixed(2))
+            }
+            if (pSDG > 0 && (!current.sellingPrice || current.sellingPrice <= pSDG)) {
+                current.sellingPrice = calcSuggestedSaleFromCost(pSDG)
             }
         }
 
@@ -248,15 +265,20 @@ export default function NewPurchase() {
                         </p>
                     </div>
                 </div>
-                <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg shrink-0">
-                    <input
-                        type="checkbox"
-                        checked={updateSellingPrices}
-                        onChange={(e) => setUpdateSellingPrices(e.target.checked)}
-                        className="rounded text-purple-600 focus:ring-purple-500 w-3.5 h-3.5"
-                    />
-                    <span>تحديث أسعار البيع بالمخزن فوراً</span>
-                </label>
+                <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-mono">
+                        هامش الربح: {targetMarginPct}%
+                    </span>
+                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg shrink-0">
+                        <input
+                            type="checkbox"
+                            checked={updateSellingPrices}
+                            onChange={(e) => setUpdateSellingPrices(e.target.checked)}
+                            className="rounded text-purple-600 focus:ring-purple-500 w-3.5 h-3.5"
+                        />
+                        <span>تحديث أسعار البيع بالمخزن فوراً</span>
+                    </label>
+                </div>
             </section>
 
             <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col gap-2">
