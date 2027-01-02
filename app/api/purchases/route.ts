@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { checkFiscalPeriodLocked, postPurchaseJournal } from '@/lib/accounting'
+import { getUnitWeightKg } from '@/lib/tonnage'
 
 export async function POST(request: Request) {
     try {
@@ -208,7 +209,12 @@ export async function GET(request: Request) {
             where: whereClause,
             include: {
                 branch: { select: { id: true, name: true, code: true } },
+                supplierRel: { select: { id: true, name: true, company: true, address: true, phone: true } },
                 items: { include: { product: true } },
+                truckTrips: {
+                    select: { id: true, tripNumber: true, plateNumber: true, driverName: true, status: true, departedAt: true },
+                    orderBy: { departedAt: 'desc' }
+                },
                 goodsReceipts: {
                     include: {
                         warehouseBranch: { select: { id: true, name: true } },
@@ -226,11 +232,21 @@ export async function GET(request: Request) {
                 (s, gr) => s + gr.items.reduce((gs, git) => gs + (git.receivedQuantity || 0), 0),
                 0
             )
+            const totalKg = p.items.reduce(
+                (s, it) => s + getUnitWeightKg(it.product) * (it.quantity || 0),
+                0
+            )
+            const calculatedWeightTons = Number((totalKg / 1000).toFixed(3))
+            const cargoSummary = p.items
+                .map(it => `${Number(it.quantity || 0).toLocaleString('en-US')} × ${it.product?.name || 'صنف'}`)
+                .join(' + ')
             return {
                 ...p,
                 orderedTotalQty,
                 receivedTotalQty,
-                varianceTotalQty: receivedTotalQty - orderedTotalQty
+                varianceTotalQty: receivedTotalQty - orderedTotalQty,
+                calculatedWeightTons,
+                cargoSummary
             }
         })
 

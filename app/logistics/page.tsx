@@ -61,6 +61,23 @@ interface TruckPayment {
     paidByUserName?: string | null
 }
 
+interface PurchaseOption {
+    id: number
+    invoiceNumber?: string | null
+    supplier?: string | null
+    supplierId?: number | null
+    supplierRel?: { id: number; name: string; company?: string | null; address?: string | null } | null
+    total: number
+    currency?: string | null
+    receiptStatus?: string | null
+    branchId?: number | null
+    branch?: { id: number; name: string; code?: string } | null
+    calculatedWeightTons?: number
+    cargoSummary?: string
+    items?: Array<{ quantity: number; product?: { name?: string | null } | null }>
+    createdAt: string
+}
+
 interface TruckTrip {
     id: number
     tripNumber: number
@@ -72,6 +89,17 @@ interface TruckTrip {
     destinationBranchId?: number | null
     destinationBranch?: { id: number; name: string; code: string } | null
     destinationName?: string | null
+    purchaseId?: number | null
+    purchase?: {
+        id: number
+        invoiceNumber?: string | null
+        supplier?: string | null
+        supplierId?: number | null
+        total?: number
+        currency?: string | null
+        receiptStatus?: string | null
+        supplierRel?: { id: number; name: string; company?: string | null; address?: string | null } | null
+    } | null
     cargoDetails?: string | null
     weightTons: number
     agreedFreightCost: number
@@ -123,6 +151,7 @@ export default function LogisticsPage() {
     const [trips, setTrips] = useState<TruckTrip[]>([])
     const [summary, setSummary] = useState<any>(null)
     const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([])
+    const [purchasesList, setPurchasesList] = useState<PurchaseOption[]>([])
     const [loading, setLoading] = useState(true)
 
     // Filters
@@ -143,6 +172,7 @@ export default function LogisticsPage() {
         origin: 'المصنع / المستودع الرئيسي',
         destinationBranchId: '',
         destinationName: '',
+        purchaseId: '',
         cargoDetails: '',
         weightTons: '',
         agreedFreightCost: '',
@@ -205,9 +235,10 @@ export default function LogisticsPage() {
         setLoading(true)
         try {
             const qs = buildQueryString()
-            const [res, brRes] = await Promise.all([
+            const [res, brRes, purRes] = await Promise.all([
                 fetch(`/api/logistics${qs ? `?${qs}` : ''}`, { cache: 'no-store' }),
-                branches.length === 0 ? fetch('/api/branches', { cache: 'no-store' }) : Promise.resolve(null)
+                branches.length === 0 ? fetch('/api/branches', { cache: 'no-store' }) : Promise.resolve(null),
+                fetch('/api/purchases?allBranches=true', { cache: 'no-store' }).catch(() => null)
             ])
             const json = await res.json()
             if (res.ok && json.trips) {
@@ -222,6 +253,10 @@ export default function LogisticsPage() {
                 const brJson = await brRes.json()
                 if (Array.isArray(brJson)) setBranches(brJson)
             }
+            if (purRes && purRes.ok) {
+                const purJson = await purRes.json()
+                if (Array.isArray(purJson)) setPurchasesList(purJson)
+            }
         } catch (err) {
             console.error(err)
         } finally {
@@ -233,6 +268,101 @@ export default function LogisticsPage() {
         loadData()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [branchFilter, datePreset])
+
+    const buildTripFieldsFromPurchase = (p: PurchaseOption) => {
+        const supName = p.supplierRel?.name || p.supplier || 'المصنع / المورد'
+        const companyPart =
+            p.supplierRel?.company && p.supplierRel.company.trim() && p.supplierRel.company.trim() !== supName.trim()
+                ? ` — ${p.supplierRel.company.trim()}`
+                : ''
+        const addrPart = p.supplierRel?.address ? ` (${p.supplierRel.address.trim()})` : ''
+        const originText = `${supName}${companyPart}${addrPart}`
+
+        const invLabel = p.invoiceNumber || String(p.id)
+        const itemsSummary =
+            p.cargoSummary ||
+            (p.items || [])
+                .map(it => `${Number(it.quantity || 0).toLocaleString('en-US')} × ${it.product?.name || 'صنف'}`)
+                .join(' + ')
+        const cargoText = itemsSummary ? `فاتورة #${invLabel}: ${itemsSummary}` : `فاتورة مشتريات #${invLabel}`
+        const tonsStr = p.calculatedWeightTons && p.calculatedWeightTons > 0 ? String(p.calculatedWeightTons) : ''
+        const targetBranchId = p.branchId ? String(p.branchId) : ''
+        const targetBranchObj = branches.find(b => String(b.id) === targetBranchId)
+        const targetBranchName = p.branch?.name || targetBranchObj?.name || ''
+
+        return {
+            purchaseId: String(p.id),
+            origin: originText,
+            cargoDetails: cargoText,
+            weightTons: tonsStr,
+            destinationBranchId: targetBranchId,
+            destinationName: targetBranchName
+        }
+    }
+
+    const handleSelectPurchase = (pid: string) => {
+        if (!pid) {
+            setTripForm(prev => ({ ...prev, purchaseId: '' }))
+            return
+        }
+        const found = purchasesList.find(p => String(p.id) === pid)
+        if (!found) {
+            setTripForm(prev => ({ ...prev, purchaseId: pid }))
+            return
+        }
+        const auto = buildTripFieldsFromPurchase(found)
+        setTripForm(prev => ({
+            ...prev,
+            purchaseId: auto.purchaseId,
+            origin: auto.origin,
+            cargoDetails: auto.cargoDetails,
+            weightTons: auto.weightTons || prev.weightTons,
+            destinationBranchId: auto.destinationBranchId || prev.destinationBranchId,
+            destinationName: auto.destinationName || prev.destinationName
+        }))
+    }
+
+    // Auto-open New Truck Trip modal if navigated from /purchases?purchaseId=...
+    useEffect(() => {
+        if (loading || purchasesList.length === 0) return
+        const params = new URLSearchParams(window.location.search)
+        const pid = params.get('purchaseId')
+        if (!pid) return
+        const match = purchasesList.find(p => String(p.id) === pid)
+        if (!match) return
+        const auto = buildTripFieldsFromPurchase(match)
+        setEditingTrip(null)
+        setTripForm({
+            plateNumber: '',
+            truckType: 'تريلة (شاحنة كبيرة)',
+            driverName: '',
+            driverPhone: '',
+            origin: auto.origin,
+            destinationBranchId: auto.destinationBranchId || (branches[0]?.id ? String(branches[0].id) : ''),
+            destinationName: auto.destinationName,
+            purchaseId: auto.purchaseId,
+            cargoDetails: auto.cargoDetails,
+            weightTons: auto.weightTons,
+            agreedFreightCost: '',
+            departedAt: toLocalDateTimeInput(),
+            arrivedAt: '',
+            unloadedAt: '',
+            status: 'IN_TRANSIT',
+            notes: '',
+            initialPaymentAmount: '',
+            initialPaymentCategory: 'FREIGHT',
+            initialPaymentMethod: 'CASH',
+            initialPaymentAccountName: COMPANY_BANKS[0].name,
+            initialPaymentBankName: COMMERCIAL_BANKS[0],
+            initialPaymentBankRef: '',
+            initialPaymentPaidAt: toLocalDateTimeInput(),
+            initialPaymentNotes: '',
+            recordAsExpense: true
+        })
+        setShowTripModal(true)
+        window.history.replaceState({}, '', '/logistics')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loading, purchasesList])
 
     const filteredTrips = useMemo(() => {
         return trips.filter(t => {
@@ -248,6 +378,8 @@ export default function LogisticsPage() {
                     t.origin,
                     t.destinationBranch?.name || '',
                     t.destinationName || '',
+                    t.purchase?.invoiceNumber || '',
+                    t.purchase?.supplier || '',
                     t.cargoDetails || '',
                     t.notes || ''
                 ]
@@ -269,6 +401,7 @@ export default function LogisticsPage() {
             origin: 'المصنع / المستودع الرئيسي',
             destinationBranchId: branches[0]?.id ? String(branches[0].id) : '',
             destinationName: '',
+            purchaseId: '',
             cargoDetails: '',
             weightTons: '',
             agreedFreightCost: '',
@@ -300,6 +433,7 @@ export default function LogisticsPage() {
             origin: trip.origin || tenant?.name || 'المستودع الرئيسي',
             destinationBranchId: trip.destinationBranchId ? String(trip.destinationBranchId) : '',
             destinationName: trip.destinationName || '',
+            purchaseId: trip.purchaseId ? String(trip.purchaseId) : '',
             cargoDetails: trip.cargoDetails || '',
             weightTons: trip.weightTons ? String(trip.weightTons) : '',
             agreedFreightCost: trip.agreedFreightCost ? String(trip.agreedFreightCost) : '',
@@ -336,6 +470,7 @@ export default function LogisticsPage() {
                 origin: tripForm.origin.trim() || tenant?.name || 'المستودع الرئيسي',
                 destinationBranchId: tripForm.destinationBranchId ? parseInt(tripForm.destinationBranchId, 10) : null,
                 destinationName: tripForm.destinationName.trim() || null,
+                purchaseId: tripForm.purchaseId ? parseInt(tripForm.purchaseId, 10) : null,
                 cargoDetails: tripForm.cargoDetails.trim() || null,
                 weightTons: parseFloat(tripForm.weightTons || '0') || 0,
                 agreedFreightCost: parseFloat(tripForm.agreedFreightCost || '0') || 0,
@@ -699,6 +834,11 @@ export default function LogisticsPage() {
                                                 <span className="bg-indigo-50 text-indigo-900 border border-indigo-200 px-1.5 py-0.2 rounded inline-flex items-center gap-0.5">
                                                     <MapPin size={10} /><span>{destLabel}</span>
                                                 </span>
+                                                {trip.purchase && (
+                                                    <Link href="/purchases" className="bg-purple-100 text-purple-900 border border-purple-300 px-1.5 py-0.2 rounded font-mono text-[10.5px] hover:bg-purple-200">
+                                                        فاتورة #{trip.purchase.invoiceNumber || trip.purchase.id}
+                                                    </Link>
+                                                )}
                                                 {trip.weightTons > 0 && <span className="bg-slate-200 text-slate-800 px-1.5 py-0.2 rounded font-mono text-[10.5px]">{trip.weightTons} طن</span>}
                                                 {(trip as any).costPerTonSDG > 0 && <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded font-mono text-[10.5px]">الطن: {Number((trip as any).costPerTonSDG).toLocaleString()}</span>}
                                                 {(trip as any).goodsReceipts?.length > 0 && (
@@ -755,7 +895,10 @@ export default function LogisticsPage() {
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-1 shrink-0">
-                                            <Link href={`/goods-receipts?truckTripId=${trip.id}`} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
+                                            <Link
+                                                href={trip.purchaseId ? `/goods-receipts?truckTripId=${trip.id}&purchaseId=${trip.purchaseId}` : `/goods-receipts?truckTripId=${trip.id}`}
+                                                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                                            >
                                                 <PackageCheck size={12} /><span>{(trip as any).goodsReceipts?.length > 0 ? 'وارد إضافي' : 'وارد مستلم'}</span>
                                             </Link>
                                             <button type="button" onClick={() => openPaymentModal(trip, fin.remainingFreightSDG > 0 ? 'FREIGHT' : 'FUEL')} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
@@ -800,6 +943,53 @@ export default function LogisticsPage() {
                         </div>
 
                         <form onSubmit={handleSaveTrip} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+                            {/* Optional Purchase Invoice Picker (Auto-fills Origin, Weight, Cargo, Destination) */}
+                            <div className="bg-purple-50/80 border border-purple-300 rounded-xl p-3 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <label className="font-black text-purple-950 flex items-center gap-1.5">
+                                        <FileText size={14} className="text-purple-700" />
+                                        <span>ربط بفاتورة مشتريات (تعبئة تلقائية للحقول)</span>
+                                    </label>
+                                    {tripForm.purchaseId && (
+                                        <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
+                                            ✓ تمت التعبئة التلقائية — يمكنك تعديل أي حقل بحرية
+                                        </span>
+                                    )}
+                                </div>
+                                <select
+                                    value={tripForm.purchaseId}
+                                    onChange={e => handleSelectPurchase(e.target.value)}
+                                    className="w-full h-9 px-2.5 bg-white border border-purple-300 rounded-lg font-bold text-slate-900 outline-none focus:border-purple-600"
+                                >
+                                    <option value="">-- بدون ربط بفاتورة مشتريات (تسجيل يدوي حر) --</option>
+                                    {purchasesList.some(p => (p.receiptStatus || 'PENDING') !== 'RECEIVED') && (
+                                        <optgroup label="فواتير بانتظار الشحن / الاستلام">
+                                            {purchasesList
+                                                .filter(p => (p.receiptStatus || 'PENDING') !== 'RECEIVED')
+                                                .map(p => (
+                                                    <option key={p.id} value={p.id}>
+                                                        فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'}
+                                                        {p.calculatedWeightTons && p.calculatedWeightTons > 0 ? ` — ${p.calculatedWeightTons} طن` : ''}
+                                                        {p.items?.length ? ` (${p.items.length} أصناف)` : ''}
+                                                    </option>
+                                                ))}
+                                        </optgroup>
+                                    )}
+                                    {purchasesList.some(p => p.receiptStatus === 'RECEIVED') && (
+                                        <optgroup label="فواتير مستلمة سابقاً">
+                                            {purchasesList
+                                                .filter(p => p.receiptStatus === 'RECEIVED')
+                                                .map(p => (
+                                                    <option key={p.id} value={p.id}>
+                                                        فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'}
+                                                        {p.calculatedWeightTons && p.calculatedWeightTons > 0 ? ` — ${p.calculatedWeightTons} طن` : ''}
+                                                    </option>
+                                                ))}
+                                        </optgroup>
+                                    )}
+                                </select>
+                            </div>
+
                             {/* Truck & Driver Info */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>

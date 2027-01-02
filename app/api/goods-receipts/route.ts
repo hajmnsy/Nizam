@@ -88,6 +88,7 @@ export async function GET(request: Request) {
                 driverName: t.driverName,
                 weightTons: t.weightTons,
                 status: t.status,
+                purchaseId: t.purchaseId,
                 destinationBranchId: t.destinationBranchId,
                 destinationBranch: t.destinationBranch,
                 totalTripCostSDG: fin.totalTripCostSDG,

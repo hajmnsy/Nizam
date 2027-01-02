@@ -115,7 +115,7 @@ export default function GoodsReceiptsPage() {
         loadAll('ALL')
     }, [])
 
-    // Auto-open modal if navigated from /purchases?purchaseId=... OR /logistics?truckTripId=...
+    // Auto-open modal if navigated from /purchases?purchaseId=... OR /logistics?truckTripId=... (or both!)
     useEffect(() => {
         if (loading) return
         const params = new URLSearchParams(window.location.search)
@@ -125,6 +125,9 @@ export default function GoodsReceiptsPage() {
             const match = purchasesRec.find(p => String(p.id) === pid)
             if (match) {
                 openModalForPurchase(match)
+                if (tid && truckTrips.length > 0) {
+                    handleTruckTripChange(String(tid))
+                }
                 window.history.replaceState({}, '', '/goods-receipts')
                 return
             }
@@ -132,7 +135,14 @@ export default function GoodsReceiptsPage() {
         if (tid && truckTrips.length > 0) {
             const tr = truckTrips.find(t => String(t.id) === tid)
             if (tr) {
-                openDirectReceiptModal()
+                const linkedPurchase = tr.purchaseId
+                    ? purchasesRec.find(p => String(p.id) === String(tr.purchaseId))
+                    : null
+                if (linkedPurchase) {
+                    openModalForPurchase(linkedPurchase)
+                } else {
+                    openDirectReceiptModal()
+                }
                 handleTruckTripChange(String(tr.id))
                 window.history.replaceState({}, '', '/goods-receipts')
             }
@@ -148,6 +158,30 @@ export default function GoodsReceiptsPage() {
         if (tr.destinationBranchId) setWarehouseBranchId(String(tr.destinationBranchId))
         if (tr.weightTons > 0) setWeighbridgeTons(String(tr.weightTons))
         if (tr.totalTripCostSDG > 0) setLogisticsCostSDG(String(tr.totalTripCostSDG))
+        // If user selected a truck trip linked to a purchase while no purchase is chosen yet, auto-load that purchase!
+        if (!selectedPurchaseId && tr.purchaseId) {
+            const linkedPurchase = purchasesRec.find(p => String(p.id) === String(tr.purchaseId))
+            if (linkedPurchase && formRows.every(r => !r.productId)) {
+                setMode('LINKED')
+                setSelectedPurchaseId(String(linkedPurchase.id))
+                setSupplierId(linkedPurchase.supplierId ? String(linkedPurchase.supplierId) : '')
+                setSupplierName(linkedPurchase.supplier || '')
+                setFormRows(
+                    (linkedPurchase.comparisonItems || [])
+                        .filter((it: any) => it.orderedQuantity > 0)
+                        .map((it: any, idx: number) => ({
+                            key: Date.now() + idx,
+                            productId: String(it.productId),
+                            productName: it.productName,
+                            orderedQuantity: it.orderedQuantity,
+                            previouslyReceived: it.receivedQuantity,
+                            receivedQuantity: String(Math.max(0, it.remainingQuantity)),
+                            scrapQuantity: '0',
+                            notes: ''
+                        }))
+                )
+            }
+        }
     }
 
     const openModalForPurchase = (purchase: any) => {

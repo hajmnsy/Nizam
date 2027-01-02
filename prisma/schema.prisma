@@ -652,6 +652,7 @@ model Purchase {
   createdAt       DateTime       @default(now())
   items           PurchaseItem[]
   goodsReceipts   GoodsReceipt[]
+  truckTrips      TruckTrip[]
   cheques         Cheque[]
   branchId        Int            @default(1)
   branch          Branch         @relation(fields: [branchId], references: [id])
@@ -775,6 +776,8 @@ model TruckTrip {
   destinationBranchId Int?
   destinationBranch   Branch?        @relation("TruckDestinationBranch", fields: [destinationBranchId], references: [id], onDelete: SetNull)
   destinationName     String?
+  purchaseId          Int?
+  purchase            Purchase?      @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
   cargoDetails        String?        @db.Text
   weightTons          Float          @default(0)
   agreedFreightCost   Float          @default(0)
@@ -794,6 +797,7 @@ model TruckTrip {
 
   @@index([branchId, departedAt(sort: Desc)])
   @@index([destinationBranchId])
+  @@index([purchaseId])
   @@index([status])
   @@index([plateNumber])
 }

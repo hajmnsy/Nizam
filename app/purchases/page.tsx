@@ -3,7 +3,7 @@
 import WorkspaceShell from '@/components/WorkspaceShell'
 import Button from '@/components/ui/Button'
 import { useTenant } from '@/components/TenantProvider'
-import { Plus, Package, Calendar, ClipboardCheck, AlertTriangle, CheckCircle2, Clock, Search, RefreshCw } from 'lucide-react'
+import { Plus, Package, Calendar, ClipboardCheck, AlertTriangle, CheckCircle2, Clock, Search, RefreshCw, Truck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState, useMemo } from 'react'
 
@@ -17,6 +17,8 @@ interface Purchase {
     orderedTotalQty?: number
     receivedTotalQty?: number
     varianceTotalQty?: number
+    calculatedWeightTons?: number
+    truckTrips?: Array<{ id: number; tripNumber: number; plateNumber: string; status: string }>
     createdAt: string
     items: any[]
 }
@@ -138,7 +140,20 @@ export default function MizanPurchasesList() {
                                         <td className="py-1.5 px-2.5"><span className="bg-slate-100 text-slate-800 border border-slate-200 px-1.5 py-0.5 rounded text-[10.5px] font-bold">{(purchase as any).paymentMethod || 'CASH'}</span></td>
                                         <td className="py-1.5 px-2.5 text-left font-mono font-extrabold text-slate-900">{fmt(purchase.total)} {cur}</td>
                                         <td className="py-1.5 px-2.5"><div className="flex flex-wrap gap-1 max-w-[240px]">{purchase.items.map((item: any, i: number) => <span key={i} className="text-[10px] bg-slate-50 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200"><strong className="font-mono text-blue-700">{item.quantity}</strong> × {item.product?.name || 'صنف'}</span>)}</div></td>
-                                        <td className="py-1.5 px-2.5 text-center"><div className="flex items-center justify-center gap-1 flex-wrap">{renderReceiptBadge(purchase)}<Link href={`/goods-receipts?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-1.5 py-0.5 rounded">استلام</Link></div></td>
+                                        <td className="py-1.5 px-2.5 text-center">
+                                            <div className="flex items-center justify-center gap-1 flex-wrap">
+                                                {renderReceiptBadge(purchase)}
+                                                {purchase.truckTrips && purchase.truckTrips.length > 0 && (
+                                                    <Link href="/logistics" className="text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5" title={`عربة ${purchase.truckTrips[0].plateNumber}`}>
+                                                        <Truck size={10} /><span>رحلة #{purchase.truckTrips[0].tripNumber}</span>
+                                                    </Link>
+                                                )}
+                                                <Link href={`/logistics?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-purple-800 bg-purple-50 hover:bg-purple-600 hover:text-white border border-purple-300 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5 transition-colors" title="تسجيل تحرك عربة وتعبئة البيانات تلقائياً من هذه الفاتورة">
+                                                    <Truck size={10} /><span>شحن</span>
+                                                </Link>
+                                                <Link href={`/goods-receipts?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 px-1.5 py-0.5 rounded transition-colors">استلام</Link>
+                                            </div>
+                                        </td>
                                         <td className="py-1.5 px-2.5 text-center"><Button variant="outline" size="sm" onClick={() => handleDelete(purchase.id)} className="h-6 px-2 text-[10.5px] border-rose-200 text-rose-700 font-bold">حذف</Button></td>
                                     </tr>
                                 ))}

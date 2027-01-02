@@ -61,7 +61,9 @@ export async function GET(request: Request) {
                 { cargoDetails: { contains: q, mode: 'insensitive' } },
                 { destinationName: { contains: q, mode: 'insensitive' } },
                 { origin: { contains: q, mode: 'insensitive' } },
-                { truckType: { contains: q, mode: 'insensitive' } }
+                { truckType: { contains: q, mode: 'insensitive' } },
+                { purchase: { invoiceNumber: { contains: q, mode: 'insensitive' } } },
+                { purchase: { supplier: { contains: q, mode: 'insensitive' } } }
             ]
             if (!isNaN(numQ) && numQ > 0) {
                 searchOr.push({ tripNumber: numQ })
@@ -79,6 +81,19 @@ export async function GET(request: Request) {
             include: {
                 destinationBranch: { select: { id: true, name: true, code: true } },
                 branch: { select: { id: true, name: true, code: true } },
+                purchase: {
+                    select: {
+                        id: true,
+                        invoiceNumber: true,
+                        supplier: true,
+                        supplierId: true,
+                        total: true,
+                        currency: true,
+                        receiptStatus: true,
+                        createdAt: true,
+                        supplierRel: { select: { id: true, name: true, company: true, address: true } }
+                    }
+                },
                 payments: { orderBy: { paidAt: 'asc' } },
                 goodsReceipts: {
                     select: {
@@ -161,6 +176,18 @@ export async function POST(request: Request) {
             )
         }
 
+        const parsedPurchaseId = json.purchaseId ? parseInt(String(json.purchaseId), 10) || null : null
+        let purchaseId: number | null = null
+        if (parsedPurchaseId) {
+            const linkedPurchase = await prisma.purchase.findUnique({
+                where: { id: parsedPurchaseId },
+                select: { id: true, branchId: true }
+            })
+            if (linkedPurchase && auth!.tenantBranchIds.includes(linkedPurchase.branchId)) {
+                purchaseId = linkedPurchase.id
+            }
+        }
+
         const parsedDestBranchId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null
         const destinationBranchId =
             parsedDestBranchId && auth!.tenantBranchIds.includes(parsedDestBranchId) ? parsedDestBranchId : null
@@ -219,6 +246,7 @@ export async function POST(request: Request) {
                     origin: json.origin ? String(json.origin).trim() : auth!.tenant.name,
                     destinationBranchId,
                     destinationName,
+                    purchaseId,
                     cargoDetails: json.cargoDetails ? String(json.cargoDetails).trim() : null,
                     weightTons,
                     agreedFreightCost,
@@ -300,6 +328,18 @@ export async function POST(request: Request) {
                 include: {
                     destinationBranch: { select: { id: true, name: true, code: true } },
                     branch: { select: { id: true, name: true, code: true } },
+                    purchase: {
+                        select: {
+                            id: true,
+                            invoiceNumber: true,
+                            supplier: true,
+                            supplierId: true,
+                            total: true,
+                            currency: true,
+                            receiptStatus: true,
+                            createdAt: true
+                        }
+                    },
                     payments: { orderBy: { paidAt: 'asc' } }
                 }
             })

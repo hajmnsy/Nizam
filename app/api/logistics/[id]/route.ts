@@ -32,6 +32,18 @@ export async function GET(
             include: {
                 destinationBranch: { select: { id: true, name: true, code: true } },
                 branch: { select: { id: true, name: true, code: true } },
+                purchase: {
+                    select: {
+                        id: true,
+                        invoiceNumber: true,
+                        supplier: true,
+                        supplierId: true,
+                        total: true,
+                        currency: true,
+                        receiptStatus: true,
+                        createdAt: true
+                    }
+                },
                 payments: { orderBy: { paidAt: 'asc' } }
             }
         })
@@ -109,6 +121,15 @@ export async function PUT(
             if (json.destinationName !== undefined) {
                 updateData.destinationName = json.destinationName ? String(json.destinationName).trim() : null
             }
+            if (json.purchaseId !== undefined) {
+                const parsedPId = json.purchaseId ? parseInt(String(json.purchaseId), 10) || null : null
+                if (parsedPId) {
+                    const pRec = await prisma.purchase.findUnique({ where: { id: parsedPId }, select: { id: true, branchId: true } })
+                    updateData.purchaseId = pRec && auth!.tenantBranchIds.includes(pRec.branchId) ? pRec.id : null
+                } else {
+                    updateData.purchaseId = null
+                }
+            }
             if (json.cargoDetails !== undefined) updateData.cargoDetails = json.cargoDetails ? String(json.cargoDetails).trim() : null
             if (json.weightTons !== undefined) updateData.weightTons = Math.max(0, parseFloat(json.weightTons || '0') || 0)
             if (json.agreedFreightCost !== undefined) {
@@ -136,6 +157,18 @@ export async function PUT(
             include: {
                 destinationBranch: { select: { id: true, name: true, code: true } },
                 branch: { select: { id: true, name: true, code: true } },
+                purchase: {
+                    select: {
+                        id: true,
+                        invoiceNumber: true,
+                        supplier: true,
+                        supplierId: true,
+                        total: true,
+                        currency: true,
+                        receiptStatus: true,
+                        createdAt: true
+                    }
+                },
                 payments: { orderBy: { paidAt: 'asc' } }
             }
         })
