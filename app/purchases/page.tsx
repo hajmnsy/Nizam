@@ -16,6 +16,8 @@ interface Purchase {
     receiptStatus?: string
     orderedTotalQty?: number
     receivedTotalQty?: number
+    scrapTotalQty?: number
+    remainingTotalQty?: number
     varianceTotalQty?: number
     calculatedWeightTons?: number
     truckTrips?: Array<{ id: number; tripNumber: number; plateNumber: string; status: string }>
@@ -148,10 +150,16 @@ export default function MizanPurchasesList() {
                                                         <Truck size={10} /><span>رحلة #{purchase.truckTrips[0].tripNumber}</span>
                                                     </Link>
                                                 )}
-                                                <Link href={`/logistics?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-purple-800 bg-purple-50 hover:bg-purple-600 hover:text-white border border-purple-300 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5 transition-colors" title="تسجيل تحرك عربة وتعبئة البيانات تلقائياً من هذه الفاتورة">
-                                                    <Truck size={10} /><span>شحن</span>
-                                                </Link>
-                                                <Link href={`/goods-receipts?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 px-1.5 py-0.5 rounded transition-colors">استلام</Link>
+                                                {purchase.receiptStatus !== 'RECEIVED' && (purchase.remainingTotalQty ?? 1) > 0 && (
+                                                    <>
+                                                        {!(purchase.truckTrips && purchase.truckTrips.length > 0) && (
+                                                            <Link href={`/logistics?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-purple-800 bg-purple-50 hover:bg-purple-600 hover:text-white border border-purple-300 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5 transition-colors" title="تسجيل تحرك عربة وتعبئة البيانات تلقائياً من هذه الفاتورة">
+                                                                <Truck size={10} /><span>شحن</span>
+                                                            </Link>
+                                                        )}
+                                                        <Link href={`/goods-receipts?purchaseId=${purchase.id}`} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 px-1.5 py-0.5 rounded transition-colors">استلام</Link>
+                                                    </>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="py-1.5 px-2.5 text-center"><Button variant="outline" size="sm" onClick={() => handleDelete(purchase.id)} className="h-6 px-2 text-[10.5px] border-rose-200 text-rose-700 font-bold">حذف</Button></td>

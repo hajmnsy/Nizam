@@ -115,6 +115,12 @@ export default function GoodsReceiptsPage() {
         loadAll('ALL')
     }, [])
 
+    const isPurchaseFullyReceived = (p: any) =>
+        p?.receiptStatus === 'RECEIVED' ||
+        ((p?.orderedTotalQty || 0) > 0 &&
+            (p?.remainingTotalQty ??
+                Math.max(0, (p?.orderedTotalQty || 0) - (p?.receivedTotalQty || 0) - (p?.scrapTotalQty || 0))) <= 0)
+
     // Auto-open modal if navigated from /purchases?purchaseId=... OR /logistics?truckTripId=... (or both!)
     useEffect(() => {
         if (loading) return
@@ -124,9 +130,17 @@ export default function GoodsReceiptsPage() {
         if (pid && purchasesRec.length > 0) {
             const match = purchasesRec.find(p => String(p.id) === pid)
             if (match) {
+                if (isPurchaseFullyReceived(match)) {
+                    alert(`فاتورة المشتريات #${match.invoiceNumber || match.id} مستلمة بالكامل مسبقاً ولا يمكن استلامها مرة أخرى.`)
+                    window.history.replaceState({}, '', '/goods-receipts')
+                    return
+                }
                 openModalForPurchase(match)
                 if (tid && truckTrips.length > 0) {
-                    handleTruckTripChange(String(tid))
+                    const tr = truckTrips.find(t => String(t.id) === String(tid))
+                    if (tr && (tr.goodsReceiptsCount || 0) === 0) {
+                        handleTruckTripChange(String(tid))
+                    }
                 }
                 window.history.replaceState({}, '', '/goods-receipts')
                 return
@@ -135,9 +149,19 @@ export default function GoodsReceiptsPage() {
         if (tid && truckTrips.length > 0) {
             const tr = truckTrips.find(t => String(t.id) === tid)
             if (tr) {
+                if ((tr.goodsReceiptsCount || 0) > 0) {
+                    alert(`رحلة العربة #${tr.tripNumber} تم استلامها مسبقاً بسند وارد #${tr.existingReceiptNumber || ''} ولا يمكن استلامها مرة أخرى.`)
+                    window.history.replaceState({}, '', '/goods-receipts')
+                    return
+                }
                 const linkedPurchase = tr.purchaseId
                     ? purchasesRec.find(p => String(p.id) === String(tr.purchaseId))
                     : null
+                if (linkedPurchase && isPurchaseFullyReceived(linkedPurchase)) {
+                    alert(`فاتورة المشتريات المرتبطة بهذه الرحلة (#${linkedPurchase.invoiceNumber || linkedPurchase.id}) مستلمة بالكامل مسبقاً ولا يمكن استلامها مرة أخرى.`)
+                    window.history.replaceState({}, '', '/goods-receipts')
+                    return
+                }
                 if (linkedPurchase) {
                     openModalForPurchase(linkedPurchase)
                 } else {
@@ -150,18 +174,22 @@ export default function GoodsReceiptsPage() {
     }, [loading, purchasesRec, truckTrips])
 
     const handleTruckTripChange = (tid: string) => {
-        setSelectedTruckTripId(tid)
         const tr = truckTrips.find(t => String(t.id) === tid)
+        if (tr && (tr.goodsReceiptsCount || 0) > 0) {
+            alert(`رحلة العربة #${tr.tripNumber} تم استلامها مسبقاً بسند #${tr.existingReceiptNumber || ''} ولا يمكن استخدامها مرة أخرى.`)
+            return
+        }
+        setSelectedTruckTripId(tid)
         if (!tr) return
         if (tr.plateNumber) setTruckPlate(tr.plateNumber)
         if (tr.driverName) setDriverName(tr.driverName)
         if (tr.destinationBranchId) setWarehouseBranchId(String(tr.destinationBranchId))
         if (tr.weightTons > 0) setWeighbridgeTons(String(tr.weightTons))
         if (tr.totalTripCostSDG > 0) setLogisticsCostSDG(String(tr.totalTripCostSDG))
-        // If user selected a truck trip linked to a purchase while no purchase is chosen yet, auto-load that purchase!
+        // If user selected a truck trip linked to an unreceived purchase while no purchase is chosen yet, auto-load that purchase!
         if (!selectedPurchaseId && tr.purchaseId) {
             const linkedPurchase = purchasesRec.find(p => String(p.id) === String(tr.purchaseId))
-            if (linkedPurchase && formRows.every(r => !r.productId)) {
+            if (linkedPurchase && !isPurchaseFullyReceived(linkedPurchase) && formRows.every(r => !r.productId)) {
                 setMode('LINKED')
                 setSelectedPurchaseId(String(linkedPurchase.id))
                 setSupplierId(linkedPurchase.supplierId ? String(linkedPurchase.supplierId) : '')
@@ -185,14 +213,34 @@ export default function GoodsReceiptsPage() {
     }
 
     const openModalForPurchase = (purchase: any) => {
+        if (isPurchaseFullyReceived(purchase)) {
+            alert(`فاتورة المشتريات #${purchase.invoiceNumber || purchase.id} مستلمة بالكامل مسبقاً ولا يمكن استلامها مرة أخرى.`)
+            return
+        }
         setMode('LINKED')
         setSelectedPurchaseId(String(purchase.id))
         setSupplierId(purchase.supplierId ? String(purchase.supplierId) : '')
         setSupplierName(purchase.supplier || '')
         setWarehouseBranchId(String(currentUser?.branchId || purchase.branch?.id || branches[0]?.id || 4))
         setReceivedAt(getTodaySudanStr())
-        setTruckPlate('')
-        setDriverName('')
+        // Auto-link an unreceived truck trip for this purchase if one exists
+        const matchingTrip = truckTrips.find(
+            t => String(t.purchaseId) === String(purchase.id) && (t.goodsReceiptsCount || 0) === 0
+        )
+        if (matchingTrip) {
+            setSelectedTruckTripId(String(matchingTrip.id))
+            setTruckPlate(matchingTrip.plateNumber || '')
+            setDriverName(matchingTrip.driverName || '')
+            if (matchingTrip.destinationBranchId) setWarehouseBranchId(String(matchingTrip.destinationBranchId))
+            setWeighbridgeTons(matchingTrip.weightTons > 0 ? String(matchingTrip.weightTons) : '')
+            setLogisticsCostSDG(matchingTrip.totalTripCostSDG > 0 ? String(matchingTrip.totalTripCostSDG) : '')
+        } else {
+            setSelectedTruckTripId('')
+            setTruckPlate('')
+            setDriverName('')
+            setWeighbridgeTons('')
+            setLogisticsCostSDG('')
+        }
         setReceivedBy(currentUser?.fullName || currentUser?.username || '')
         setNotes('')
         setFormRows(
@@ -219,6 +267,9 @@ export default function GoodsReceiptsPage() {
         setSupplierName('')
         setWarehouseBranchId(String(currentUser?.branchId || branches[0]?.id || 4))
         setReceivedAt(getTodaySudanStr())
+        setSelectedTruckTripId('')
+        setWeighbridgeTons('')
+        setLogisticsCostSDG('')
         setTruckPlate('')
         setDriverName('')
         setReceivedBy(currentUser?.fullName || currentUser?.username || '')
@@ -622,9 +673,15 @@ export default function GoodsReceiptsPage() {
                                                     <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-900 border border-amber-300">بانتظار (0/{p.orderedTotalQty})</span>
                                                 )}
                                             </div>
-                                            <Button onClick={() => openModalForPurchase(p)} size="sm" className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg flex items-center gap-1">
-                                                <Plus size={12} /><span>{p.receiptsCount > 0 ? 'وارد إضافي' : 'تسجيل الوارد'}</span>
-                                            </Button>
+                                            {isPurchaseFullyReceived(p) ? (
+                                                <span className="inline-flex items-center gap-1 h-7 px-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[11px] rounded-lg">
+                                                    ✓ مكتملة الاستلام
+                                                </span>
+                                            ) : (
+                                                <Button onClick={() => openModalForPurchase(p)} size="sm" className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg flex items-center gap-1">
+                                                    <Plus size={12} /><span>{p.receiptsCount > 0 ? 'استلام المتبقي' : 'تسجيل الوارد'}</span>
+                                                </Button>
+                                            )}
                                         </div>
 
                                         <div className="overflow-x-auto">
@@ -793,11 +850,25 @@ export default function GoodsReceiptsPage() {
                                             className="w-full h-10 border border-purple-300 rounded-xl px-2.5 bg-purple-50/40 text-xs font-black outline-none"
                                         >
                                             <option value="">-- اختر فاتورة المشتريات --</option>
-                                            {purchasesRec.map(p => (
-                                                <option key={p.id} value={p.id}>
-                                                    #{p.invoiceNumber || p.id} — {p.supplier} ({p.receivedTotalQty}/{p.orderedTotalQty})
-                                                </option>
-                                            ))}
+                                            <optgroup label="فواتير بانتظار الاستلام">
+                                                {purchasesRec.filter(p => !isPurchaseFullyReceived(p)).map(p => (
+                                                    <option key={p.id} value={p.id}>
+                                                        #{p.invoiceNumber || p.id} — {p.supplier} (متبقي {p.remainingTotalQty ?? Math.max(0, p.orderedTotalQty - p.receivedTotalQty - (p.scrapTotalQty || 0))} من {p.orderedTotalQty})
+                                                    </option>
+                                                ))}
+                                                {purchasesRec.filter(p => !isPurchaseFullyReceived(p)).length === 0 && (
+                                                    <option value="" disabled>جميع فواتير المشتريات مستلمة بالكامل</option>
+                                                )}
+                                            </optgroup>
+                                            {purchasesRec.some(p => isPurchaseFullyReceived(p)) && (
+                                                <optgroup label="مستلمة بالكامل (مقفلة لمنع التكرار)">
+                                                    {purchasesRec.filter(p => isPurchaseFullyReceived(p)).map(p => (
+                                                        <option key={p.id} value={p.id} disabled>
+                                                            #{p.invoiceNumber || p.id} — {p.supplier} (✓ مكتملة {p.receivedTotalQty}/{p.orderedTotalQty} — مقفلة)
+                                                        </option>
+                                                    ))}
+                                                </optgroup>
+                                            )}
                                         </select>
                                     </div>
                                 ) : (
@@ -868,11 +939,14 @@ export default function GoodsReceiptsPage() {
                                             className="w-full h-9 border border-amber-300 rounded-xl px-2 bg-white text-xs font-bold outline-none"
                                         >
                                             <option value="">-- بدون ربط برحلة عربة --</option>
-                                            {truckTrips.map(tr => (
-                                                <option key={tr.id} value={tr.id}>
-                                                    رحلة #{tr.tripNumber} — {tr.plateNumber} ({tr.driverName}){tr.totalTripCostSDG > 0 ? ` — ${tr.totalTripCostSDG.toLocaleString()} ج.س` : ''}
-                                                </option>
-                                            ))}
+                                            {truckTrips.map(tr => {
+                                                const alreadyReceived = (tr.goodsReceiptsCount || 0) > 0
+                                                return (
+                                                    <option key={tr.id} value={tr.id} disabled={alreadyReceived}>
+                                                        رحلة #{tr.tripNumber} — {tr.plateNumber} ({tr.driverName}){tr.totalTripCostSDG > 0 ? ` — ${tr.totalTripCostSDG.toLocaleString()} ج.س` : ''}{alreadyReceived ? ` — ✓ تم استلامها (سند #${tr.existingReceiptNumber || ''})` : ''}
+                                                    </option>
+                                                )
+                                            })}
                                         </select>
                                     </div>
                                     <div>

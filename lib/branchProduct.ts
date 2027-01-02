@@ -58,7 +58,7 @@ export async function findOrCreateProductInBranch(
             weightPerUnit: sourceProduct.weightPerUnit ?? null,
             price: sourceProduct.price,
             purchasePriceUSD: sourceProduct.purchasePriceUSD || 0,
-            transportCostUSD: sourceProduct.transportCostUSD ?? 15,
+            transportCostUSD: sourceProduct.transportCostUSD ?? 0,
             quantity: 0,
             minStock: sourceProduct.minStock || 0,
             categoryId: targetCategoryId,

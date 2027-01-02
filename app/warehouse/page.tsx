@@ -13,6 +13,7 @@ import {
 import Link from 'next/link'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import BarcodeScannerModal from '@/components/BarcodeScannerModal'
+import { isScrapProductLike } from '@/lib/scrapStock'
 
 interface Category {
     id: number
@@ -74,8 +75,17 @@ export default function WarehouseDashboard() {
     const [stockEditReason, setStockEditReason] = useState<string>('')
     const [savingStockEdit, setSavingStockEdit] = useState(false)
 
-    // View Tabs: 'INVENTORY' (جرد المخزن والأرصدة) vs 'DELIVERIES' (طلبات التسليم)
-    const [activeTab, setActiveTab] = useState<'INVENTORY' | 'DELIVERIES'>('INVENTORY')
+    // View Tabs: 'INVENTORY' (جرد المخزن السليم) vs 'DELIVERIES' (طلبات التسليم) vs 'SCRAP' (مخزن الإسكراب والتالف)
+    const [activeTab, setActiveTab] = useState<'INVENTORY' | 'DELIVERIES' | 'SCRAP'>('INVENTORY')
+    const [scrapData, setScrapData] = useState<{
+        scrapProducts: any[]
+        receiptScrapLog: any[]
+        totals: { itemsCount: number; totalUnits: number; totalTons: number; totalValueSDG: number }
+    }>({
+        scrapProducts: [],
+        receiptScrapLog: [],
+        totals: { itemsCount: 0, totalUnits: 0, totalTons: 0, totalValueSDG: 0 }
+    })
 
     // Filters for Inventory Tab
     const [inventorySearch, setInventorySearch] = useState('')
@@ -96,6 +106,8 @@ export default function WarehouseDashboard() {
     const fetchData = async () => {
         setRefreshing(true)
         try {
+            // Sync & load scrap warehouse stock first so new/historical scrap items appear immediately
+            const scrapRes = await fetch('/api/warehouse/scrap', { cache: 'no-store' }).catch(() => null)
             const [productsRes, categoriesRes, salesRes, allProdsRes, branchesRes, meRes] = await Promise.all([
                 fetch('/api/products', { cache: 'no-store' }),
                 fetch('/api/categories', { cache: 'no-store' }),
@@ -105,21 +117,23 @@ export default function WarehouseDashboard() {
                 fetch('/api/auth/me', { cache: 'no-store' })
             ])
 
-            const [productsData, categoriesData, salesData, allProdsData, branchesData, meData] = await Promise.all([
+            const [productsData, categoriesData, salesData, allProdsData, branchesData, meData, scrapJson] = await Promise.all([
                 productsRes.json(),
                 categoriesRes.json(),
                 salesRes.json(),
                 allProdsRes.json(),
                 branchesRes.json(),
-                meRes.json()
+                meRes.json(),
+                scrapRes && scrapRes.ok ? scrapRes.json().catch(() => null) : Promise.resolve(null)
             ])
 
-            if (Array.isArray(productsData)) setProducts(productsData)
+            if (Array.isArray(productsData)) setProducts(productsData.filter((p: any) => !isScrapProductLike(p)))
             if (Array.isArray(categoriesData)) setCategories(categoriesData)
             if (Array.isArray(salesData)) setSales(salesData)
-            if (Array.isArray(allProdsData)) setAllBranchProducts(allProdsData)
+            if (Array.isArray(allProdsData)) setAllBranchProducts(allProdsData.filter((p: any) => !isScrapProductLike(p)))
             if (Array.isArray(branchesData)) setBranches(branchesData)
             if (meData && !meData.error) setCurrentUser(meData)
+            if (scrapJson && !scrapJson.error) setScrapData(scrapJson)
         } catch (error) {
             console.error('Error fetching warehouse data:', error)
         } finally {
@@ -415,6 +429,16 @@ export default function WarehouseDashboard() {
                         <span>أذونات الصرف المعلقة</span>
                         <span className={`px-1.5 rounded-full text-[10px] font-mono ${activeTab === 'DELIVERIES' ? 'bg-white/20' : 'bg-amber-100 text-amber-900'}`}>{kpi.pendingOrdersCount + kpi.partialOrdersCount}</span>
                     </button>
+                    <button
+                        onClick={() => setActiveTab('SCRAP')}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs flex items-center gap-1.5 whitespace-nowrap ${
+                            activeTab === 'SCRAP' ? 'bg-rose-700 text-white' : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+                        }`}
+                    >
+                        <AlertTriangle size={13} />
+                        <span>مخزن الإسكراب والتالف</span>
+                        <span className={`px-1.5 rounded-full text-[10px] font-mono ${activeTab === 'SCRAP' ? 'bg-white/20 text-white' : 'bg-rose-200 text-rose-900'}`}>{scrapData.totals.totalUnits.toLocaleString()}</span>
+                    </button>
                 </div>
 
                 {activeTab === 'INVENTORY' ? (
@@ -653,6 +677,119 @@ export default function WarehouseDashboard() {
                                 )
                             })
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* TAB 3: SCRAP & DAMAGED WAREHOUSE (مخزن الإسكراب والتالف) */}
+            {activeTab === 'SCRAP' && (
+                <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+                    {/* Scrap KPI Summary */}
+                    <div className="shrink-0 grid grid-cols-3 gap-2">
+                        <div className="bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <div>
+                                <span className="text-[10.5px] font-bold text-rose-800 block">إجمالي قطع الإسكراب والتالف</span>
+                                <span className="text-base font-black font-mono text-rose-950">{scrapData.totals.totalUnits.toLocaleString()} <span className="text-[10px] font-sans font-bold">قطعة</span></span>
+                            </div>
+                            <AlertTriangle size={16} className="text-rose-600" />
+                        </div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <div>
+                                <span className="text-[10.5px] font-bold text-amber-900 block">الوزن التقديري للإسكراب</span>
+                                <span className="text-base font-black font-mono text-amber-950">{scrapData.totals.totalTons.toLocaleString()} <span className="text-[10px] font-sans font-bold">طن</span></span>
+                            </div>
+                            <Layers size={16} className="text-amber-700" />
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <div>
+                                <span className="text-[10.5px] font-bold text-slate-600 block">أصناف الإسكراب المسجلة</span>
+                                <span className="text-base font-black font-mono text-slate-900">{scrapData.totals.itemsCount} <span className="text-[10px] font-sans font-bold">صنف</span></span>
+                            </div>
+                            <Link href="/inventory" className="text-[11px] font-bold text-blue-700 hover:underline">تسعير وبيع ←</Link>
+                        </div>
+                    </div>
+
+                    {/* Split view: Scrap Stock Items + Goods Receipt Scrap Log */}
+                    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2 overflow-hidden">
+                        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-2 bg-rose-50/70 border-b border-rose-200 flex items-center justify-between">
+                                <span className="text-xs font-black text-rose-950">أرصدة مخزن الإسكراب والتالف الحالية</span>
+                                <span className="text-[10.5px] font-bold text-rose-700">تتحدث تلقائياً من فواتير الاستلام</span>
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+                                {scrapData.scrapProducts.length === 0 ? (
+                                    <div className="p-10 text-center text-slate-400 font-bold text-xs space-y-1">
+                                        <AlertTriangle size={28} className="mx-auto text-slate-300" />
+                                        <p>لا توجد كميات إسكراب أو تالف مسجلة في المخزن حالياً</p>
+                                        <p className="text-[11px] font-normal text-slate-400">عند تسجيل أي كمية إسكراب في «فواتير الاستلام» ستُضاف تلقائياً هنا مفصولة عن المخزون السليم.</p>
+                                    </div>
+                                ) : (
+                                    <table className="w-full text-right border-collapse text-xs">
+                                        <thead className="sticky top-0 bg-slate-100 text-slate-700 font-black border-b border-slate-200 text-[11px]">
+                                            <tr>
+                                                <th className="py-2 px-3">الصنف (إسكراب / تالف)</th>
+                                                <th className="py-2 px-2">الفرع</th>
+                                                <th className="py-2 px-2 text-center">الكمية</th>
+                                                <th className="py-2 px-2 text-center">الوزن (طن)</th>
+                                                <th className="py-2 px-2 text-center">إجراء</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
+                                            {scrapData.scrapProducts.map(sp => (
+                                                <tr key={sp.id} className="hover:bg-rose-50/30">
+                                                    <td className="py-2 px-3 font-black text-slate-900">{sp.name}</td>
+                                                    <td className="py-2 px-2 text-slate-600">{sp.branch?.name || 'الفرع'}</td>
+                                                    <td className="py-2 px-2 text-center font-mono font-black text-rose-700">{Number(sp.quantity || 0).toLocaleString()}</td>
+                                                    <td className="py-2 px-2 text-center font-mono text-slate-700">{sp.weightTons || 0}</td>
+                                                    <td className="py-2 px-2 text-center">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingStockProduct(sp)
+                                                                setNewStockQty(String(sp.quantity || 0))
+                                                                setStockEditReason('')
+                                                            }}
+                                                            className="px-2 py-0.5 rounded bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-700 text-[10.5px] font-bold transition-colors"
+                                                        >
+                                                            تعديل الرصيد
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                            <div className="shrink-0 px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <span className="text-xs font-black text-slate-800">سجل وارد الإسكراب (مصدر السندات)</span>
+                                <Link href="/goods-receipts" className="text-[10.5px] font-bold text-emerald-700 hover:underline">فواتير الاستلام ←</Link>
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar divide-y divide-slate-100">
+                                {scrapData.receiptScrapLog.length === 0 ? (
+                                    <div className="p-8 text-center text-slate-400 text-xs font-bold">لا توجد سندات استلام تحتوي على إسكراب بعد</div>
+                                ) : (
+                                    scrapData.receiptScrapLog.map(log => (
+                                        <div key={log.id} className="p-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50">
+                                            <div className="min-w-0">
+                                                <div className="font-black text-slate-900 truncate">{log.productName}</div>
+                                                <div className="text-[10.5px] text-slate-500 font-bold flex flex-wrap gap-1.5 mt-0.5">
+                                                    <span className="font-mono text-emerald-800">سند #{log.receiptNumber}</span>
+                                                    {log.purchaseInvoice && <span className="font-mono text-purple-700">مشتريات #{log.purchaseInvoice}</span>}
+                                                    <span>• {log.warehouseBranchName}</span>
+                                                    <span className="font-mono">• {new Date(log.receivedAt).toLocaleDateString('ar-EG')}</span>
+                                                </div>
+                                            </div>
+                                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-mono font-black text-[11px]">
+                                                +{log.scrapQuantity} إسكراب
+                                            </span>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}

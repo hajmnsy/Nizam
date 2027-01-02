@@ -37,7 +37,7 @@ export default function Inventory() {
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
     const [editingId, setEditingId] = useState<number | null>(null)
-    const [editForm, setEditForm] = useState({ quantity: 0, price: 0, purchasePriceUSD: 0, transportCostUSD: 15 })
+    const [editForm, setEditForm] = useState({ quantity: 0, price: 0, purchasePriceUSD: 0, transportCostUSD: 0 })
     const [saving, setSaving] = useState(false)
     const [exchangeRate, setExchangeRate] = useState<number>(0)
     const [sellingPricePerTonUSD, setSellingPricePerTonUSD] = useState<number>(0)
@@ -46,8 +46,15 @@ export default function Inventory() {
     const isScrapProduct = (p: Product) => {
         const catName = p.category?.name?.toLowerCase() || '';
         const prodName = p.name?.toLowerCase() || '';
-        return catName.includes('اسكراب') || catName.includes('سكراب') || catName.includes('scrap') ||
-               prodName.includes('اسكراب') || prodName.includes('سكراب') || prodName.includes('scrap');
+        const typeName = p.type?.toLowerCase() || '';
+        const combined = `${catName} ${prodName} ${typeName}`;
+        return (
+            combined.includes('إسكراب') ||
+            combined.includes('اسكراب') ||
+            combined.includes('سكراب') ||
+            combined.includes('تالف') ||
+            combined.includes('scrap')
+        );
     };
 
     // Add category states
@@ -60,37 +67,42 @@ export default function Inventory() {
     }, [])
 
     const fetchProducts = () => {
-        Promise.all([
-            fetch('/api/products', { cache: 'no-store' }).then(res => res.json()),
-            fetch('/api/categories', { cache: 'no-store' }).then(res => res.json()),
-            fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json())
-        ]).then(([productsData, categoriesData, exchangeRateData]) => {
-            setProducts(Array.isArray(productsData) ? productsData : []);
-            if (Array.isArray(categoriesData)) {
-                const hiddenCategories = ['قطاعات', 'مسطحات', 'مواسير', 'سيخ']
-                let visibleCategories = categoriesData.filter((cat: Category) => !hiddenCategories.includes(cat.name))
+        // Ensure any historical receipt scrap is synced into Scrap Warehouse stock before listing products
+        fetch('/api/warehouse/scrap', { cache: 'no-store' })
+            .catch(() => null)
+            .finally(() => {
+                Promise.all([
+                    fetch('/api/products', { cache: 'no-store' }).then(res => res.json()),
+                    fetch('/api/categories', { cache: 'no-store' }).then(res => res.json()),
+                    fetch('/api/exchange-rate', { cache: 'no-store' }).then(res => res.json())
+                ]).then(([productsData, categoriesData, exchangeRateData]) => {
+                    setProducts(Array.isArray(productsData) ? productsData : []);
+                    if (Array.isArray(categoriesData)) {
+                        const hiddenCategories = ['قطاعات', 'مسطحات', 'مواسير', 'سيخ']
+                        let visibleCategories = categoriesData.filter((cat: Category) => !hiddenCategories.includes(cat.name))
 
-                const uniqueMap = new Map();
-                visibleCategories.forEach(cat => {
-                    if (!uniqueMap.has(cat.name)) {
-                        uniqueMap.set(cat.name, cat);
+                        const uniqueMap = new Map();
+                        visibleCategories.forEach(cat => {
+                            if (!uniqueMap.has(cat.name)) {
+                                uniqueMap.set(cat.name, cat);
+                            }
+                        });
+                        visibleCategories = Array.from(uniqueMap.values());
+
+                        setCategories(visibleCategories);
+                        if (visibleCategories.length > 0) {
+                            setSelectedCategoryId(prevId => prevId || visibleCategories[0].id);
+                        }
                     }
+                    if (exchangeRateData) {
+                        if (exchangeRateData.rate > 0) setExchangeRate(exchangeRateData.rate);
+                    }
+                    setLoading(false)
+                }).catch(err => {
+                    console.error(err);
+                    setLoading(false);
                 });
-                visibleCategories = Array.from(uniqueMap.values());
-
-                setCategories(visibleCategories);
-                if (visibleCategories.length > 0) {
-                    setSelectedCategoryId(prevId => prevId || visibleCategories[0].id);
-                }
-            }
-            if (exchangeRateData) {
-                if (exchangeRateData.rate > 0) setExchangeRate(exchangeRateData.rate);
-            }
-            setLoading(false)
-        }).catch(err => {
-            console.error(err);
-            setLoading(false);
-        });
+            });
     }
 
     const handleDelete = async (id: number) => {
@@ -101,7 +113,7 @@ export default function Inventory() {
 
     const startEdit = (product: Product) => {
         setEditingId(product.id)
-        setEditForm({ quantity: product.quantity, price: product.price, purchasePriceUSD: product.purchasePriceUSD || 0, transportCostUSD: product.transportCostUSD || 15 })
+        setEditForm({ quantity: product.quantity, price: product.price, purchasePriceUSD: product.purchasePriceUSD || 0, transportCostUSD: product.transportCostUSD ?? 0 })
     }
 
     const cancelEdit = () => {
@@ -462,7 +474,7 @@ export default function Inventory() {
                                                     onChange={e => setEditForm({ ...editForm, transportCostUSD: Number(e.target.value) })}
                                                 />
                                             ) : (
-                                                <span className="text-amber-700 font-bold">${product.transportCostUSD || 15}</span>
+                                                <span className="text-amber-700 font-bold">${product.transportCostUSD ?? 0}</span>
                                             )}
                                         </td>
                                         <td className="py-2 px-2.5 print:p-2 print:text-black font-mono">

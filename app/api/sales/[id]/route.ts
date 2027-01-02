@@ -464,7 +464,7 @@ export async function PUT(
                         deliveredQuantity: parseInt(item.deliveredQuantity) || 0,
                         price: parseFloat(item.price),
                         unitCostUSD: origProd?.purchasePriceUSD || 0,
-                        transportCostUSD: origProd?.transportCostUSD ?? 15,
+                        transportCostUSD: origProd?.transportCostUSD ?? 0,
                         dispatchBranchId: itemDispatchId
                     })
 

@@ -26,7 +26,7 @@ export default function AddProduct() {
         type: '',
         price: '',
         purchasePriceUSD: '',
-        transportCostUSD: '15',
+        transportCostUSD: '0',
         length: '',
         thickness: '',
         width: '',
@@ -214,7 +214,7 @@ export default function AddProduct() {
                             label="تكلفة الترحيل ($/طن)"
                             type="number"
                             step="any"
-                            placeholder="15"
+                            placeholder="0"
                             value={formData.transportCostUSD}
                             onChange={handleChange}
                         />

@@ -232,6 +232,11 @@ export async function GET(request: Request) {
                 (s, gr) => s + gr.items.reduce((gs, git) => gs + (git.receivedQuantity || 0), 0),
                 0
             )
+            const scrapTotalQty = p.goodsReceipts.reduce(
+                (s, gr) => s + gr.items.reduce((gs, git) => gs + (git.scrapQuantity || 0), 0),
+                0
+            )
+            const remainingTotalQty = Math.max(0, orderedTotalQty - (receivedTotalQty + scrapTotalQty))
             const totalKg = p.items.reduce(
                 (s, it) => s + getUnitWeightKg(it.product) * (it.quantity || 0),
                 0
@@ -244,6 +249,8 @@ export async function GET(request: Request) {
                 ...p,
                 orderedTotalQty,
                 receivedTotalQty,
+                scrapTotalQty,
+                remainingTotalQty,
                 varianceTotalQty: receivedTotalQty - orderedTotalQty,
                 calculatedWeightTons,
                 cargoSummary

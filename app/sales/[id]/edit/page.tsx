@@ -540,7 +540,7 @@ export default function EditSale() {
                                             {filteredProducts.map(product => {
                                                 const itemWeight = product.weightPerUnit || 0;
                                                 const itemPPU = product.purchasePriceUSD || 0;
-                                                const itemTransport = product.transportCostUSD || 15;
+                                                const itemTransport = product.transportCostUSD ?? 0;
                                                 const sellingPricePerTonUSD = product.category?.sellingPricePerTonUSD || 0;
 
                                                 const unitCostSDG = (itemPPU + ((itemWeight / 1000) * itemTransport)) * exchangeRate;

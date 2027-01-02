@@ -118,6 +118,11 @@ interface PurchaseOption {
     total: number
     currency?: string | null
     receiptStatus?: string | null
+    orderedTotalQty?: number
+    receivedTotalQty?: number
+    scrapTotalQty?: number
+    remainingTotalQty?: number
+    truckTrips?: Array<{ id: number; tripNumber: number; plateNumber: string; status: string }>
     branchId?: number | null
     branch?: { id: number; name: string; code?: string } | null
     calculatedWeightTons?: number
@@ -212,6 +217,7 @@ export default function LogisticsPage() {
     // Add / Edit Trip Modal
     const [showTripModal, setShowTripModal] = useState(false)
     const [editingTrip, setEditingTrip] = useState<TruckTrip | null>(null)
+    const [allowSplitShipment, setAllowSplitShipment] = useState(false)
     const [savingTrip, setSavingTrip] = useState(false)
     const [tripForm, setTripForm] = useState({
         plateNumber: '',
@@ -371,6 +377,7 @@ export default function LogisticsPage() {
         if (!match) return
         const auto = buildTripFieldsFromPurchase(match)
         setEditingTrip(null)
+        setAllowSplitShipment(false)
         setTripForm({
             plateNumber: '',
             truckType: 'تريلة (شاحنة كبيرة)',
@@ -425,6 +432,7 @@ export default function LogisticsPage() {
 
     const openNewTripModal = () => {
         setEditingTrip(null)
+        setAllowSplitShipment(false)
         setTripForm({
             plateNumber: '',
             truckType: 'تريلة (شاحنة كبيرة)',
@@ -502,6 +510,7 @@ export default function LogisticsPage() {
                 destinationBranchId: tripForm.destinationBranchId ? parseInt(tripForm.destinationBranchId, 10) : null,
                 destinationName: tripForm.destinationName.trim() || null,
                 purchaseId: tripForm.purchaseId ? parseInt(tripForm.purchaseId, 10) : null,
+                allowSplitShipment,
                 cargoDetails: tripForm.cargoDetails.trim() || null,
                 weightTons: parseFloat(tripForm.weightTons || '0') || 0,
                 agreedFreightCost: parseFloat(tripForm.agreedFreightCost || '0') || 0,
@@ -948,12 +957,26 @@ export default function LogisticsPage() {
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-1 shrink-0">
-                                            <Link
-                                                href={trip.purchaseId ? `/goods-receipts?truckTripId=${trip.id}&purchaseId=${trip.purchaseId}` : `/goods-receipts?truckTripId=${trip.id}`}
-                                                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
-                                            >
-                                                <PackageCheck size={12} /><span>{(trip as any).goodsReceipts?.length > 0 ? 'وارد إضافي' : 'وارد مستلم'}</span>
-                                            </Link>
+                                            {(trip as any).goodsReceipts?.length > 0 ? (
+                                                <Link
+                                                    href="/goods-receipts"
+                                                    className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-black inline-flex items-center gap-1"
+                                                    title="تم استلام هذه الرحلة مسبقاً بالمخزن"
+                                                >
+                                                    <CheckCircle2 size={12} /><span>تم الاستلام (#{(trip as any).goodsReceipts[0]?.receiptNumber})</span>
+                                                </Link>
+                                            ) : trip.purchase?.receiptStatus === 'RECEIVED' ? (
+                                                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-black inline-flex items-center gap-1">
+                                                    <CheckCircle2 size={12} /><span>فاتورة مستلمة</span>
+                                                </span>
+                                            ) : (
+                                                <Link
+                                                    href={trip.purchaseId ? `/goods-receipts?truckTripId=${trip.id}&purchaseId=${trip.purchaseId}` : `/goods-receipts?truckTripId=${trip.id}`}
+                                                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                                                >
+                                                    <PackageCheck size={12} /><span>وارد مستلم</span>
+                                                </Link>
+                                            )}
                                             <button type="button" onClick={() => openPaymentModal(trip, fin.remainingFreightSDG > 0 ? 'FREIGHT' : 'FUEL')} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
                                                 <Wallet size={12} /><span>صرف دفعة</span>
                                             </button>
@@ -996,52 +1019,73 @@ export default function LogisticsPage() {
                         </div>
 
                         <form onSubmit={handleSaveTrip} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
-                            {/* Optional Purchase Invoice Picker (Auto-fills Origin, Weight, Cargo, Destination) */}
-                            <div className="bg-purple-50/80 border border-purple-300 rounded-xl p-3 space-y-2">
-                                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                    <label className="font-black text-purple-950 flex items-center gap-1.5">
-                                        <FileText size={14} className="text-purple-700" />
-                                        <span>ربط بفاتورة مشتريات (تعبئة تلقائية للحقول)</span>
-                                    </label>
-                                    {tripForm.purchaseId && (
-                                        <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
-                                            ✓ تمت التعبئة التلقائية — يمكنك تعديل أي حقل بحرية
-                                        </span>
-                                    )}
-                                </div>
-                                <select
-                                    value={tripForm.purchaseId}
-                                    onChange={e => handleSelectPurchase(e.target.value)}
-                                    className="w-full h-9 px-2.5 bg-white border border-purple-300 rounded-lg font-bold text-slate-900 outline-none focus:border-purple-600"
-                                >
-                                    <option value="">-- بدون ربط بفاتورة مشتريات (تسجيل يدوي حر) --</option>
-                                    {purchasesList.some(p => (p.receiptStatus || 'PENDING') !== 'RECEIVED') && (
-                                        <optgroup label="فواتير بانتظار الشحن / الاستلام">
-                                            {purchasesList
-                                                .filter(p => (p.receiptStatus || 'PENDING') !== 'RECEIVED')
-                                                .map(p => (
-                                                    <option key={p.id} value={p.id}>
-                                                        فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'}
-                                                        {p.calculatedWeightTons && p.calculatedWeightTons > 0 ? ` — ${p.calculatedWeightTons} طن` : ''}
-                                                        {p.items?.length ? ` (${p.items.length} أصناف)` : ''}
-                                                    </option>
-                                                ))}
-                                        </optgroup>
-                                    )}
-                                    {purchasesList.some(p => p.receiptStatus === 'RECEIVED') && (
-                                        <optgroup label="فواتير مستلمة سابقاً">
-                                            {purchasesList
-                                                .filter(p => p.receiptStatus === 'RECEIVED')
-                                                .map(p => (
-                                                    <option key={p.id} value={p.id}>
-                                                        فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'}
-                                                        {p.calculatedWeightTons && p.calculatedWeightTons > 0 ? ` — ${p.calculatedWeightTons} طن` : ''}
-                                                    </option>
-                                                ))}
-                                        </optgroup>
-                                    )}
-                                </select>
-                            </div>
+                            {/* Optional Purchase Invoice Picker (Auto-fills Origin, Weight, Cargo, Destination — blocks already-received & duplicate dispatch!) */}
+                            {(() => {
+                                const openPurchases = purchasesList.filter(p => {
+                                    if (editingTrip && String(editingTrip.purchaseId || '') === String(p.id)) return true
+                                    const rem = p.remainingTotalQty ?? ((p.orderedTotalQty ?? 1) - (p.receivedTotalQty ?? 0) - (p.scrapTotalQty ?? 0))
+                                    return p.receiptStatus !== 'RECEIVED' && rem > 0
+                                })
+                                const undispatched = openPurchases.filter(p => !(p.truckTrips && p.truckTrips.length > 0))
+                                const alreadyDispatched = openPurchases.filter(p => p.truckTrips && p.truckTrips.length > 0)
+
+                                return (
+                                    <div className="bg-purple-50/80 border border-purple-300 rounded-xl p-3 space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                            <label className="font-black text-purple-950 flex items-center gap-1.5">
+                                                <FileText size={14} className="text-purple-700" />
+                                                <span>ربط بفاتورة مشتريات (تعبئة تلقائية للحقول)</span>
+                                            </label>
+                                            {tripForm.purchaseId && (
+                                                <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
+                                                    ✓ تمت التعبئة التلقائية — يمكنك تعديل أي حقل بحرية
+                                                </span>
+                                            )}
+                                        </div>
+                                        <select
+                                            value={tripForm.purchaseId}
+                                            onChange={e => handleSelectPurchase(e.target.value)}
+                                            className="w-full h-9 px-2.5 bg-white border border-purple-300 rounded-lg font-bold text-slate-900 outline-none focus:border-purple-600"
+                                        >
+                                            <option value="">-- بدون ربط بفاتورة مشتريات (تسجيل يدوي حر) --</option>
+                                            {undispatched.length > 0 && (
+                                                <optgroup label="فواتير جاهزة للشحن (لم تُشحن بعد)">
+                                                    {undispatched.map(p => (
+                                                        <option key={p.id} value={p.id}>
+                                                            فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'}
+                                                            {p.calculatedWeightTons && p.calculatedWeightTons > 0 ? ` — ${p.calculatedWeightTons} طن` : ''}
+                                                            {p.items?.length ? ` (${p.items.length} أصناف)` : ''}
+                                                        </option>
+                                                    ))}
+                                                </optgroup>
+                                            )}
+                                            {alreadyDispatched.length > 0 && (
+                                                <optgroup label={allowSplitShipment ? 'فواتير مشحونة جزئياً (تقسيم على أكثر من عربة)' : 'فواتير مشحونة مسبقاً (مقفلة لمنع التكرار)'}>
+                                                    {alreadyDispatched.map(p => {
+                                                        const isOwn = editingTrip && String(editingTrip.purchaseId || '') === String(p.id)
+                                                        return (
+                                                            <option key={p.id} value={p.id} disabled={!allowSplitShipment && !isOwn}>
+                                                                فاتورة #{p.invoiceNumber || p.id} — {p.supplier || 'مورد عام'} [مشحونة: رحلة #{p.truckTrips?.[0]?.tripNumber}]
+                                                            </option>
+                                                        )
+                                                    })}
+                                                </optgroup>
+                                            )}
+                                        </select>
+                                        {alreadyDispatched.length > 0 && !editingTrip && (
+                                            <label className="flex items-center gap-1.5 text-[11px] font-bold text-purple-900 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={allowSplitShipment}
+                                                    onChange={e => setAllowSplitShipment(e.target.checked)}
+                                                    className="rounded text-purple-600"
+                                                />
+                                                <span>السماح بتقسيم فاتورة واحدة على أكثر من عربة (لشحنات الفواتير الكبيرة فقط)</span>
+                                            </label>
+                                        )}
+                                    </div>
+                                )
+                            })()}
 
                             {/* Truck & Driver Info */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -178,15 +178,48 @@ export async function POST(request: Request) {
         }
 
         const parsedPurchaseId = json.purchaseId ? parseInt(String(json.purchaseId), 10) || null : null
+        const allowSplitShipment = Boolean(json.allowSplitShipment)
         let purchaseId: number | null = null
         if (parsedPurchaseId) {
             const linkedPurchase = await prisma.purchase.findUnique({
                 where: { id: parsedPurchaseId },
-                select: { id: true, branchId: true }
+                include: {
+                    items: { select: { quantity: true } },
+                    truckTrips: { select: { id: true, tripNumber: true, plateNumber: true } },
+                    goodsReceipts: { include: { items: { select: { receivedQuantity: true, scrapQuantity: true } } } }
+                }
             })
-            if (linkedPurchase && auth!.tenantBranchIds.includes(linkedPurchase.branchId)) {
-                purchaseId = linkedPurchase.id
+            if (!linkedPurchase || !auth!.tenantBranchIds.includes(linkedPurchase.branchId)) {
+                return NextResponse.json({ error: 'فاتورة المشتريات المحددة غير موجودة' }, { status: 404 })
             }
+
+            const orderedTotal = linkedPurchase.items.reduce((s, it) => s + (it.quantity || 0), 0)
+            const accountedTotal = linkedPurchase.goodsReceipts.reduce(
+                (s, gr) => s + gr.items.reduce((gs, gi) => gs + (gi.receivedQuantity || 0) + (gi.scrapQuantity || 0), 0),
+                0
+            )
+            if (linkedPurchase.receiptStatus === 'RECEIVED' || (orderedTotal > 0 && accountedTotal >= orderedTotal)) {
+                return NextResponse.json(
+                    {
+                        error: `فاتورة المشتريات #${linkedPurchase.invoiceNumber || linkedPurchase.id} تم استلامها بالكامل مسبقاً في المخزن ولا يمكن ربطها برحلة عربة جديدة!`,
+                        code: 'PURCHASE_ALREADY_RECEIVED'
+                    },
+                    { status: 409 }
+                )
+            }
+
+            if (linkedPurchase.truckTrips.length > 0 && !allowSplitShipment) {
+                const prevTrip = linkedPurchase.truckTrips[0]
+                return NextResponse.json(
+                    {
+                        error: `فاتورة المشتريات #${linkedPurchase.invoiceNumber || linkedPurchase.id} مربوطة مسبقاً برحلة العربة #${prevTrip.tripNumber} (${prevTrip.plateNumber})! لمنع تكرار الشحن تم إيقاف التسجيل — إذا كانت الفاتورة مجزّأة على أكثر من عربة فعّل خيار «السماح بتقسيم الفاتورة على أكثر من عربة».`,
+                        code: 'PURCHASE_ALREADY_DISPATCHED'
+                    },
+                    { status: 409 }
+                )
+            }
+
+            purchaseId = linkedPurchase.id
         }
 
         const parsedDestBranchId = json.destinationBranchId ? parseInt(String(json.destinationBranchId), 10) || null : null

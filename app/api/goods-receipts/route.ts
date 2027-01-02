@@ -8,6 +8,7 @@ import { productMatchKey, recomputePurchaseReceiptStatus } from '@/lib/goodsRece
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials } from '@/lib/logistics'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { syncScrapWarehouseStock } from '@/lib/scrapStock'
 
 export async function GET(request: Request) {
     try {
@@ -72,7 +73,8 @@ export async function GET(request: Request) {
                 where: { branchId: { in: auth.tenantBranchIds } },
                 include: {
                     destinationBranch: { select: { id: true, name: true } },
-                    payments: true
+                    payments: true,
+                    goodsReceipts: { select: { id: true, receiptNumber: true } }
                 },
                 orderBy: { departedAt: 'desc' },
                 take: 100
@@ -89,6 +91,8 @@ export async function GET(request: Request) {
                 weightTons: t.weightTons,
                 status: t.status,
                 purchaseId: t.purchaseId,
+                goodsReceiptsCount: t.goodsReceipts.length,
+                existingReceiptNumber: t.goodsReceipts[0]?.receiptNumber ?? null,
                 destinationBranchId: t.destinationBranchId,
                 destinationBranch: t.destinationBranch,
                 totalTripCostSDG: fin.totalTripCostSDG,
@@ -178,6 +182,7 @@ export async function GET(request: Request) {
             const orderedTotalQty = comparisonItems.reduce((s, it) => s + it.orderedQuantity, 0)
             const receivedTotalQty = comparisonItems.reduce((s, it) => s + it.receivedQuantity, 0)
             const scrapTotalQty = comparisonItems.reduce((s, it) => s + it.scrapQuantity, 0)
+            const remainingTotalQty = comparisonItems.reduce((s, it) => s + (it.remainingQuantity || 0), 0)
 
             return {
                 id: p.id,
@@ -192,6 +197,7 @@ export async function GET(request: Request) {
                 orderedTotalQty,
                 receivedTotalQty,
                 scrapTotalQty,
+                remainingTotalQty,
                 varianceTotalQty: receivedTotalQty - orderedTotalQty,
                 receiptsCount: p.goodsReceipts.length,
                 comparisonItems,
@@ -274,11 +280,94 @@ export async function POST(request: Request) {
             linkedPurchase = await prisma.purchase.findUnique({
                 where: { id: purchaseId },
                 include: {
-                    items: { include: { product: { select: { id: true, sku: true, name: true } } } }
+                    items: { include: { product: { select: { id: true, sku: true, name: true } } } },
+                    goodsReceipts: {
+                        include: {
+                            items: { include: { product: { select: { id: true, sku: true, name: true } } } }
+                        }
+                    }
                 }
             })
             if (!linkedPurchase || !auth!.tenantBranchIds.includes(linkedPurchase.branchId)) {
                 return NextResponse.json({ error: 'فاتورة المشتريات المرتبطة غير موجودة' }, { status: 404 })
+            }
+
+            // Anti-duplication & over-receiving guard: compute already-received (good + scrap) per product key
+            const orderedByKey = new Map<string, { qty: number; name: string }>()
+            for (const pi of linkedPurchase.items) {
+                const key = productMatchKey(pi.product)
+                const cur = orderedByKey.get(key)
+                orderedByKey.set(key, {
+                    qty: (cur?.qty || 0) + (pi.quantity || 0),
+                    name: pi.product?.name || `صنف #${pi.productId}`
+                })
+            }
+            const accountedByKey = new Map<string, number>()
+            for (const gr of linkedPurchase.goodsReceipts || []) {
+                for (const gi of gr.items || []) {
+                    const key = productMatchKey(gi.product, gi.productName)
+                    accountedByKey.set(
+                        key,
+                        (accountedByKey.get(key) || 0) + (gi.receivedQuantity || 0) + (gi.scrapQuantity || 0)
+                    )
+                }
+            }
+
+            let totalRemainingOnPO = 0
+            for (const [k, info] of Array.from(orderedByKey.entries())) {
+                totalRemainingOnPO += Math.max(0, info.qty - (accountedByKey.get(k) || 0))
+            }
+
+            const existingReceiptNums = (linkedPurchase.goodsReceipts || [])
+                .map((g: any) => `#${g.receiptNumber}`)
+                .join('، ')
+            if (linkedPurchase.receiptStatus === 'RECEIVED' || totalRemainingOnPO <= 0) {
+                return NextResponse.json(
+                    {
+                        error: `فاتورة المشتريات #${linkedPurchase.invoiceNumber || linkedPurchase.id} تم استلامها بالكامل مسبقاً (${existingReceiptNums || 'مستلمة'}) ولا يمكن استلامها مرة أخرى لمنع تكرار المخزون!`,
+                        code: 'PURCHASE_ALREADY_RECEIVED'
+                    },
+                    { status: 409 }
+                )
+            }
+
+            // Check per-item over-receiving
+            const reqProdIds = validItems.map(it => parseInt(String(it.productId), 10)).filter(n => !isNaN(n))
+            const reqProds = await prisma.product.findMany({
+                where: { id: { in: reqProdIds } },
+                select: { id: true, sku: true, name: true }
+            })
+            const reqProdById = new Map(reqProds.map(p => [p.id, p]))
+            const submittingByKey = new Map<string, { qty: number; name: string }>()
+            for (const item of validItems) {
+                const pid = parseInt(String(item.productId), 10)
+                const pObj = reqProdById.get(pid)
+                const key = productMatchKey(pObj)
+                const qty =
+                    Math.max(0, parseInt(String(item.receivedQuantity || '0'), 10) || 0) +
+                    Math.max(0, parseInt(String(item.scrapQuantity || '0'), 10) || 0)
+                const cur = submittingByKey.get(key)
+                submittingByKey.set(key, {
+                    qty: (cur?.qty || 0) + qty,
+                    name: pObj?.name || `صنف #${pid}`
+                })
+            }
+
+            for (const [key, sub] of Array.from(submittingByKey.entries())) {
+                const ordInfo = orderedByKey.get(key)
+                if (ordInfo && ordInfo.qty > 0) {
+                    const prevAcc = accountedByKey.get(key) || 0
+                    const allowedRem = Math.max(0, ordInfo.qty - prevAcc)
+                    if (sub.qty > allowedRem) {
+                        return NextResponse.json(
+                            {
+                                error: `الكمية المدخلة (${sub.qty}) للصنف (${sub.name}) تتجاوز المتبقي من فاتورة المشتريات #${linkedPurchase.invoiceNumber || linkedPurchase.id} — المتبقي المسموح استلامه هو (${allowedRem}) فقط (المطلوب: ${ordInfo.qty}، المستلم/الإسكراب سابقاً: ${prevAcc}).`,
+                                code: 'PURCHASE_OVER_RECEIPT'
+                            },
+                            { status: 409 }
+                        )
+                    }
+                }
             }
         }
 
@@ -286,10 +375,22 @@ export async function POST(request: Request) {
         if (truckTripId) {
             linkedTruck = await prisma.truckTrip.findUnique({
                 where: { id: truckTripId },
-                include: { payments: true }
+                include: {
+                    payments: true,
+                    goodsReceipts: { select: { id: true, receiptNumber: true } }
+                }
             })
             if (linkedTruck && !auth!.tenantBranchIds.includes(linkedTruck.branchId)) {
                 return NextResponse.json({ error: 'رحلة العربة المحددة غير موجودة' }, { status: 404 })
+            }
+            if (linkedTruck && linkedTruck.goodsReceipts && linkedTruck.goodsReceipts.length > 0) {
+                return NextResponse.json(
+                    {
+                        error: `رحلة العربة #${linkedTruck.tripNumber} (${linkedTruck.plateNumber}) تم اعتماد سند وارد مستلم لها مسبقاً (#${linkedTruck.goodsReceipts[0].receiptNumber}) ولا يمكن استلام نفس الرحلة مرتين!`,
+                        code: 'TRUCK_TRIP_ALREADY_RECEIVED'
+                    },
+                    { status: 409 }
+                )
             }
             if (linkedTruck && logisticsCostSDG <= 0) {
                 const fin = computeTripFinancials(linkedTruck)
@@ -331,6 +432,7 @@ export async function POST(request: Request) {
             let hasAnyVariance = false
             let totalScrapCount = 0
             let calculatedWeightKg = 0
+            const touchedTargetProductIds: number[] = []
 
             for (const item of validItems) {
                 const srcProductId = parseInt(String(item.productId), 10)
@@ -342,13 +444,19 @@ export async function POST(request: Request) {
                     throw new Error(`الصنف المحدد (#${srcProductId}) غير موجود`)
                 }
 
-                // Resolve exact product row in the destination warehouse branch & INCREMENT sellable stock by good qty ONLY!
+                // 1. Resolve exact product row in the destination warehouse branch & INCREMENT sellable stock by good qty ONLY
                 const targetProd = await findOrCreateProductInBranch(tx, srcProd, warehouseBranchId)
                 if (recQty > 0) {
                     await tx.product.update({
                         where: { id: targetProd.id },
                         data: { quantity: { increment: recQty } }
                     })
+                    touchedTargetProductIds.push(targetProd.id)
+                }
+
+                // 2. Sync received scrap pieces directly into «مخزن الإسكراب والتالف» inside this branch!
+                if (scrapQty > 0) {
+                    await syncScrapWarehouseStock(tx, targetProd, warehouseBranchId, scrapQty)
                 }
 
                 // Both good & scrap pieces physically rode on the truck and weighbridge
@@ -380,6 +488,22 @@ export async function POST(request: Request) {
                 effectiveTons > 0 && logisticsCostSDG > 0
                     ? Math.round(logisticsCostSDG / effectiveTons)
                     : 0
+
+            // Dynamically update product transportCostUSD from actual landed logistics cost per ton (when available)
+            if (landedCostPerTonSDG > 0 && touchedTargetProductIds.length > 0) {
+                const branchSetting = await tx.setting.findFirst({
+                    where: { branchId: { in: [warehouseBranchId, activeBranchId] } },
+                    select: { exchangeRate: true }
+                })
+                const usdRate = Number(branchSetting?.exchangeRate || 0)
+                if (usdRate > 0) {
+                    const realTransportUSD = Math.round((landedCostPerTonSDG / usdRate) * 100) / 100
+                    await tx.product.updateMany({
+                        where: { id: { in: touchedTargetProductIds } },
+                        data: { transportCostUSD: realTransportUSD }
+                    })
+                }
+            }
 
             const receipt = await tx.goodsReceipt.create({
                 data: {
@@ -427,8 +551,8 @@ export async function POST(request: Request) {
             if (totalScrapCount > 0) {
                 await tx.notification.create({
                     data: {
-                        title: `⚠️ تنبيه إسكراب / تالف — فاتورة استلام #${receiptNumber}`,
-                        message: `تم تسجيل عدد (${totalScrapCount}) قطعة إسكراب / تالف ضمن فاتورة الاستلام #${receiptNumber} في (${warehouseBranch.name}) — لم تُضف للمخزون القابل للبيع.`,
+                        title: `⚠️ إضافة إسكراب / تالف إلى مخزن الإسكراب — سند #${receiptNumber}`,
+                        message: `تم قيد (${totalScrapCount}) قطعة إسكراب / تالف ضمن سند الوارد #${receiptNumber} وإضافتها تلقائياً إلى «مخزن الإسكراب والتالف» بفرع (${warehouseBranch.name}) مفصولة عن المخزون السليم.`,
                         type: 'WARNING',
                         branchId: warehouseBranchId
                     }

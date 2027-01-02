@@ -123,7 +123,7 @@ export default function SettingsPage() {
         fixedMonthlyExpenses: 0,
         expectedMonthlySupplyTons: 0,
         targetNetProfitMargin: 0,
-        transportCostUSD: 15
+        transportCostUSD: 0
     })
 
     const loadAll = async () => {
@@ -171,7 +171,7 @@ export default function SettingsPage() {
                     fixedMonthlyExpenses: settingsRes.fixedMonthlyExpenses || 0,
                     expectedMonthlySupplyTons: settingsRes.expectedMonthlySupplyTons || 0,
                     targetNetProfitMargin: settingsRes.targetNetProfitMargin || 0,
-                    transportCostUSD: settingsRes.transportCostUSD || 15
+                    transportCostUSD: settingsRes.transportCostUSD ?? 0
                 })
             }
 

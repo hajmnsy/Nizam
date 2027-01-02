@@ -125,8 +125,54 @@ export async function PUT(
             if (json.purchaseId !== undefined) {
                 const parsedPId = json.purchaseId ? parseInt(String(json.purchaseId), 10) || null : null
                 if (parsedPId) {
-                    const pRec = await prisma.purchase.findUnique({ where: { id: parsedPId }, select: { id: true, branchId: true } })
-                    updateData.purchaseId = pRec && auth!.tenantBranchIds.includes(pRec.branchId) ? pRec.id : null
+                    const pRec = await prisma.purchase.findUnique({
+                        where: { id: parsedPId },
+                        include: {
+                            items: { select: { quantity: true } },
+                            truckTrips: {
+                                where: { id: { not: id } },
+                                select: { id: true, tripNumber: true, plateNumber: true }
+                            },
+                            goodsReceipts: {
+                                select: {
+                                    id: true,
+                                    receiptNumber: true,
+                                    items: { select: { receivedQuantity: true, scrapQuantity: true } }
+                                }
+                            }
+                        }
+                    })
+                    if (!pRec || !auth!.tenantBranchIds.includes(pRec.branchId)) {
+                        return NextResponse.json({ error: 'فاتورة المشتريات غير موجودة' }, { status: 404 })
+                    }
+                    if (parsedPId !== existing.purchaseId) {
+                        const orderedTotal = pRec.items.reduce((s, it) => s + (it.quantity || 0), 0)
+                        const accountedTotal = pRec.goodsReceipts.reduce(
+                            (s, gr) => s + gr.items.reduce((si, gi) => si + (gi.receivedQuantity || 0) + (gi.scrapQuantity || 0), 0),
+                            0
+                        )
+                        if (pRec.receiptStatus === 'RECEIVED' || (orderedTotal > 0 && accountedTotal >= orderedTotal)) {
+                            const receiptNums = pRec.goodsReceipts.map(g => `#${g.receiptNumber}`).join('، ')
+                            return NextResponse.json(
+                                {
+                                    error: `لا يمكن ربط فاتورة المشتريات #${pRec.invoiceNumber || pRec.id} لأنها مستلمة بالكامل بالمخزن مسبقاً (${receiptNums || 'مستلمة'})!`,
+                                    code: 'PURCHASE_ALREADY_RECEIVED'
+                                },
+                                { status: 409 }
+                            )
+                        }
+                        if (pRec.truckTrips.length > 0 && !json.allowSplitShipment) {
+                            const existingList = pRec.truckTrips.map(t => `رحلة #${t.tripNumber} (${t.plateNumber})`).join('، ')
+                            return NextResponse.json(
+                                {
+                                    error: `فاتورة المشتريات #${pRec.invoiceNumber || pRec.id} مربوطة مسبقاً بعربة أخرى (${existingList}). لمنع التكرار تم حظر الربط — فعّل خيار «تقسيم الشحنة على أكثر من عربة» فقط إذا كانت الحمولة مقسمة فعلياً.`,
+                                    code: 'PURCHASE_ALREADY_DISPATCHED'
+                                },
+                                { status: 409 }
+                            )
+                        }
+                    }
+                    updateData.purchaseId = pRec.id
                 } else {
                     updateData.purchaseId = null
                 }

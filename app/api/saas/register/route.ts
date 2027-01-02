@@ -282,7 +282,7 @@ export async function POST(request: Request) {
                                 minStock: tpl.minStock,
                                 price: priceLocal,
                                 purchasePriceUSD: purchasePricePerTonUSD,
-                                transportCostUSD: 15,
+                                transportCostUSD: 0,
                                 categoryId: catId,
                                 branchId
                             }

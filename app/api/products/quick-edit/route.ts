@@ -47,8 +47,8 @@ export async function PUT(request: Request) {
                 updateData.price = Number(price)
                 changes.push(`السعر من ${existing.price.toLocaleString()} إلى ${Number(price).toLocaleString()}`)
             }
-            if (purchasePriceUSD !== undefined) updateData.purchasePriceUSD = Number(purchasePriceUSD) || 0
-            if (transportCostUSD !== undefined) updateData.transportCostUSD = Number(transportCostUSD) || 15
+            if (purchasePriceUSD !== undefined) updateData.purchasePriceUSD = Math.max(0, Number(purchasePriceUSD) || 0)
+            if (transportCostUSD !== undefined) updateData.transportCostUSD = Math.max(0, Number(transportCostUSD) || 0)
         }
 
         const product = await prisma.product.update({

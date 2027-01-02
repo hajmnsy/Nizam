@@ -550,7 +550,7 @@ export async function POST(request: Request) {
                         : parseInt(item.deliveredQuantity) || 0,
                 price: Math.round(parseFloat(item.price)),
                 unitCostUSD: prod?.purchasePriceUSD || 0,
-                transportCostUSD: prod?.transportCostUSD ?? 15,
+                transportCostUSD: prod?.transportCostUSD ?? 0,
                 exchangeRateAtSale: activeRate
             }
         })

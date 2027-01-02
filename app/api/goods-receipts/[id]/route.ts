@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { assertTenantWritable, getAuthContext } from '@/lib/auth'
 import { recordAuditLog } from '@/lib/audit'
 import { recomputePurchaseReceiptStatus } from '@/lib/goodsReceipt'
+import { syncScrapWarehouseStock } from '@/lib/scrapStock'
 
 export async function DELETE(
     request: Request,
@@ -21,7 +22,11 @@ export async function DELETE(
             where: { id },
             include: {
                 warehouseBranch: { select: { id: true, name: true } },
-                items: true
+                items: {
+                    include: {
+                        product: { select: { id: true, name: true, sku: true, weightPerUnit: true } }
+                    }
+                }
             }
         })
 
@@ -30,13 +35,21 @@ export async function DELETE(
         }
 
         const nextPurchaseStatus = await prisma.$transaction(async tx => {
-            // Reverse exact sellable stock increments from warehouseBranchId (scrap never entered sellable stock)
+            // Reverse exact sellable stock AND scrap warehouse stock increments atomically
             for (const item of existing.items) {
                 if (item.receivedQuantity > 0) {
                     await tx.product.update({
                         where: { id: item.productId },
                         data: { quantity: { decrement: item.receivedQuantity } }
                     })
+                }
+                if ((item.scrapQuantity || 0) > 0) {
+                    await syncScrapWarehouseStock(
+                        tx,
+                        item.product || { name: item.productName },
+                        existing.warehouseBranchId,
+                        -(item.scrapQuantity || 0)
+                    )
                 }
             }
 
