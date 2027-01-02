@@ -8,6 +8,7 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { getUnitWeightKg } from '@/lib/tonnage'
+import { computeScrapSellingPriceSDG } from '@/lib/scrapStock'
 import {
     ClipboardCheck,
     Plus,
@@ -35,6 +36,9 @@ interface ReceiptFormRow {
     previouslyReceived: number
     receivedQuantity: string
     scrapQuantity: string
+    damagePercent: string
+    unitPurchasePriceUSD?: number
+    referenceSellingPriceSDG?: number
     notes: string
 }
 
@@ -205,6 +209,9 @@ export default function GoodsReceiptsPage() {
                             previouslyReceived: it.receivedQuantity,
                             receivedQuantity: String(Math.max(0, it.remainingQuantity)),
                             scrapQuantity: '0',
+                            damagePercent: '35',
+                            unitPurchasePriceUSD: it.unitPurchasePriceUSD || 0,
+                            referenceSellingPriceSDG: it.referenceSellingPriceSDG || 0,
                             notes: ''
                         }))
                 )
@@ -254,6 +261,9 @@ export default function GoodsReceiptsPage() {
                     previouslyReceived: it.receivedQuantity,
                     receivedQuantity: String(Math.max(0, it.remainingQuantity)),
                     scrapQuantity: '0',
+                    damagePercent: '35',
+                    unitPurchasePriceUSD: it.unitPurchasePriceUSD || 0,
+                    referenceSellingPriceSDG: it.referenceSellingPriceSDG || 0,
                     notes: ''
                 }))
         )
@@ -283,6 +293,9 @@ export default function GoodsReceiptsPage() {
                 previouslyReceived: 0,
                 receivedQuantity: '',
                 scrapQuantity: '0',
+                damagePercent: '35',
+                unitPurchasePriceUSD: 0,
+                referenceSellingPriceSDG: 0,
                 notes: ''
             }
         ])
@@ -309,6 +322,9 @@ export default function GoodsReceiptsPage() {
                     previouslyReceived: it.receivedQuantity,
                     receivedQuantity: String(Math.max(0, it.remainingQuantity)),
                     scrapQuantity: '0',
+                    damagePercent: '35',
+                    unitPurchasePriceUSD: it.unitPurchasePriceUSD || 0,
+                    referenceSellingPriceSDG: it.referenceSellingPriceSDG || 0,
                     notes: ''
                 }))
         )
@@ -325,6 +341,9 @@ export default function GoodsReceiptsPage() {
                 previouslyReceived: 0,
                 receivedQuantity: '',
                 scrapQuantity: '0',
+                damagePercent: '35',
+                unitPurchasePriceUSD: 0,
+                referenceSellingPriceSDG: 0,
                 notes: ''
             }
         ])
@@ -336,7 +355,13 @@ export default function GoodsReceiptsPage() {
                 if (r.key !== key) return r
                 if (field === 'productId') {
                     const p = products.find(pr => String(pr.id) === value)
-                    return { ...r, productId: value, productName: p?.name || '' }
+                    return {
+                        ...r,
+                        productId: value,
+                        productName: p?.name || '',
+                        unitPurchasePriceUSD: Number(p?.purchasePriceUSD || 0),
+                        referenceSellingPriceSDG: Number(p?.price || 0)
+                    }
                 }
                 return { ...r, [field]: value }
             })
@@ -407,6 +432,7 @@ export default function GoodsReceiptsPage() {
                 orderedQuantity: mode === 'LINKED' ? r.orderedQuantity : 0,
                 receivedQuantity: Math.max(0, parseInt(r.receivedQuantity || '0', 10) || 0),
                 scrapQuantity: Math.max(0, parseInt(r.scrapQuantity || '0', 10) || 0),
+                damagePercent: Math.max(0, Math.min(99, parseFloat(r.damagePercent || '0') || 0)),
                 notes: r.notes.trim() || null
             }))
 
@@ -1088,6 +1114,48 @@ export default function GoodsReceiptsPage() {
                                                                 placeholder="0"
                                                                 className="w-full h-9 text-center font-mono font-black text-rose-800 bg-rose-50/50 border-2 border-rose-300 rounded-lg outline-none focus:bg-white"
                                                             />
+                                                            {scrapQty > 0 && (() => {
+                                                                const dmgPct = Math.max(0, Math.min(99, parseFloat(row.damagePercent || '0') || 0))
+                                                                const pObj = products.find(pr => String(pr.id) === String(row.productId))
+                                                                const refPrice = Number(row.referenceSellingPriceSDG || pObj?.price || 0)
+                                                                const estSale = refPrice > 0 && dmgPct > 0 ? computeScrapSellingPriceSDG(refPrice, dmgPct) : 0
+                                                                return (
+                                                                    <div className="mt-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 space-y-1 text-right">
+                                                                        <div className="flex items-center justify-between gap-1 text-[10px] font-black text-rose-900">
+                                                                            <span>درجة الضرر %</span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min="0"
+                                                                                max="99"
+                                                                                value={row.damagePercent}
+                                                                                onChange={(e) => updateFormRow(row.key, 'damagePercent', e.target.value)}
+                                                                                className="w-12 h-6 text-center font-mono font-black bg-white border border-rose-300 rounded text-[11px] outline-none"
+                                                                            />
+                                                                        </div>
+                                                                        <div className="flex gap-0.5 justify-between">
+                                                                            {[15, 35, 60, 80].map(pct => (
+                                                                                <button
+                                                                                    key={pct}
+                                                                                    type="button"
+                                                                                    onClick={() => updateFormRow(row.key, 'damagePercent', String(pct))}
+                                                                                    className={`px-1 py-0.2 rounded text-[9.5px] font-mono font-black ${
+                                                                                        Math.round(dmgPct) === pct
+                                                                                            ? 'bg-rose-600 text-white'
+                                                                                            : 'bg-white text-rose-800 border border-rose-200'
+                                                                                    }`}
+                                                                                >
+                                                                                    {pct}%
+                                                                                </button>
+                                                                            ))}
+                                                                        </div>
+                                                                        {estSale > 0 && (
+                                                                            <div className="text-[9.5px] font-mono font-bold text-indigo-800 text-center">
+                                                                                البيع: {estSale.toLocaleString()} ج.س
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )
+                                                            })()}
                                                         </td>
                                                         {mode === 'LINKED' && (
                                                             <td className="p-2 text-center font-mono font-black">
@@ -1146,7 +1214,7 @@ export default function GoodsReceiptsPage() {
                                     </span>
                                     <span className="font-mono">
                                         سليم للمخزن: +{modalPreview.totalThisReceive.toLocaleString()} قطعة
-                                        {modalPreview.totalThisScrap > 0 && ` | إسكراب (لا يدخل المخزن): ${modalPreview.totalThisScrap.toLocaleString()}`}
+                                        {modalPreview.totalThisScrap > 0 && ` | إسكراب (يدخل مخزن الإسكراب بسعر الشراء الأصلي): ${modalPreview.totalThisScrap.toLocaleString()}`}
                                     </span>
                                 </div>
                             )}

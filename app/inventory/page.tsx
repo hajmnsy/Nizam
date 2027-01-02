@@ -7,6 +7,7 @@ import Input from '@/components/ui/Input'
 import { ArrowLeft, Edit, Plus, Trash2, Search, Save, X, Loader2, Settings, DollarSign, Package, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState, useRef } from 'react'
+import { getDamageSeverityMeta } from '@/lib/scrapStock'
 
 interface Category {
     id: number
@@ -26,6 +27,7 @@ interface Product {
     price: number
     purchasePriceUSD: number | null
     transportCostUSD: number | null
+    damagePercent?: number | null
     categoryId: number
     category: Category
 }
@@ -422,7 +424,22 @@ export default function Inventory() {
                             ) : (
                                 filteredProducts.map(product => (
                                     <tr key={product.id} className="hover:bg-slate-50 transition-colors group print:border-b print:border-slate-200">
-                                        <td className="py-2 px-3 print:p-2 font-semibold text-slate-800 print:text-black">{product.name}</td>
+                                        <td className="py-2 px-3 print:p-2 font-semibold text-slate-800 print:text-black">
+                                            <div>{product.name}</div>
+                                            {isScrapProduct(product) && (() => {
+                                                const dmgMeta = getDamageSeverityMeta(product.damagePercent)
+                                                return (
+                                                    <div className="flex items-center gap-1.5 mt-0.5 print:hidden">
+                                                        <span className={`inline-block px-1.5 py-0.2 rounded-full border text-[10px] font-black ${dmgMeta.badgeClass}`}>
+                                                            {dmgMeta.label}
+                                                        </span>
+                                                        <Link href="/warehouse?tab=scrap" className="text-[10px] font-bold text-indigo-700 hover:underline">
+                                                            تقييم الضرر ←
+                                                        </Link>
+                                                    </div>
+                                                )
+                                            })()}
+                                        </td>
                                         <td className="py-2 px-2.5 print:p-2 hidden md:table-cell print:table-cell text-slate-500 print:text-black">{product.type || '-'}</td>
                                         <td className="py-2 px-2.5 print:p-2 hidden sm:table-cell print:table-cell font-mono text-slate-500 print:text-black">
                                             {product.thickness ? `${product.thickness}mm` : '-'}

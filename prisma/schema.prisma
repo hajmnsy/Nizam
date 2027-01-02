@@ -118,6 +118,7 @@ model Product {
   price               Float
   purchasePriceUSD    Float               @default(0)
   transportCostUSD    Float               @default(0)
+  damagePercent       Float               @default(0)
   categoryId          Int
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
@@ -876,6 +877,7 @@ model GoodsReceiptItem {
   orderedQuantity  Int          @default(0)
   receivedQuantity Int
   scrapQuantity    Int          @default(0)
+  damagePercent    Float        @default(0)
   variance         Int          @default(0)
   notes            String?
 

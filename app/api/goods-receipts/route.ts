@@ -8,7 +8,11 @@ import { productMatchKey, recomputePurchaseReceiptStatus } from '@/lib/goodsRece
 import { recordAuditLog } from '@/lib/audit'
 import { computeTripFinancials } from '@/lib/logistics'
 import { getUnitWeightKg } from '@/lib/tonnage'
-import { syncScrapWarehouseStock } from '@/lib/scrapStock'
+import {
+    clampDamagePercent,
+    resolveUnitPurchasePriceUSD,
+    syncScrapWarehouseStock
+} from '@/lib/scrapStock'
 
 export async function GET(request: Request) {
     try {
@@ -50,7 +54,7 @@ export async function GET(request: Request) {
                     branch: { select: { id: true, name: true } },
                     items: {
                         include: {
-                            product: { select: { id: true, sku: true, name: true, thickness: true, type: true, branchId: true, weightPerUnit: true } }
+                            product: { select: { id: true, sku: true, name: true, thickness: true, type: true, branchId: true, weightPerUnit: true, price: true, purchasePriceUSD: true } }
                         }
                     },
                     goodsReceipts: {
@@ -131,6 +135,8 @@ export async function GET(request: Request) {
                 scrapQuantity: number
                 remainingQuantity: number
                 variance: number
+                unitPurchasePriceUSD: number
+                referenceSellingPriceSDG: number
                 status: 'MATCHED' | 'SHORTAGE' | 'OVERAGE' | 'PENDING' | 'EXTRA'
             }> = []
 
@@ -141,6 +147,16 @@ export async function GET(request: Request) {
                 const scrap = receivedByKey.get(key)?.scrapQty || 0
                 const ord = pi.quantity || 0
                 const variance = rec - ord
+                const unitPurchasePriceUSD = resolveUnitPurchasePriceUSD({
+                    purchaseCurrency: p.currency,
+                    purchaseCurrencyRate: p.currencyRate,
+                    purchaseItemPriceSDG: pi.price,
+                    purchaseItemPriceCurrency: pi.purchasePriceCurrency,
+                    fallbackProductUSD: pi.product?.purchasePriceUSD,
+                    branchUsdRate: p.currency === 'USD' ? p.currencyRate : 0
+                })
+                const referenceSellingPriceSDG =
+                    (pi.sellingPrice && pi.sellingPrice > 0 ? pi.sellingPrice : pi.product?.price || 0)
                 const status =
                     rec === 0 && scrap === 0
                         ? 'PENDING'
@@ -158,6 +174,8 @@ export async function GET(request: Request) {
                     scrapQuantity: scrap,
                     remainingQuantity: Math.max(0, ord - (rec + scrap)),
                     variance,
+                    unitPurchasePriceUSD,
+                    referenceSellingPriceSDG,
                     status
                 })
             }
@@ -174,6 +192,8 @@ export async function GET(request: Request) {
                         scrapQuantity: recObj.scrapQty,
                         remainingQuantity: 0,
                         variance: recObj.qty,
+                        unitPurchasePriceUSD: 0,
+                        referenceSellingPriceSDG: 0,
                         status: 'EXTRA'
                     })
                 }
@@ -425,6 +445,7 @@ export async function POST(request: Request) {
                 orderedQuantity: number
                 receivedQuantity: number
                 scrapQuantity: number
+                damagePercent: number
                 variance: number
                 notes: string | null
             }> = []
@@ -433,12 +454,29 @@ export async function POST(request: Request) {
             let totalScrapCount = 0
             let calculatedWeightKg = 0
             const touchedTargetProductIds: number[] = []
+            const touchedScrapProductIds: number[] = []
+
+            const branchSetting = await tx.setting.findFirst({
+                where: { branchId: { in: [warehouseBranchId, activeBranchId] } },
+                select: { exchangeRate: true }
+            })
+            const usdRate = Number(branchSetting?.exchangeRate || 0)
+
+            // Index linked purchase items by productMatchKey so scrap inherits exact Purchase Invoice cost!
+            const purchaseItemByKey = new Map<string, any>()
+            if (linkedPurchase?.items) {
+                for (const pi of linkedPurchase.items) {
+                    purchaseItemByKey.set(productMatchKey(pi.product), pi)
+                }
+            }
 
             for (const item of validItems) {
                 const srcProductId = parseInt(String(item.productId), 10)
                 const recQty = Math.max(0, parseInt(String(item.receivedQuantity || '0'), 10) || 0)
                 const scrapQty = Math.max(0, parseInt(String(item.scrapQuantity || '0'), 10) || 0)
                 const ordQty = Math.max(0, parseInt(String(item.orderedQuantity || '0'), 10) || 0)
+                const itemDamagePct = scrapQty > 0 ? clampDamagePercent(item.damagePercent) : 0
+                const customScrapSaleSDG = Math.max(0, parseFloat(String(item.scrapSellingPriceSDG || '0')) || 0)
                 const srcProd = await tx.product.findUnique({ where: { id: srcProductId } })
                 if (!srcProd || !auth!.tenantBranchIds.includes(srcProd.branchId)) {
                     throw new Error(`الصنف المحدد (#${srcProductId}) غير موجود`)
@@ -454,9 +492,31 @@ export async function POST(request: Request) {
                     touchedTargetProductIds.push(targetProd.id)
                 }
 
-                // 2. Sync received scrap pieces directly into «مخزن الإسكراب والتالف» inside this branch!
+                // 2. Sync received scrap pieces directly into «مخزن الإسكراب والتالف» inside this branch,
+                //    inheriting exact Purchase Invoice unit cost & pricing by estimated damage degree!
                 if (scrapQty > 0) {
-                    await syncScrapWarehouseStock(tx, targetProd, warehouseBranchId, scrapQty)
+                    const matchedPi = purchaseItemByKey.get(productMatchKey(targetProd)) || purchaseItemByKey.get(productMatchKey(srcProd))
+                    const exactPurchaseUSD = resolveUnitPurchasePriceUSD({
+                        purchaseCurrency: linkedPurchase?.currency,
+                        purchaseCurrencyRate: linkedPurchase?.currencyRate,
+                        purchaseItemPriceSDG: matchedPi?.price,
+                        purchaseItemPriceCurrency: matchedPi?.purchasePriceCurrency,
+                        fallbackProductUSD: targetProd.purchasePriceUSD || srcProd.purchasePriceUSD,
+                        branchUsdRate: usdRate
+                    })
+                    const refBaseSellingSDG =
+                        (matchedPi?.sellingPrice && matchedPi.sellingPrice > 0
+                            ? matchedPi.sellingPrice
+                            : targetProd.price || srcProd.price || (exactPurchaseUSD > 0 && usdRate > 0 ? Math.round(exactPurchaseUSD * usdRate) : 0))
+
+                    const scrapProd = await syncScrapWarehouseStock(tx, targetProd, warehouseBranchId, scrapQty, {
+                        purchasePriceUSD: exactPurchaseUSD,
+                        transportCostUSD: targetProd.transportCostUSD ?? 0,
+                        baseSellingPriceSDG: refBaseSellingSDG,
+                        damagePercent: itemDamagePct,
+                        customSellingPriceSDG: customScrapSaleSDG > 0 ? customScrapSaleSDG : undefined
+                    })
+                    if (scrapProd?.id) touchedScrapProductIds.push(scrapProd.id)
                 }
 
                 // Both good & scrap pieces physically rode on the truck and weighbridge
@@ -477,6 +537,7 @@ export async function POST(request: Request) {
                     orderedQuantity: ordQty,
                     receivedQuantity: recQty,
                     scrapQuantity: scrapQty,
+                    damagePercent: itemDamagePct,
                     variance,
                     notes: item.notes?.trim() || null
                 })
@@ -490,19 +551,13 @@ export async function POST(request: Request) {
                     : 0
 
             // Dynamically update product transportCostUSD from actual landed logistics cost per ton (when available)
-            if (landedCostPerTonSDG > 0 && touchedTargetProductIds.length > 0) {
-                const branchSetting = await tx.setting.findFirst({
-                    where: { branchId: { in: [warehouseBranchId, activeBranchId] } },
-                    select: { exchangeRate: true }
+            const allLandedCostProductIds = [...touchedTargetProductIds, ...touchedScrapProductIds]
+            if (landedCostPerTonSDG > 0 && allLandedCostProductIds.length > 0 && usdRate > 0) {
+                const realTransportUSD = Math.round((landedCostPerTonSDG / usdRate) * 100) / 100
+                await tx.product.updateMany({
+                    where: { id: { in: allLandedCostProductIds } },
+                    data: { transportCostUSD: realTransportUSD }
                 })
-                const usdRate = Number(branchSetting?.exchangeRate || 0)
-                if (usdRate > 0) {
-                    const realTransportUSD = Math.round((landedCostPerTonSDG / usdRate) * 100) / 100
-                    await tx.product.updateMany({
-                        where: { id: { in: touchedTargetProductIds } },
-                        data: { transportCostUSD: realTransportUSD }
-                    })
-                }
             }
 
             const receipt = await tx.goodsReceipt.create({

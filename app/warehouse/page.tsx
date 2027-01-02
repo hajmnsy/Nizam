@@ -8,12 +8,17 @@ import {
     Package, CheckCircle, Clock, Search, Layers,
     RotateCcw, AlertTriangle, ArrowRight, User, Truck,
     Filter, RefreshCw, Eye, Check, ChevronRight, QrCode,
-    ClipboardCheck, ArrowLeftRight
+    ClipboardCheck, ArrowLeftRight, Tag, Scale
 } from 'lucide-react'
 import Link from 'next/link'
 import DeliveryCorrectionModal from '@/components/DeliveryCorrectionModal'
 import BarcodeScannerModal from '@/components/BarcodeScannerModal'
-import { isScrapProductLike } from '@/lib/scrapStock'
+import {
+    SCRAP_DAMAGE_TIERS,
+    computeScrapSellingPriceSDG,
+    getDamageSeverityMeta,
+    isScrapProductLike
+} from '@/lib/scrapStock'
 
 interface Category {
     id: number
@@ -78,14 +83,96 @@ export default function WarehouseDashboard() {
     // View Tabs: 'INVENTORY' (جرد المخزن السليم) vs 'DELIVERIES' (طلبات التسليم) vs 'SCRAP' (مخزن الإسكراب والتالف)
     const [activeTab, setActiveTab] = useState<'INVENTORY' | 'DELIVERIES' | 'SCRAP'>('INVENTORY')
     const [scrapData, setScrapData] = useState<{
+        usdRate: number
         scrapProducts: any[]
         receiptScrapLog: any[]
-        totals: { itemsCount: number; totalUnits: number; totalTons: number; totalValueSDG: number }
+        totals: {
+            itemsCount: number
+            totalUnits: number
+            totalTons: number
+            totalValueSDG: number
+            totalCostUSD: number
+            totalCostSDG: number
+            unappraisedCount: number
+        }
     }>({
+        usdRate: 0,
         scrapProducts: [],
         receiptScrapLog: [],
-        totals: { itemsCount: 0, totalUnits: 0, totalTons: 0, totalValueSDG: 0 }
+        totals: { itemsCount: 0, totalUnits: 0, totalTons: 0, totalValueSDG: 0, totalCostUSD: 0, totalCostSDG: 0, unappraisedCount: 0 }
     })
+
+    // Scrap Damage Degree Appraisal & Pricing Modal State
+    const [appraisingScrap, setAppraisingScrap] = useState<any | null>(null)
+    const [appraisalDamagePct, setAppraisalDamagePct] = useState<number>(35)
+    const [appraisalBaseMode, setAppraisalBaseMode] = useState<'SELLING' | 'COST'>('SELLING')
+    const [appraisalSellingPrice, setAppraisalSellingPrice] = useState<string>('0')
+    const [appraisalNotes, setAppraisalNotes] = useState<string>('')
+    const [savingAppraisal, setSavingAppraisal] = useState(false)
+
+    const getAppraisalRefBaseSDG = (sp: any, mode: 'SELLING' | 'COST') => {
+        if (!sp) return 0
+        if (mode === 'COST') {
+            return Number(sp.purchaseCostSDG || 0) || Number(sp.parentPriceSDG || 0)
+        }
+        return Number(sp.parentPriceSDG || 0) || Number(sp.purchaseCostSDG || 0)
+    }
+
+    const openScrapAppraisalModal = (sp: any) => {
+        const initPct = Number(sp.damagePercent || 0) > 0 ? Number(sp.damagePercent) : 35
+        const baseMode: 'SELLING' | 'COST' = Number(sp.parentPriceSDG || 0) > 0 ? 'SELLING' : 'COST'
+        const refBase = getAppraisalRefBaseSDG(sp, baseMode)
+        const initPrice =
+            Number(sp.price || 0) > 0 && Number(sp.damagePercent || 0) > 0
+                ? Math.round(sp.price)
+                : computeScrapSellingPriceSDG(refBase, initPct)
+        setAppraisingScrap(sp)
+        setAppraisalBaseMode(baseMode)
+        setAppraisalDamagePct(initPct)
+        setAppraisalSellingPrice(String(initPrice))
+        setAppraisalNotes('')
+    }
+
+    const handleChangeAppraisalDamage = (pct: number, modeOverride?: 'SELLING' | 'COST') => {
+        const clean = Math.max(0, Math.min(99, Number(pct) || 0))
+        const mode = modeOverride || appraisalBaseMode
+        setAppraisalDamagePct(clean)
+        if (modeOverride) setAppraisalBaseMode(modeOverride)
+        if (appraisingScrap) {
+            const refBase = getAppraisalRefBaseSDG(appraisingScrap, mode)
+            setAppraisalSellingPrice(String(computeScrapSellingPriceSDG(refBase, clean)))
+        }
+    }
+
+    const handleSaveScrapAppraisal = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!appraisingScrap) return
+        setSavingAppraisal(true)
+        try {
+            const res = await fetch('/api/warehouse/scrap', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    productId: appraisingScrap.id,
+                    damagePercent: appraisalDamagePct,
+                    sellingPriceSDG: Math.max(0, Math.round(parseFloat(appraisalSellingPrice || '0') || 0)),
+                    purchasePriceUSD: appraisingScrap.purchasePriceUSD,
+                    notes: appraisalNotes.trim() || undefined
+                })
+            })
+            const data = await res.json()
+            if (res.ok) {
+                setAppraisingScrap(null)
+                await fetchData()
+            } else {
+                alert(data.error || 'تعذر حفظ تقييم الضرر وتسعير الإسكراب')
+            }
+        } catch {
+            alert('تعذر الاتصال بالخادم')
+        } finally {
+            setSavingAppraisal(false)
+        }
+    }
 
     // Filters for Inventory Tab
     const [inventorySearch, setInventorySearch] = useState('')
@@ -145,9 +232,13 @@ export default function WarehouseDashboard() {
     useEffect(() => {
         fetchData()
 
-        // Auto-open scanned invoice when phone native camera navigates to /warehouse?scan=SMF-...
+        // Auto-open scanned invoice or scrap tab from URL query params
         if (typeof window !== 'undefined') {
             const urlParams = new URLSearchParams(window.location.search)
+            const tabParam = urlParams.get('tab')
+            if (tabParam && tabParam.toLowerCase() === 'scrap') {
+                setActiveTab('SCRAP')
+            }
             const scanCode = urlParams.get('scan')
             if (scanCode && scanCode.trim()) {
                 setActiveTab('DELIVERIES')
@@ -487,11 +578,16 @@ export default function WarehouseDashboard() {
                             <button onClick={() => setStockFilter('PENDING_ONLY')} className={`px-2 py-0.5 text-[11px] font-bold rounded ${stockFilter === 'PENDING_ONLY' ? 'bg-amber-500 text-slate-950' : 'text-slate-600'}`}>المحجوز</button>
                         </div>
                     </div>
-                ) : (
+                ) : activeTab === 'DELIVERIES' ? (
                     <div className="flex items-center gap-1.5">
                         <button onClick={() => setDeliveryStatusFilter('ALL')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${deliveryStatusFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>الكل ({pendingDeliveriesList.length})</button>
                         <button onClick={() => setDeliveryStatusFilter('PENDING')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${deliveryStatusFilter === 'PENDING' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}>بانتظار ({kpi.pendingOrdersCount})</button>
                         <button onClick={() => setDeliveryStatusFilter('PARTIAL')} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${deliveryStatusFilter === 'PARTIAL' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-900 border border-blue-200'}`}>جزئي ({kpi.partialOrdersCount})</button>
+                    </div>
+                ) : (
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-rose-900 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1">
+                        <Scale size={13} className="text-rose-700 shrink-0" />
+                        <span>سعر الشراء مطابق لفاتورة المشتريات — وسعر البيع يُحدد حسب درجة الضرر</span>
                     </div>
                 )}
             </section>
@@ -685,7 +781,7 @@ export default function WarehouseDashboard() {
             {activeTab === 'SCRAP' && (
                 <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
                     {/* Scrap KPI Summary */}
-                    <div className="shrink-0 grid grid-cols-3 gap-2">
+                    <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2">
                         <div className="bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center justify-between">
                             <div>
                                 <span className="text-[10.5px] font-bold text-rose-800 block">إجمالي قطع الإسكراب والتالف</span>
@@ -700,20 +796,33 @@ export default function WarehouseDashboard() {
                             </div>
                             <Layers size={16} className="text-amber-700" />
                         </div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <div>
+                                <span className="text-[10.5px] font-bold text-emerald-900 block">تكلفة الشراء الأصلية (فواتير)</span>
+                                <span className="text-base font-black font-mono text-emerald-950">${Number(scrapData.totals.totalCostUSD || 0).toLocaleString()}</span>
+                            </div>
+                            <Tag size={16} className="text-emerald-700" />
+                        </div>
                         <div className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between">
                             <div>
-                                <span className="text-[10.5px] font-bold text-slate-600 block">أصناف الإسكراب المسجلة</span>
-                                <span className="text-base font-black font-mono text-slate-900">{scrapData.totals.itemsCount} <span className="text-[10px] font-sans font-bold">صنف</span></span>
+                                <span className="text-[10.5px] font-bold text-slate-600 block">قيمة البيع المُقيَّمة (ج.س)</span>
+                                <span className="text-base font-black font-mono text-indigo-900">{Number(scrapData.totals.totalValueSDG || 0).toLocaleString()}</span>
                             </div>
-                            <Link href="/inventory" className="text-[11px] font-bold text-blue-700 hover:underline">تسعير وبيع ←</Link>
+                            {(scrapData.totals.unappraisedCount || 0) > 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
+                                    {scrapData.totals.unappraisedCount} بانتظار التقييم
+                                </span>
+                            ) : (
+                                <Link href="/inventory" className="text-[11px] font-bold text-blue-700 hover:underline">المخزون ←</Link>
+                            )}
                         </div>
                     </div>
 
                     {/* Split view: Scrap Stock Items + Goods Receipt Scrap Log */}
                     <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2 overflow-hidden">
-                        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
                             <div className="shrink-0 px-3 py-2 bg-rose-50/70 border-b border-rose-200 flex items-center justify-between">
-                                <span className="text-xs font-black text-rose-950">أرصدة مخزن الإسكراب والتالف الحالية</span>
+                                <span className="text-xs font-black text-rose-950">أرصدة مخزن الإسكراب والتالف — التسعير حسب درجة الضرر</span>
                                 <span className="text-[10.5px] font-bold text-rose-700">تتحدث تلقائياً من فواتير الاستلام</span>
                             </div>
                             <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
@@ -721,48 +830,90 @@ export default function WarehouseDashboard() {
                                     <div className="p-10 text-center text-slate-400 font-bold text-xs space-y-1">
                                         <AlertTriangle size={28} className="mx-auto text-slate-300" />
                                         <p>لا توجد كميات إسكراب أو تالف مسجلة في المخزن حالياً</p>
-                                        <p className="text-[11px] font-normal text-slate-400">عند تسجيل أي كمية إسكراب في «فواتير الاستلام» ستُضاف تلقائياً هنا مفصولة عن المخزون السليم.</p>
+                                        <p className="text-[11px] font-normal text-slate-400">عند تسجيل أي كمية إسكراب في «فواتير الاستلام» ستُضاف تلقائياً هنا بسعر الشراء الأصلي مع إمكانية تقدير درجة الضرر.</p>
                                     </div>
                                 ) : (
                                     <table className="w-full text-right border-collapse text-xs">
                                         <thead className="sticky top-0 bg-slate-100 text-slate-700 font-black border-b border-slate-200 text-[11px]">
                                             <tr>
-                                                <th className="py-2 px-3">الصنف (إسكراب / تالف)</th>
-                                                <th className="py-2 px-2">الفرع</th>
-                                                <th className="py-2 px-2 text-center">الكمية</th>
-                                                <th className="py-2 px-2 text-center">الوزن (طن)</th>
+                                                <th className="py-2 px-3">الصنف والفرع</th>
+                                                <th className="py-2 px-2 text-center">الكمية / طن</th>
+                                                <th className="py-2 px-2 text-center">الشراء ($)</th>
+                                                <th className="py-2 px-2 text-center">درجة الضرر</th>
+                                                <th className="py-2 px-2 text-center">سعر البيع (ج.س)</th>
                                                 <th className="py-2 px-2 text-center">إجراء</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 font-bold text-slate-800">
-                                            {scrapData.scrapProducts.map(sp => (
-                                                <tr key={sp.id} className="hover:bg-rose-50/30">
-                                                    <td className="py-2 px-3 font-black text-slate-900">{sp.name}</td>
-                                                    <td className="py-2 px-2 text-slate-600">{sp.branch?.name || 'الفرع'}</td>
-                                                    <td className="py-2 px-2 text-center font-mono font-black text-rose-700">{Number(sp.quantity || 0).toLocaleString()}</td>
-                                                    <td className="py-2 px-2 text-center font-mono text-slate-700">{sp.weightTons || 0}</td>
-                                                    <td className="py-2 px-2 text-center">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setEditingStockProduct(sp)
-                                                                setNewStockQty(String(sp.quantity || 0))
-                                                                setStockEditReason('')
-                                                            }}
-                                                            className="px-2 py-0.5 rounded bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-700 text-[10.5px] font-bold transition-colors"
-                                                        >
-                                                            تعديل الرصيد
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
+                                            {scrapData.scrapProducts.map(sp => {
+                                                const dmgMeta = getDamageSeverityMeta(sp.damagePercent)
+                                                return (
+                                                    <tr key={sp.id} className="hover:bg-rose-50/30">
+                                                        <td className="py-2 px-3">
+                                                            <div className="font-black text-slate-900">{sp.name}</div>
+                                                            <div className="text-[10.5px] text-slate-500">{sp.branch?.name || 'الفرع'}</div>
+                                                        </td>
+                                                        <td className="py-2 px-2 text-center font-mono">
+                                                            <div className="font-black text-rose-700">{Number(sp.quantity || 0).toLocaleString()}</div>
+                                                            <div className="text-[10px] text-slate-500">{sp.weightTons || 0} طن</div>
+                                                        </td>
+                                                        <td className="py-2 px-2 text-center font-mono">
+                                                            <div className="font-black text-emerald-700">${Number(sp.purchasePriceUSD || 0).toLocaleString()}</div>
+                                                            {Number(sp.purchaseCostSDG || 0) > 0 && (
+                                                                <div className="text-[10px] text-slate-500">{Number(sp.purchaseCostSDG).toLocaleString()} ج.س</div>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 px-2 text-center">
+                                                            <span className={`inline-block px-2 py-0.5 rounded-full border text-[10.5px] font-black whitespace-nowrap ${dmgMeta.badgeClass}`}>
+                                                                {dmgMeta.label}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2 px-2 text-center font-mono">
+                                                            {Number(sp.price || 0) > 0 ? (
+                                                                <div>
+                                                                    <div className="font-black text-indigo-900">{Number(sp.price).toLocaleString()}</div>
+                                                                    {Number(sp.unitProfitOrLossSDG || 0) !== 0 && (
+                                                                        <div className={`text-[10px] font-bold ${sp.unitProfitOrLossSDG < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                                                            {sp.unitProfitOrLossSDG > 0 ? '+' : ''}{Number(sp.unitProfitOrLossSDG).toLocaleString()}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-[10.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">لم يُسعَّر</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 px-2 text-center whitespace-nowrap">
+                                                            <div className="flex items-center justify-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openScrapAppraisalModal(sp)}
+                                                                    className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-black transition-colors"
+                                                                >
+                                                                    تقييم وتسعير
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setEditingStockProduct(sp)
+                                                                        setNewStockQty(String(sp.quantity || 0))
+                                                                        setStockEditReason('')
+                                                                    }}
+                                                                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[10.5px] font-bold transition-colors"
+                                                                >
+                                                                    الرصيد
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )
+                                            })}
                                         </tbody>
                                     </table>
                                 )}
                             </div>
                         </div>
 
-                        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
+                        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
                             <div className="shrink-0 px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                                 <span className="text-xs font-black text-slate-800">سجل وارد الإسكراب (مصدر السندات)</span>
                                 <Link href="/goods-receipts" className="text-[10.5px] font-bold text-emerald-700 hover:underline">فواتير الاستلام ←</Link>
@@ -778,8 +929,9 @@ export default function WarehouseDashboard() {
                                                 <div className="text-[10.5px] text-slate-500 font-bold flex flex-wrap gap-1.5 mt-0.5">
                                                     <span className="font-mono text-emerald-800">سند #{log.receiptNumber}</span>
                                                     {log.purchaseInvoice && <span className="font-mono text-purple-700">مشتريات #{log.purchaseInvoice}</span>}
+                                                    {Number(log.unitPurchasePriceUSD || 0) > 0 && <span className="font-mono text-emerald-700">شراء ${log.unitPurchasePriceUSD}</span>}
+                                                    {Number(log.damagePercent || 0) > 0 && <span className="font-mono text-orange-700">ضرر {log.damagePercent}%</span>}
                                                     <span>• {log.warehouseBranchName}</span>
-                                                    <span className="font-mono">• {new Date(log.receivedAt).toLocaleDateString('ar-EG')}</span>
                                                 </div>
                                             </div>
                                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-mono font-black text-[11px]">
@@ -821,6 +973,202 @@ export default function WarehouseDashboard() {
                 initialStockByItem={scannedStockByItem}
                 onSuccess={handleDeliverySuccess}
             />
+
+            {/* Scrap Damage Degree Appraisal & Pricing Modal */}
+            {appraisingScrap && (() => {
+                const parsedSale = Math.max(0, Math.round(parseFloat(appraisalSellingPrice || '0') || 0))
+                const unitCostSDG = Number(appraisingScrap.purchaseCostSDG || 0)
+                const unitDelta = parsedSale > 0 && unitCostSDG > 0 ? parsedSale - unitCostSDG : 0
+                const totalBatchSale = parsedSale * Number(appraisingScrap.quantity || 0)
+                const refBase = getAppraisalRefBaseSDG(appraisingScrap, appraisalBaseMode)
+                return (
+                    <div
+                        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 animate-fade-in"
+                        onClick={() => { if (!savingAppraisal) setAppraisingScrap(null) }}
+                    >
+                        <div className="w-full max-w-lg" onClick={e => e.stopPropagation()}>
+                            <Card className="bg-white rounded-2xl shadow-2xl w-full p-5 space-y-3.5 border border-slate-200 max-h-[92vh] overflow-y-auto">
+                            <div className="flex justify-between items-center border-b border-slate-200 pb-2.5">
+                                <div>
+                                    <h3 className="font-black text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                                        <Scale size={18} className="text-indigo-600" />
+                                        <span>تقييم درجة الضرر وتسعير الإسكراب</span>
+                                    </h3>
+                                    <p className="text-[11px] font-bold text-slate-500 mt-0.5">{appraisingScrap.name}</p>
+                                </div>
+                                <button type="button" onClick={() => setAppraisingScrap(null)} className="text-slate-400 hover:text-slate-700 font-black text-lg px-1">×</button>
+                            </div>
+
+                            <form onSubmit={handleSaveScrapAppraisal} className="space-y-3.5 text-xs">
+                                {/* Inherited Purchase Cost & Reference Normal Price */}
+                                <div className="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                    <div>
+                                        <span className="text-[10.5px] font-bold text-slate-500 block">سعر الشراء الأصلي (فاتورة المشتريات)</span>
+                                        <div className="font-mono font-black text-sm text-emerald-700 mt-0.5">
+                                            ${Number(appraisingScrap.purchasePriceUSD || 0).toLocaleString()}
+                                            {unitCostSDG > 0 && (
+                                                <span className="text-[11px] text-slate-600 font-bold mr-1">
+                                                    ({unitCostSDG.toLocaleString()} ج.س)
+                                                </span>
+                                            )}
+                                        </div>
+                                        <span className="text-[10px] text-slate-400">ثابت مطابق لفاتورة المشتريات</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10.5px] font-bold text-slate-500 block">السعر السليم المرجعي للصنف</span>
+                                        <div className="font-mono font-black text-sm text-slate-900 mt-0.5">
+                                            {Number(appraisingScrap.parentPriceSDG || 0).toLocaleString()} <span className="text-[10px] font-sans">ج.س</span>
+                                        </div>
+                                        <span className="text-[10px] text-slate-400">الكمية بالمخزن: {Number(appraisingScrap.quantity || 0).toLocaleString()} قطعة</span>
+                                    </div>
+                                </div>
+
+                                {/* Base Price Calculation Toggle */}
+                                <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2">
+                                    <span className="font-black text-indigo-950 text-[11px]">أساس احتساب خصم الضرر:</span>
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleChangeAppraisalDamage(appraisalDamagePct, 'SELLING')}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                                                appraisalBaseMode === 'SELLING'
+                                                    ? 'bg-indigo-600 text-white'
+                                                    : 'bg-white text-slate-700 border border-slate-300'
+                                            }`}
+                                        >
+                                            السعر السليم
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleChangeAppraisalDamage(appraisalDamagePct, 'COST')}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                                                appraisalBaseMode === 'COST'
+                                                    ? 'bg-indigo-600 text-white'
+                                                    : 'bg-white text-slate-700 border border-slate-300'
+                                            }`}
+                                        >
+                                            تكلفة الشراء
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Quick Damage Severity Presets */}
+                                <div className="space-y-1.5">
+                                    <label className="block font-black text-slate-800">اختر درجة الضرر المُقدَّرة:</label>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                        {SCRAP_DAMAGE_TIERS.map(tier => {
+                                            const active = Math.abs(appraisalDamagePct - tier.damagePercent) < 0.5
+                                            return (
+                                                <button
+                                                    key={tier.id}
+                                                    type="button"
+                                                    onClick={() => handleChangeAppraisalDamage(tier.damagePercent)}
+                                                    className={`p-2 rounded-xl border text-center transition-all ${
+                                                        active
+                                                            ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                                                            : 'bg-white hover:bg-rose-50 text-slate-800 border-slate-200'
+                                                    }`}
+                                                    title={tier.description}
+                                                >
+                                                    <div className="font-black text-[11px]">{tier.shortLabel}</div>
+                                                    <div className={`font-mono font-black text-xs ${active ? 'text-rose-100' : 'text-rose-700'}`}>
+                                                        {tier.damagePercent}%
+                                                    </div>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* Exact Damage % Slider + Numeric Input */}
+                                <div className="grid grid-cols-12 gap-2.5 items-center bg-rose-50/50 border border-rose-200 rounded-xl p-3">
+                                    <div className="col-span-8 space-y-1">
+                                        <div className="flex justify-between text-[11px] font-black">
+                                            <span className="text-rose-950">نسبة الضرر الدقيقة (%)</span>
+                                            <span className="font-mono text-rose-700">خصم {appraisalDamagePct}% من {refBase.toLocaleString()} ج.س</span>
+                                        </div>
+                                        <input
+                                            type="range"
+                                            min={0}
+                                            max={95}
+                                            step={1}
+                                            value={appraisalDamagePct}
+                                            onChange={e => handleChangeAppraisalDamage(Number(e.target.value))}
+                                            className="w-full accent-rose-600 cursor-pointer"
+                                        />
+                                    </div>
+                                    <div className="col-span-4">
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={99}
+                                            step={0.5}
+                                            value={appraisalDamagePct}
+                                            onChange={e => handleChangeAppraisalDamage(Number(e.target.value))}
+                                            className="w-full h-9 text-center font-mono font-black text-sm text-rose-800 bg-white border-2 border-rose-300 rounded-lg outline-none focus:border-rose-600"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Final Appraised Selling Price (Auto-calculated + Manually Overridable) */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block font-black text-slate-800 mb-1">سعر بيع الإسكراب النهائي (ج.س) *</label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            required
+                                            value={appraisalSellingPrice}
+                                            onChange={e => setAppraisalSellingPrice(e.target.value)}
+                                            className="w-full h-10 px-3 font-mono font-black text-base text-indigo-900 bg-indigo-50/40 border-2 border-indigo-400 rounded-xl outline-none focus:bg-white"
+                                        />
+                                    </div>
+                                    <div className={`rounded-xl p-2.5 border flex flex-col justify-center ${
+                                        unitDelta < 0
+                                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                            : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                    }`}>
+                                        <span className="text-[10px] font-bold">
+                                            {unitDelta < 0 ? 'خسارة الضرر المتوقعة / قطعة' : 'الفائض فوق التكلفة / قطعة'}
+                                        </span>
+                                        <span className="font-mono font-black text-sm">
+                                            {unitCostSDG > 0
+                                                ? `${unitDelta > 0 ? '+' : ''}${unitDelta.toLocaleString()} ج.س`
+                                                : 'حدد سعر الصرف للحساب'}
+                                        </span>
+                                        {Number(appraisingScrap.quantity || 0) > 0 && (
+                                            <span className="text-[10px] font-mono opacity-80">
+                                                إجمالي الدفعة: {totalBatchSale.toLocaleString()} ج.س
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">ملاحظة التقييم (تُحفظ في سجل الرقابة):</label>
+                                    <input
+                                        type="text"
+                                        placeholder="مثال: انبعاج في الأطراف — صالح للقص..."
+                                        value={appraisalNotes}
+                                        onChange={e => setAppraisalNotes(e.target.value)}
+                                        className="w-full h-9 px-3 border border-slate-300 rounded-xl text-xs font-bold outline-none focus:border-indigo-500"
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                    <Button type="button" variant="outline" onClick={() => setAppraisingScrap(null)} className="text-xs font-bold border-slate-300 text-slate-700">
+                                        إلغاء
+                                    </Button>
+                                    <Button type="submit" disabled={savingAppraisal} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-5">
+                                        {savingAppraisal ? 'جاري الحفظ...' : 'اعتماد درجة الضرر وسعر البيع'}
+                                    </Button>
+                                </div>
+                            </form>
+                            </Card>
+                        </div>
+                    </div>
+                )
+            })()}
 
             {/* Inline Warehouse Stock Edit Modal */}
             {editingStockProduct && (
